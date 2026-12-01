@@ -11,6 +11,11 @@ import (
 
 func interruptedDownload(t *testing.T, phase string) (*executor, Entry, string, *downloadAPI) {
 	t.Helper()
+	return interruptedDownloadWithBaseline(t, phase, false)
+}
+
+func interruptedDownloadWithBaseline(t *testing.T, phase string, retained bool) (*executor, Entry, string, *downloadAPI) {
+	t.Helper()
 	dir := t.TempDir()
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -23,6 +28,15 @@ func interruptedDownload(t *testing.T, phase string) (*executor, Entry, string, 
 	entry := Entry{Path: "file.txt", Remote: api.children[0]}
 	api.onDownload = func() { api.children[0].Version = "10" }
 	state := State{Version: 2}
+	op := Operation{Kind: OpDownload, Entry: entry}
+	if retained {
+		before := completedEntry(entry, strings.Repeat("a", 64))
+		before.Version = "8"
+		state.Completed = []Completed{before}
+		state.PopulationComplete = true
+		state.Selection = &Selection{Mode: "all", Revision: 3, RestoreAllPending: true, RestorePaths: []string{entry.Path}}
+		op.Before = []Completed{before}
+	}
 	profile := filepath.Join(dir, "profile")
 	ex := &executor{root: root, api: api, state: &state}
 	save := func() error { return saveState(profile, *ex.state) }
@@ -45,7 +59,7 @@ func interruptedDownload(t *testing.T, phase string) (*executor, Entry, string, 
 		}
 		return nil
 	}
-	if err := ex.execute(context.Background(), Operation{Kind: OpDownload, Entry: entry}); !errors.Is(err, os.ErrPermission) {
+	if err := ex.execute(context.Background(), op); !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("interruption not injected: %v", err)
 	}
 	loaded, err := loadState(profile, Binding{})
@@ -189,5 +203,34 @@ func TestInitialDownloadRecoverySaveFailure(t *testing.T) {
 	}
 	if ex.state.Pending != nil || len(ex.state.Completed) != 1 || ex.state.Completed[0].Version != "9" {
 		t.Fatal("repeated recovery changed original snapshot")
+	}
+}
+
+func TestRetainedDownloadRecoveryPreservesBaseline(t *testing.T) {
+	for _, phase := range []string{"intent", "downloading", "verified", "published"} {
+		t.Run(phase, func(t *testing.T) {
+			ctx := context.Background()
+			ex, entry, profile, api := interruptedDownloadWithBaseline(t, phase, true)
+			before := ex.state.Completed[0]
+			if before.Version != "8" || ex.state.Pending.RestoreBaseline == nil || *ex.state.Pending.RestoreBaseline != before {
+				t.Fatal("interrupted restoration lost its retained baseline")
+			}
+			entry.Remote = api.children[0]
+			if err := ex.recover(ctx, Snapshot{Entries: []Entry{entry}}); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := loadState(profile, Binding{})
+			if err != nil || loaded.Pending != nil || len(loaded.Completed) != 1 || !loaded.Selection.RestoreAllPending {
+				t.Fatalf("invalid recovered restoration state: %+v, %v", loaded, err)
+			}
+			if phase == "published" {
+				data, err := ex.root.ReadFile(entry.Path)
+				if err != nil || string(data) != "expected bytes\n" || loaded.Completed[0].Version != "9" {
+					t.Fatalf("published restoration was not committed: %q, %v", data, err)
+				}
+			} else if loaded.Completed[0] != before {
+				t.Fatal("unpublished restoration changed the retained baseline")
+			}
+		})
 	}
 }

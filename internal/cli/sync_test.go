@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/torfstack/grove/internal/fixture"
 	"github.com/torfstack/grove/internal/syncengine"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -148,5 +149,51 @@ func TestCLIOutputRedacted(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "private-id-sentinel") || !strings.Contains(out.String(), "Skipped: 2") {
 		t.Fatal("unsafe output")
+	}
+}
+
+func TestSyncInitialSelectionFlags(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		flags     []string
+		want      []string
+		wantError bool
+	}{
+		{name: "default"},
+		{name: "empty", flags: []string{"--include-no-folders"}, want: []string{}},
+		{name: "include", flags: []string{"--include-folder", "a", "--include-folder", "b"}, want: []string{"a", "b"}},
+		{name: "conflicting", flags: []string{"--include-folder", "a", "--include-no-folders"}, wantError: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			called := false
+			root := NewRoot(Services{Sync: func(_ context.Context, opts syncengine.Options) (syncengine.Result, error) {
+				called = true
+				if !reflect.DeepEqual(opts.InitialFolderIDs, test.want) {
+					t.Fatalf("initial selection = %#v, want %#v", opts.InitialFolderIDs, test.want)
+				}
+				return syncengine.Result{}, nil
+			}})
+			args := []string{"sync", "--profile-dir", "p", "--remote-root", "r", "--local-dir", "l", "--token-file", "t"}
+			root.SetArgs(append(args, test.flags...))
+			root.SetOut(&bytes.Buffer{})
+			if err := root.Execute(); (err != nil) != test.wantError || called == test.wantError {
+				t.Fatalf("called = %t, error = %v", called, err)
+			}
+		})
+	}
+}
+
+func TestDiscoverFoldersCommand(t *testing.T) {
+	root := NewRoot(Services{DiscoverFolders: func(_ context.Context, rootID, token string) ([]syncengine.SelectionFolder, error) {
+		if rootID != "r" || token != "t" {
+			t.Fatal("wrong discovery arguments")
+		}
+		return []syncengine.SelectionFolder{{ID: "a", Path: "A/B"}}, nil
+	}})
+	root.SetArgs([]string{"folders", "--remote-root", "r", "--token-file", "t"})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	if err := root.Execute(); err != nil || out.String() != "a\tA/B\n" {
+		t.Fatalf("output = %q, error = %v", out.String(), err)
 	}
 }

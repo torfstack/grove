@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -35,10 +36,54 @@ func loadState(profile string, binding Binding) (State, error) {
 	return validateState(s, binding)
 }
 
+func (s State) selectionRevision() uint64 {
+	if s.Selection == nil {
+		return 0
+	}
+	return s.Selection.Revision
+}
+
 func validateState(s State, binding Binding) (State, error) {
 	s.Conflicts = normalizeConflicts(s.Conflicts)
 	if (s.Version != 1 && s.Version != 2 && s.Version != 3) || s.Binding != binding {
 		return State{}, errors.New("unsupported state or changed profile binding")
+	}
+	if s.Selection != nil {
+		if s.Selection.Revision == 0 || (s.Selection.Mode != "all" && s.Selection.Mode != "include") || (s.Selection.Mode == "all" && len(s.Selection.FolderIDs) != 0) {
+			return State{}, errors.New("invalid selection state")
+		}
+		if s.Selection.RestoreAllPending && s.Selection.Mode != "all" {
+			return State{}, errors.New("invalid full selection reconciliation state")
+		}
+		for _, path := range s.Selection.RestorePaths {
+			if !safeRelative(path) {
+				return State{}, errors.New("invalid retained restoration path")
+			}
+		}
+		ids := map[string]bool{}
+		for _, id := range s.Selection.FolderIDs {
+			if id == "" || ids[id] {
+				return State{}, errors.New("invalid selection identity")
+			}
+			ids[id] = true
+		}
+		for id, subtree := range s.Selection.Subtrees {
+			if id == "" || subtree.Revision == 0 || subtree.Revision > s.Selection.Revision {
+				return State{}, errors.New("invalid selection subtree revision")
+			}
+			switch subtree.Phase {
+			case "pending", "active":
+				if !ids[id] || subtree.Revision != s.Selection.Revision {
+					return State{}, errors.New("invalid included subtree")
+				}
+			case "dormant":
+				if ids[id] {
+					return State{}, errors.New("included subtree cannot be dormant")
+				}
+			default:
+				return State{}, errors.New("invalid selection subtree phase")
+			}
+		}
 	}
 	if s.ConflictPolicy == "" {
 		s.ConflictPolicy = ConflictAsk
@@ -68,14 +113,26 @@ func validateState(s State, binding Binding) (State, error) {
 	}
 	if s.Pending != nil {
 		p := s.Pending
+		if p.SelectionRevision != s.selectionRevision() {
+			return State{}, errors.New("pending selection revision does not match profile")
+		}
 		if p.Phase != "intent" && p.Phase != "downloading" && p.Phase != "verified" {
 			return State{}, errors.New("invalid pending phase")
 		}
 		if p.Phase == "verified" && !validHash(p.VerifiedSHA256, 32) {
 			return State{}, errors.New("invalid pending hash")
 		}
-		if !safeRelative(p.Entry.Path) || p.Entry.Remote.ID == "" || seen[p.Entry.Path] || ids[p.Entry.Remote.ID] {
+		if !safeRelative(p.Entry.Path) || p.Entry.Remote.ID == "" {
 			return State{}, errors.New("invalid pending state")
+		}
+		if before := p.RestoreBaseline; before != nil {
+			if s.Selection == nil || !s.PopulationComplete || before.Path != p.Entry.Path ||
+				before.RemoteID != p.Entry.Remote.ID || before.Kind != "file" || entryKind(p.Entry) != "file" ||
+				p.TempPath == "" || !slices.Contains(s.Selection.RestorePaths, before.Path) || !slices.Contains(s.Completed, *before) {
+				return State{}, errors.New("invalid retained download baseline")
+			}
+		} else if seen[p.Entry.Path] || ids[p.Entry.Remote.ID] {
+			return State{}, errors.New("pending download overlaps baseline")
 		}
 		if seen[p.TempPath] || p.TempPath == p.Entry.Path {
 			return State{}, errors.New("temporary path overlaps baseline")
@@ -100,6 +157,9 @@ func validateState(s State, binding Binding) (State, error) {
 	if s.Transaction != nil {
 		if (s.Version != 2 && s.Version != 3) || s.Pending != nil {
 			return State{}, errors.New("invalid journal version")
+		}
+		if s.Transaction.SelectionRevision != s.selectionRevision() {
+			return State{}, errors.New("journal selection revision does not match profile")
 		}
 		if err := validateJournal(*s.Transaction, s.Completed); err != nil {
 			return State{}, err

@@ -64,6 +64,24 @@ func run(ctx context.Context, opts Options, registry string, open func(context.C
 }
 
 func runLocked(ctx context.Context, opts Options, registry string, state State, isNew bool, open func(context.Context) (drive.API, func() error, error)) (result Result, err error) {
+	if opts.InitialFolderIDs != nil {
+		if !isNew {
+			return result, errors.New("initial folder selection requires a new profile")
+		}
+		state.Selection = initialSelection(opts.InitialFolderIDs)
+		if _, err := validateState(state, state.Binding); err != nil {
+			return result, err
+		}
+	}
+	partial := state.Selection != nil && state.Selection.Mode == "include"
+	if opts.TwoWay || opts.deletionResolutionID != "" {
+		if partial {
+			return result, errors.New("two-way sync is not yet available for partial selection")
+		}
+		if state.Selection != nil && state.Selection.RestoreAllPending {
+			return result, errors.New("run download-only sync to reconcile the full selection before two-way sync")
+		}
+	}
 	if err = ctx.Err(); err != nil {
 		return result, err
 	}
@@ -93,7 +111,12 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, errors.New("two-way sync requires a mutation-capable Drive API")
 		}
 	}
-	snapshot, err := Scan(ctx, api, opts.RemoteRoot)
+	var snapshot Snapshot
+	if partial {
+		snapshot, err = scanSelectedFolders(ctx, api, opts.RemoteRoot, state.Selection.FolderIDs)
+	} else {
+		snapshot, err = Scan(ctx, api, opts.RemoteRoot)
+	}
 	if err != nil {
 		return result, err
 	}
@@ -139,7 +162,11 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			result.Trashed += len(recoveringTrash.Operation.RemoteSubtree)
 		}
 	}
-	local, err := scanLocal(ctx, root, nil)
+	var includes func(string) bool
+	if partial {
+		includes = selectedLocalScope(snapshot, state.Selection.FolderIDs)
+	}
+	local, err := scanLocalScope(ctx, root, nil, includes)
 	if err != nil {
 		return result, err
 	}
@@ -158,6 +185,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, err
 		}
 	}
+	restoring := restorationScope(state.Selection, snapshot)
 	var plan Plan
 	if opts.deletionResolutionID != "" {
 		plan, err = BuildDeletionResolutionPlan(snapshot, local, state, opts.deletionResolutionID)
@@ -166,7 +194,15 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	} else if !state.PopulationComplete && len(state.Conflicts) > 0 {
 		plan, err = BuildRestorationPlan(snapshot, local, state)
 	} else {
-		plan, err = BuildPlan(snapshot, local, state)
+		planningState := state
+		if partial {
+			planningState = scopedBaseline(state, snapshot, includes)
+		}
+		if restoring != nil {
+			plan, err = buildSelectionRestorationPlan(snapshot, local, planningState, restoring)
+		} else {
+			plan, err = BuildPlan(snapshot, local, planningState)
+		}
 	}
 	if err != nil {
 		return result, err
@@ -187,6 +223,9 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	if work {
 		needsMove := false
 		for _, op := range plan.Operations {
+			if (partial || restoring != nil) && op.Kind == OpMove {
+				return result, errors.New("selective sync needs reconciliation before moving local entries")
+			}
 			if op.Kind == OpMove || op.Kind == OpReplace {
 				needsMove = true
 			}
@@ -263,9 +302,13 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			result.Trashed += len(op.RemoteSubtree)
 		}
 	}
-	if !state.PopulationComplete {
-		state.PopulationComplete = true
-		if err = save(); err != nil {
+	if !state.PopulationComplete || restoring != nil {
+		next := state
+		next.PopulationComplete = true
+		if restoring != nil {
+			next.Selection = completeSelection(state.Selection)
+		}
+		if err = ex.persist(next); err != nil {
 			return result, err
 		}
 	}

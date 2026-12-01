@@ -2,6 +2,7 @@ package syncengine
 
 import (
 	"errors"
+	"fmt"
 	"github.com/torfstack/grove/internal/drive"
 	"path/filepath"
 	"sort"
@@ -153,6 +154,40 @@ func BuildPlan(remote Snapshot, local []LocalEntry, state State) (Plan, error) {
 			kind = OpRecord
 		}
 		plan.Operations = append(plan.Operations, Operation{Kind: kind, Entry: e, Before: []Completed{c}})
+	}
+	return plan, nil
+}
+
+func buildSelectionRestorationPlan(remote Snapshot, local []LocalEntry, state State, includes func(string) bool) (Plan, error) {
+	localPaths := make(map[string]bool, len(local))
+	for _, entry := range local {
+		localPaths[entry.Path] = true
+	}
+	remoteByID := make(map[string]Entry, len(remote.Entries))
+	for _, entry := range remote.Entries {
+		remoteByID[entry.Remote.ID] = entry
+	}
+	restoring := make(map[string]Completed)
+	baseline := make([]Completed, 0, len(state.Completed))
+	for _, entry := range state.Completed {
+		current, found := remoteByID[entry.RemoteID]
+		if entry.Kind == "file" && includes(entry.Path) && !localPaths[entry.Path] &&
+			found && current.Path == entry.Path && entryKind(current) == entry.Kind {
+			restoring[entry.RemoteID] = entry
+			continue
+		}
+		baseline = append(baseline, entry)
+	}
+	state.Completed = baseline
+	plan, err := BuildPlan(remote, local, state)
+	if err != nil {
+		return Plan{}, fmt.Errorf("selection reconciliation blocked: %w", err)
+	}
+	for i := range plan.Operations {
+		op := &plan.Operations[i]
+		if before, ok := restoring[op.Entry.Remote.ID]; ok && op.Kind == OpDownload {
+			op.Before = []Completed{before}
+		}
 	}
 	return plan, nil
 }

@@ -1,6 +1,38 @@
 # Project status
 
-Updated: 2026-10-29.
+## Selective folder sync
+
+The isolated implementation checkout supports initial download-only selection
+through repeatable `grove sync --include-folder` flags or
+`--include-no-folders`. The `grove folders` command lists selectable IDs. Selected IDs are validated and persisted before
+transfer. Tests cover four top-level folders out of seven, excluded local
+symlinks, and interrupted initial sync resuming from the saved selection.
+
+The `grove select-folders` command validates and replaces the selection under
+the daemon lease and profile lock. Downloads preserve excluded local files
+and their baselines. Re-selection restores missing retained files when a
+complete scoped listing confirms the same Drive identity at the same path
+and the local parent is intact. A revision-bound download journal keeps the
+old baseline until verified publication. Initial and newly selected subtrees
+become active after successful population and a durable state save.
+
+Retained local edits, new local files, occupied paths, remote removals and
+missing tracked directories block download reconciliation without changing
+either copy. Selective profiles still need durable conflict records and
+explicit resolution commands for these cases. Partial-scope two-way sync,
+structural moves and live acceptance remain open. See [spec 000016](spec/000016-selective-folder-sync-design.md) and its
+[implementation plan](implementation-plans/000016-selective-folder-sync-plan.md).
+
+Formatting, lint, and the full offline and race suites pass with dedicated
+temporary fixture directories. Live Drive verification remains pending.
+
+CodeRabbit reviewed PR #30 at `2fb87fb`. The branch removes the obsolete
+status paragraph and checks the test's root close error. Folder discovery
+omits ambiguous sibling paths and their descendants, while selected scans
+still reject duplicates in scope. Two-way sync accepts a reconciled explicit
+full-root selection. CLI tests distinguish default, empty, included and
+conflicting initial selections. The broader selective-sync implementation
+remains in progress.
 
 ## macOS desktop integration
 
