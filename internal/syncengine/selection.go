@@ -60,10 +60,13 @@ func discoverSelectionFolders(ctx context.Context, api drive.API, rootID string)
 			if !ownedSelectionFolder(file) {
 				continue
 			}
-			if file.ID == "" || seen[file.ID] || !privatefs.SafeName(file.Name) || names[file.Name] != 1 || len(file.Parents) != 1 || file.Parents[0] != parent {
+			if file.ID == "" || seen[file.ID] || !privatefs.SafeName(file.Name) || len(file.Parents) != 1 || file.Parents[0] != parent {
 				return errors.New("invalid selectable folder identity, name, or ancestry")
 			}
 			seen[file.ID] = true
+			if names[file.Name] != 1 {
+				continue
+			}
 			child := filepath.Join(path, file.Name)
 			folders = append(folders, SelectionFolder{ID: file.ID, Path: child})
 			if err := walk(file.ID, child); err != nil {

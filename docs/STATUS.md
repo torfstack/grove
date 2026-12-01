@@ -26,6 +26,14 @@ structural moves and live acceptance remain open. See [spec 000016](spec/000016-
 Formatting, lint, and the full offline and race suites pass with dedicated
 temporary fixture directories. Live Drive verification remains pending.
 
+CodeRabbit reviewed PR #30 at `2fb87fb`. The branch removes the obsolete
+status paragraph and checks the test's root close error. Folder discovery
+omits ambiguous sibling paths and their descendants, while selected scans
+still reject duplicates in scope. Two-way sync accepts a reconciled explicit
+full-root selection. CLI tests distinguish default, empty, included and
+conflicting initial selections. The broader selective-sync implementation
+remains in progress.
+
 ## macOS desktop integration
 
 PR #25 implements the optional macOS LaunchAgent and independent menu-bar companion on the foreground daemon merged in PR #23. [Spec 000015](spec/000015-macos-desktop-design.md) and its [plan](implementation-plans/000015-macos-desktop-plan.md) record the contract. The tray does not bootstrap an unloaded plist; the user loads it manually. Stop targets and unloads the verified service, so starting after Stop requires manual loading again. Login start is a separate opt-in.

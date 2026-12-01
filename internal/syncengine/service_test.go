@@ -753,3 +753,37 @@ func TestReselectionChecksRetainedBaseline(t *testing.T) {
 		})
 	}
 }
+
+func TestTwoWayExplicitFullRootRequiresReconciliation(t *testing.T) {
+	ctx := context.Background()
+	service, opts, remote := httpService(t)
+	if _, err := service.Run(ctx, opts); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ReplaceSelection(ctx, opts.ProfileDir, nil); err != nil {
+		t.Fatal(err)
+	}
+	twoWay := opts
+	twoWay.TwoWay = true
+	if _, err := service.Run(ctx, twoWay); err != nil {
+		t.Fatalf("unchanged explicit all scope rejected two-way sync: %v", err)
+	}
+	if err := service.ReplaceSelection(ctx, opts.ProfileDir, []string{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ReplaceSelection(ctx, opts.ProfileDir, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Run(ctx, twoWay); err == nil {
+		t.Fatal("two-way sync accepted an unreconciled all scope")
+	}
+	if _, err := service.Run(ctx, opts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Run(ctx, twoWay); err != nil {
+		t.Fatalf("reconciled all scope rejected two-way sync: %v", err)
+	}
+	if remote.mutations != 0 {
+		t.Fatal("unchanged files unexpectedly mutated Drive")
+	}
+}

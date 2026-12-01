@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/torfstack/grove/internal/fixture"
 	"github.com/torfstack/grove/internal/syncengine"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -152,16 +153,33 @@ func TestCLIOutputRedacted(t *testing.T) {
 }
 
 func TestSyncInitialSelectionFlags(t *testing.T) {
-	root := NewRoot(Services{Sync: func(_ context.Context, opts syncengine.Options) (syncengine.Result, error) {
-		if len(opts.InitialFolderIDs) != 2 || opts.InitialFolderIDs[0] != "a" || opts.InitialFolderIDs[1] != "b" {
-			t.Fatalf("initial selection = %v", opts.InitialFolderIDs)
-		}
-		return syncengine.Result{}, nil
-	}})
-	root.SetArgs([]string{"sync", "--profile-dir", "p", "--remote-root", "r", "--local-dir", "l", "--token-file", "t", "--include-folder", "a", "--include-folder", "b"})
-	root.SetOut(&bytes.Buffer{})
-	if err := root.Execute(); err != nil {
-		t.Fatal(err)
+	for _, test := range []struct {
+		name      string
+		flags     []string
+		want      []string
+		wantError bool
+	}{
+		{name: "default"},
+		{name: "empty", flags: []string{"--include-no-folders"}, want: []string{}},
+		{name: "include", flags: []string{"--include-folder", "a", "--include-folder", "b"}, want: []string{"a", "b"}},
+		{name: "conflicting", flags: []string{"--include-folder", "a", "--include-no-folders"}, wantError: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			called := false
+			root := NewRoot(Services{Sync: func(_ context.Context, opts syncengine.Options) (syncengine.Result, error) {
+				called = true
+				if !reflect.DeepEqual(opts.InitialFolderIDs, test.want) {
+					t.Fatalf("initial selection = %#v, want %#v", opts.InitialFolderIDs, test.want)
+				}
+				return syncengine.Result{}, nil
+			}})
+			args := []string{"sync", "--profile-dir", "p", "--remote-root", "r", "--local-dir", "l", "--token-file", "t"}
+			root.SetArgs(append(args, test.flags...))
+			root.SetOut(&bytes.Buffer{})
+			if err := root.Execute(); (err != nil) != test.wantError || called == test.wantError {
+				t.Fatalf("called = %t, error = %v", called, err)
+			}
+		})
 	}
 }
 

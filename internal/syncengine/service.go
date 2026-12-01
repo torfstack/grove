@@ -74,8 +74,13 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 		}
 	}
 	partial := state.Selection != nil && state.Selection.Mode == "include"
-	if state.Selection != nil && (opts.TwoWay || opts.deletionResolutionID != "") {
-		return result, errors.New("two-way sync is not yet available for selective profiles")
+	if opts.TwoWay || opts.deletionResolutionID != "" {
+		if partial {
+			return result, errors.New("two-way sync is not yet available for partial selection")
+		}
+		if state.Selection != nil && state.Selection.RestoreAllPending {
+			return result, errors.New("run download-only sync to reconcile the full selection before two-way sync")
+		}
 	}
 	if err = ctx.Err(); err != nil {
 		return result, err

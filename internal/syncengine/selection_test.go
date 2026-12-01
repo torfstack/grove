@@ -88,3 +88,27 @@ func TestScopedLocalScanSkipsExcludedSymlink(t *testing.T) {
 		t.Fatalf("entries = %+v, error = %v", entries, err)
 	}
 }
+
+func TestExcludedDuplicateNamesDoNotBlockSelection(t *testing.T) {
+	folder := func(id, parent, name string) drive.File {
+		return drive.File{ID: id, Name: name, MIMEType: drive.FolderMIME, OwnedByMe: true, Parents: []string{parent}}
+	}
+	api := selectionAPI{pages: map[string]map[string]drive.Page{
+		drive.ChildrenQuery("root"): {"": {Files: []drive.File{folder("a", "root", "A"), folder("b", "root", "B")}}},
+		drive.ChildrenQuery("b"):    {"": {Files: []drive.File{folder("c", "b", "duplicate"), folder("d", "b", "duplicate")}}},
+	}}
+	ctx := context.Background()
+	folders, err := discoverSelectionFolders(ctx, api, "root")
+	if err != nil || len(folders) != 2 || folders[0].ID != "a" || folders[1].ID != "b" {
+		t.Fatalf("discovery = %+v, %v", folders, err)
+	}
+	snapshot, err := scanSelectedFolders(ctx, api, "root", []string{"a"})
+	if err != nil || len(snapshot.Entries) != 1 || snapshot.Entries[0].Remote.ID != "a" {
+		t.Fatalf("selected scan = %+v, %v", snapshot, err)
+	}
+	for _, id := range []string{"b", "c"} {
+		if _, err := scanSelectedFolders(ctx, api, "root", []string{id}); err == nil {
+			t.Fatalf("selected scope %q accepted a duplicate", id)
+		}
+	}
+}
