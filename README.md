@@ -342,6 +342,35 @@ guide](contrib/systemd/README.md) supports background operation of existing
 profiles on Linux. Hot reload and macOS background installation remain future work.
 
 
+## Linux desktop setup and status
+
+Build the app on Linux with GTK4, WebKitGTK 6.0, pkg-config, and a C
+compiler. Run it from a graphical session with a systemd user manager.
+
+```sh
+mise run build-desktop
+./bin/grove-desktop
+```
+
+Keep `grove-desktop` and `groved` in the same directory. To set up sync,
+choose a Google Desktop app OAuth client JSON, sign in through your browser,
+then choose a Drive root, a folder scope, and an empty local destination.
+Keep the OAuth client JSON in place so Grove can refresh access later.
+
+Setup creates one download profile under
+`$XDG_CONFIG_HOME/grove/desktop` (defaults to `~/.config/grove/desktop`) and
+starts `groved@desktop.service`. Review the start-at-login checkbox before
+starting sync. Closing the window leaves the service running. Reopen Grove
+to check status or retry an incomplete setup. The status view works on
+desktops without a tray.
+
+Inspect or stop background sync with standard user-service commands.
+
+```sh
+systemctl --user status groved@desktop.service
+systemctl --user stop groved@desktop.service
+```
+
 ## Linux desktop tray
 
 After building, launch an indicator for your existing profile:

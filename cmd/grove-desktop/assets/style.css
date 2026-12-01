@@ -1,0 +1,36 @@
+:root {
+  color-scheme: light dark;
+  font: 16px system-ui, sans-serif;
+  --surface: light-dark(#fff, #202823);
+  --canvas: light-dark(#f3f6f1, #131a15);
+  --ink: light-dark(#19261e, #edf5ed);
+  --muted: light-dark(#4e6456, #a9bcae);
+  --line: light-dark(#d5ded5, #3e5044);
+  --accent: light-dark(#1d623e, #9fdbb1);
+  --on-accent: light-dark(#fff, #143623);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); }
+main { width: min(100% - 48px, 660px); margin: 0 auto; padding: 26px 0; }
+header, .row { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+header { margin-bottom: 2rem; }
+.mark { border-radius: 9px; padding: .3rem .6rem; color: var(--on-accent); background: var(--accent); }
+h1 { margin: 0 0 .65rem; font-size: 2rem; letter-spacing: -.04em; }
+p { line-height: 1.5; overflow-wrap: anywhere; }
+.card, dl { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+.muted, dt, #progress { color: var(--muted); }
+button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: .45rem .7rem; }
+button:not(:disabled) { cursor: pointer; }
+button:disabled { opacity: .5; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.primary { background: var(--accent); color: var(--on-accent); font-weight: 650; }
+fieldset { border: 0; padding: 0; margin: 0 0 .9rem; }
+legend { font-weight: 600; margin-bottom: .35rem; }
+label { display: inline-flex; gap: .4rem; margin-right: .9rem; align-items: baseline; }
+ul { padding: 0; max-height: 15rem; overflow: auto; }
+li { display: flex; gap: .5rem; align-items: center; padding: .3rem; border-top: 1px solid var(--line); }
+li button { flex: 1; text-align: left; overflow-wrap: anywhere; }
+dt { font-size: .9rem; }
+dd { margin: .25rem 0 .85rem; overflow-wrap: anywhere; }
+dd:last-child { margin-bottom: 0; }
+#error { color: light-dark(#a32a25, #ffaeaa); }

@@ -31,7 +31,7 @@ func TestPartialTwoWaySelectionFailsClosedBeforeOpeningDrive(t *testing.T) {
 	opened := false
 	dir := t.TempDir()
 	opts := Options{TwoWay: true, ProfileDir: filepath.Join(dir, "profile"), LocalDir: filepath.Join(dir, "destination")}
-	_, err := runLocked(context.Background(), opts, filepath.Join(dir, "registry"), State{Selection: &Selection{Mode: "include", Revision: 1}}, false, func(context.Context) (drive.API, func() error, error) {
+	_, err := runLocked(context.Background(), opts, filepath.Join(dir, "registry"), State{Selection: &Selection{Mode: "include", Revision: 1}}, false, false, func(context.Context) (drive.API, func() error, error) {
 		opened = true
 		return nil, nil, errors.New("unexpected Drive access")
 	})

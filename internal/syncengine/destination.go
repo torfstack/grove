@@ -72,7 +72,11 @@ func physicalWithin(parent, path string) bool {
 		}
 	}
 }
-func registerDestination(dir, profile, destination string) (lease *destinationLease, err error) {
+func registerDestination(dir, profile, destination string) (*destinationLease, error) {
+	return reserveDestination(dir, profile, destination, nil)
+}
+
+func reserveDestination(dir, profile, destination string, commitProfile func(*destinationLease) error) (lease *destinationLease, err error) {
 	for _, p := range []*string{&dir, &profile, &destination} {
 		*p, err = privatefs.Canonical(*p)
 		if err != nil {
@@ -141,6 +145,11 @@ func registerDestination(dir, profile, destination string) (lease *destinationLe
 				return lease, errors.New("destination overlaps another registered profile")
 			}
 			found = true
+		}
+	}
+	if commitProfile != nil {
+		if err := commitProfile(lease); err != nil {
+			return lease, err
 		}
 	}
 	if !found {

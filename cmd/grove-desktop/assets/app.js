@@ -1,0 +1,224 @@
+import { Call } from "/wails/runtime.js";
+
+const call = (method, ...args) =>
+  Call.ByName("main.Desktop." + method, ...args);
+const el = (id) => document.getElementById(id);
+let tree;
+let root = "";
+let current = "";
+let destination = "";
+let selected = new Set();
+let fresh = false;
+let needsRoot = false;
+let busy = false;
+
+function show(page) {
+  for (const id of ["signin", "setup", "review", "status"]) el(id).hidden = id !== page;
+}
+const folders = () => tree?.Folders ?? [];
+const path = (id) => folders().find((folder) => folder.ID === id)?.Path ?? "";
+const label = (id) => ["My Drive", path(id)].filter(Boolean).join(" / ");
+const partial = () => document.querySelector('input[name="scope"]:checked').value === "selected";
+const inRoot = (folder) => Boolean(root && folder && (root === tree.RootID || folder.Path.startsWith(path(root) + "/")));
+const selectedFolders = () => folders().filter((folder) => selected.has(folder.ID) && inRoot(folder));
+const effectiveSelection = () => {
+  const values = selectedFolders();
+  return values.filter((folder) => !values.some((parent) => folder.Path.startsWith(parent.Path + "/")));
+};
+
+function renderFolders() {
+  const list = el("folders");
+  list.replaceChildren();
+  el("root").textContent = needsRoot
+    ? "Choose a new sync root."
+    : root ? "Sync root · " + label(root) : "Loading My Drive folders";
+  el("current").textContent = current ? label(current) : "";
+  el("up").disabled = !tree || current === tree.RootID;
+  el("use-root").disabled = !current || current === root || !fresh;
+  el("start").disabled = busy || needsRoot || !fresh || !destination || (partial() && effectiveSelection().length === 0);
+  el("selection").textContent = partial() ? effectiveSelection().length + " selected folders" : "";
+  if (!tree) return;
+  const prefix = path(current);
+  for (const folder of folders()) {
+    const parent = folder.Path.split("/").slice(0, -1).join("/");
+    if (parent !== prefix) continue;
+    const row = document.createElement("li");
+    if (partial() && inRoot(folder)) {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.setAttribute("aria-label", "Sync " + folder.Path);
+      const inherited = selectedFolders().some((ancestor) => folder.Path.startsWith(ancestor.Path + "/"));
+      checkbox.checked = inherited || selected.has(folder.ID);
+      checkbox.disabled = inherited || !fresh;
+      checkbox.onchange = () => {
+        if (checkbox.checked) selected.add(folder.ID);
+        else selected.delete(folder.ID);
+        renderFolders();
+        list.querySelector(`input[aria-label="${CSS.escape("Sync " + folder.Path)}"]`)?.focus();
+      };
+      row.append(checkbox);
+    }
+    const button = document.createElement("button");
+    button.textContent = folder.Path.split("/").at(-1);
+    button.onclick = () => { current = folder.ID; renderFolders(); el("up").focus(); };
+    row.append(button);
+    list.append(row);
+  }
+  if (!list.childElementCount) {
+    const empty = document.createElement("li");
+    empty.textContent = "No folders here.";
+    list.append(empty);
+  }
+}
+async function loadFolders() {
+  fresh = false;
+  renderFolders();
+  const next = await call("Browse");
+  const valid = new Set([next.RootID, ...(next.Folders ?? []).map((folder) => folder.ID)]);
+  tree = next;
+  if (root && !valid.has(root)) {
+    root = "";
+    needsRoot = true;
+  }
+  if (!root && !needsRoot) root = tree.RootID;
+  if (!valid.has(current)) current = root || tree.RootID;
+  const lostSelection = [...selected].some((id) => !valid.has(id) || !inRoot(folders().find((folder) => folder.ID === id)));
+  if (lostSelection) {
+    selected = new Set(selectedFolders().map((folder) => folder.ID));
+  }
+  fresh = true;
+  renderFolders();
+  if (needsRoot) throw new Error("The previous Drive root is unavailable. Choose a new root before continuing.");
+  if (lostSelection) throw new Error("Some selected folders are no longer under the chosen root. Review the remaining selection.");
+}
+async function action(progress, operation) {
+  if (busy) return;
+  busy = true;
+  el("error").textContent = "";
+  el("progress").textContent = progress;
+  try {
+    await operation();
+  } catch (error) {
+    el("error").textContent = error.message || String(error);
+  } finally {
+    busy = false;
+    el("progress").textContent = "";
+    renderFolders();
+  }
+}
+function details(id, values) {
+  const node = el(id);
+  node.replaceChildren();
+  for (const [name, value] of values) {
+    const title = document.createElement("dt");
+    const content = document.createElement("dd");
+    title.textContent = name;
+    content.textContent = value;
+    node.append(title, content);
+  }
+}
+async function status() {
+  const view = await call("Status");
+  if (view.Stage === "setup") {
+    el("back-to-folders").hidden = !view.SignedIn;
+    show(view.SignedIn ? "setup" : "signin");
+    if (view.SignedIn && !tree) await loadFolders();
+    return;
+  }
+  show("status");
+  const last = view.Sync.last_recorded;
+  const rows = [
+    ["Local destination", view.Destination || "Unavailable"],
+    ["Background service", view.Service || "Unavailable"],
+    ["Start at login preference", view.AtLogin ? "On" : "Off"],
+  ];
+  if (last) {
+    rows.push(["Last attempt", last.attempt_finished_at
+      ? new Date(last.attempt_finished_at).toLocaleString()
+      : last.phase]);
+    if (last.outcome) rows.push(["Result", last.outcome]);
+    if (last.reason) rows.push(["Details", last.reason]);
+  }
+  details("status-details", rows);
+  const profile = view.Sync.profile;
+  const guidance = profile?.recovery_pending || profile?.conflict_count
+    ? "This profile needs attention. Use Grove’s CLI recovery or conflict commands."
+    : "";
+  el("status-message").textContent = view.Message || guidance || (view.Stage === "ready" ? "" : "Setup is incomplete.");
+  el("edit").hidden = !view.CanEdit;
+  el("retry").hidden = view.Stage === "error" || (view.Stage === "ready" && view.Service === "active");
+}
+el("connect").onclick = () => action("Waiting for sign-in…", async () => {
+  const request = call("SignIn");
+  const cancel = el("cancel-signin");
+  cancel.hidden = false;
+  cancel.onclick = () => request.cancel();
+  try {
+    if (await request) {
+      tree = undefined;
+      root = current = "";
+      selected.clear();
+      needsRoot = false;
+    }
+    await status();
+  } finally {
+    cancel.hidden = true;
+    cancel.onclick = null;
+  }
+});
+el("reconnect").onclick = () => show("signin");
+el("back-to-folders").onclick = () => show("setup");
+el("refresh-folders").onclick = () => action("Loading folders…", loadFolders);
+el("destination").onclick = () => action("", async () => {
+  const value = await call("Destination");
+  if (value) destination = el("destination-path").textContent = value;
+});
+el("up").onclick = () => {
+  const parent = path(current).split("/").slice(0, -1).join("/");
+  current = folders().find((folder) => folder.Path === parent)?.ID ?? tree.RootID;
+  renderFolders();
+};
+el("use-root").onclick = () => {
+  root = current;
+  needsRoot = false;
+  selected = new Set(selectedFolders().map((folder) => folder.ID));
+  renderFolders();
+};
+document.querySelectorAll('input[name="scope"]').forEach((input) => { input.onchange = renderFolders; });
+el("start").onclick = () => {
+  details("review-details", [
+    ["Drive root", label(root)],
+    ["Folders", partial() ? effectiveSelection().map((folder) => folder.Path).join(", ") : "Entire root"],
+    ["Local destination", destination],
+    ["Start at login", el("login").checked ? "On" : "Off"],
+  ]);
+  show("review");
+  el("back").focus();
+};
+el("back").onclick = () => { show("setup"); el("start").focus(); };
+el("confirm").onclick = () => action("Preparing your profile and starting sync…", async () => {
+  try {
+    await call("Start", {RootID: root, Destination: destination, FolderIDs: partial() ? effectiveSelection().map((folder) => folder.ID) : null, AtLogin: el("login").checked});
+  } finally {
+    await status();
+  }
+});
+el("edit").onclick = () => action("Loading folders…", async () => {
+  const view = await call("Status");
+  if (!view.Draft) return;
+  root = view.Draft.RootID;
+  current = root;
+  needsRoot = false;
+  selected = new Set(view.Draft.FolderIDs ?? []);
+  const scope = view.Draft.FolderIDs === null ? "all" : "selected";
+  document.querySelector(`input[name="scope"][value="${scope}"]`).checked = true;
+  destination = el("destination-path").textContent = view.Destination;
+  el("login").checked = view.AtLogin;
+  show("setup");
+  await loadFolders();
+});
+el("retry").onclick = () => action("Starting sync…", async () => { await call("Retry"); await status(); });
+void action("Loading Grove…", status);
+setInterval(() => {
+  if (!busy && !el("status").hidden) void status().catch(() => {});
+}, 4000);

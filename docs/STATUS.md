@@ -1,5 +1,26 @@
 # Project status
 
+## Linux desktop setup and status
+
+2026-12-01. The user approved [spec 000017](spec/000017-linux-desktop-design.md)
+for the first Wails desktop milestone. The
+[implementation plan](implementation-plans/000017-linux-desktop-plan.md) uses
+upstream `08bc983` as its baseline. [Issue #32](https://github.com/torfstack/grove/issues/32)
+tracks the work. The branch implements sign-in, paginated My Drive browsing,
+selective and whole-root setup, systemd startup and login enablement, and an
+offline status view. The window and daemon run independently.
+
+The independent review identified seven issues covering stale or reopened
+folder choices, reconnect, failed destination reservations, overlap with
+service files, and profile and service ownership. These are addressed in
+the implementation. The disposable real user-manager test verified both
+login choices, process and lease identity, and two cycles with a synthetic
+provider. The native sign-in screen rendered in an isolated Sway session and
+the window closed cleanly. Pinned formatting, lint, offline and race tests,
+and the native desktop build passed.
+Authenticated desktop acceptance remains pending explicit enablement of the
+dedicated test account. See [TESTBED](TESTBED.md#linux-desktop-setup-acceptance).
+
 ## Selective folder sync
 
 The isolated implementation checkout supports initial download-only selection

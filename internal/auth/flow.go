@@ -18,10 +18,11 @@ import (
 
 type OpenBrowser func(context.Context, string) error
 type Flow struct {
-	Endpoint    oauth2.Endpoint
-	HTTPClient  *http.Client
-	OpenBrowser OpenBrowser
-	Output      io.Writer
+	Endpoint       oauth2.Endpoint
+	HTTPClient     *http.Client
+	OpenBrowser    OpenBrowser
+	Output         io.Writer
+	RequireBrowser bool
 }
 type flowResult struct {
 	token *oauth2.Token
@@ -128,16 +129,21 @@ func (f Flow) Authorize(parent context.Context, client Client, scope string) (*o
 		return nil, errors.New("cannot display authorization URL")
 	}
 	openerDone := make(chan struct{})
+	launchFailed := make(chan error, 1)
 	go func() {
 		defer close(openerDone)
 		if f.OpenBrowser != nil {
 			launchCtx, launchCancel := context.WithTimeout(ctx, 10*time.Second)
 			defer launchCancel()
-			_ = f.OpenBrowser(launchCtx, authorizationURL)
+			if err := f.OpenBrowser(launchCtx, authorizationURL); err != nil && f.RequireBrowser {
+				launchFailed <- errors.New("could not open the system browser")
+			}
 		}
 	}()
 	defer func() { cancel(); <-openerDone }()
 	select {
+	case err := <-launchFailed:
+		return nil, err
 	case result := <-results:
 		return result.token, result.err
 	case <-ctx.Done():
