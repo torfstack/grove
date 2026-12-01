@@ -589,3 +589,167 @@ func TestSelectionEditPreservesExcludedFiles(t *testing.T) {
 		t.Fatalf("retained baseline count = %d", len(state.Completed))
 	}
 }
+
+func TestReselectionRestoresRetainedFile(t *testing.T) {
+	for _, restoreAll := range []bool{false, true} {
+		name := "include"
+		if restoreAll {
+			name = "all"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			service, opts, remote := httpService(t)
+			if _, err := service.Run(ctx, opts); err != nil {
+				t.Fatal(err)
+			}
+			if err := service.ReplaceSelection(ctx, opts.ProfileDir, []string{}); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(opts.LocalDir, "old", "a")
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			remote.put("a", "a", "folder", "new cloud content")
+			var ids []string
+			if !restoreAll {
+				ids = []string{"folder"}
+			}
+			if err := service.ReplaceSelection(ctx, opts.ProfileDir, ids); err != nil {
+				t.Fatal(err)
+			}
+			remote.failDownloadID = "a"
+			if _, err := service.Run(ctx, opts); err == nil {
+				t.Fatal("expected interrupted restoration")
+			}
+			state := testProfileState(t, opts)
+			if state.Pending == nil || state.Pending.SelectionRevision != state.Selection.Revision || len(state.Completed) != 3 {
+				t.Fatalf("interrupted restoration lost its journal or baseline: %+v", state)
+			}
+			if err := service.ReplaceSelection(ctx, opts.ProfileDir, []string{}); err == nil {
+				t.Fatal("selection changed during restoration")
+			}
+			remote.failDownloadID = ""
+			result, err := service.Run(ctx, opts)
+			if err != nil || result.Downloaded != 1 {
+				t.Fatalf("restore: %+v, %v", result, err)
+			}
+			if data, err := os.ReadFile(path); err != nil || string(data) != "new cloud content" {
+				t.Fatalf("restored file = %q, %v", data, err)
+			}
+			state = testProfileState(t, opts)
+			if state.Pending != nil || len(state.Completed) != 3 || remote.mutations != 0 {
+				t.Fatalf("unexpected state or remote mutation after restoration: %+v", state)
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := service.Run(ctx, opts); err == nil {
+				t.Fatal("missing active file was treated as a re-selection")
+			}
+		})
+	}
+}
+
+func TestReselectionChecksRetainedBaseline(t *testing.T) {
+	for _, scenario := range []struct {
+		name          string
+		localEdit     string
+		remoteEdit    bool
+		removeRemote  bool
+		addLocal      bool
+		addRemote     bool
+		missingActive bool
+		wantBlocked   bool
+	}{
+		{name: "unchanged"},
+		{name: "remote edit", remoteEdit: true},
+		{name: "local edit", localEdit: "local edit", wantBlocked: true},
+		{name: "both edited", localEdit: "local edit", remoteEdit: true, wantBlocked: true},
+		{name: "remote removal", removeRemote: true, wantBlocked: true},
+		{name: "local addition", addLocal: true, wantBlocked: true},
+		{name: "occupied new destination", addLocal: true, addRemote: true, wantBlocked: true},
+		{name: "missing previously active file", missingActive: true, wantBlocked: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			ctx := context.Background()
+			service, opts, remote := httpService(t)
+			if _, err := service.Run(ctx, opts); err != nil {
+				t.Fatal(err)
+			}
+			ids := []string{}
+			if scenario.missingActive {
+				ids = []string{"folder"}
+			}
+			if err := service.ReplaceSelection(ctx, opts.ProfileDir, ids); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(opts.LocalDir, "old", "a")
+			want := "old"
+			if scenario.localEdit != "" {
+				want = scenario.localEdit
+				if err := os.WriteFile(path, []byte(want), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario.remoteEdit {
+				remote.put("a", "a", "folder", "cloud edit")
+				if !scenario.wantBlocked {
+					want = "cloud edit"
+				}
+			}
+			if scenario.removeRemote {
+				delete(remote.files, "a")
+			}
+			added := filepath.Join(opts.LocalDir, "old", "added")
+			if scenario.addLocal {
+				if err := os.WriteFile(added, []byte("added locally"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario.addRemote {
+				remote.put("added", "added", "folder", "added in Drive")
+			}
+			if scenario.missingActive {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				ids = nil
+			} else {
+				ids = []string{"folder"}
+			}
+			if err := service.ReplaceSelection(ctx, opts.ProfileDir, ids); err != nil {
+				t.Fatal(err)
+			}
+			if err := service.SetConflictPolicy(ctx, opts, ConflictKeepCloud); err != nil {
+				t.Fatal(err)
+			}
+			downloads := remote.downloads
+			_, err := service.Run(ctx, opts)
+			if scenario.wantBlocked && (err == nil || !strings.Contains(err.Error(), "selection reconciliation blocked")) {
+				t.Fatalf("expected reconciliation to block, got %v", err)
+			}
+			if !scenario.wantBlocked && err != nil {
+				t.Fatal(err)
+			}
+			if remote.mutations != 0 || (scenario.wantBlocked && remote.downloads != downloads) {
+				t.Fatal("blocked reconciliation transferred data or mutated Drive")
+			}
+			if scenario.missingActive {
+				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("active file unexpectedly restored: %v", err)
+				}
+			} else if data, err := os.ReadFile(path); err != nil || string(data) != want {
+				t.Fatalf("retained contents = %q, want %q, error = %v", data, want, err)
+			}
+			if scenario.addLocal {
+				if data, err := os.ReadFile(added); err != nil || string(data) != "added locally" {
+					t.Fatalf("local addition changed: %q, %v", data, err)
+				}
+			}
+			state := testProfileState(t, opts)
+			if restorationScope(state.Selection, Snapshot{}) == nil && scenario.wantBlocked {
+				t.Fatal("blocked selection was activated")
+			}
+		})
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -50,6 +51,14 @@ func validateState(s State, binding Binding) (State, error) {
 	if s.Selection != nil {
 		if s.Selection.Revision == 0 || (s.Selection.Mode != "all" && s.Selection.Mode != "include") || (s.Selection.Mode == "all" && len(s.Selection.FolderIDs) != 0) {
 			return State{}, errors.New("invalid selection state")
+		}
+		if s.Selection.RestoreAllPending && s.Selection.Mode != "all" {
+			return State{}, errors.New("invalid full selection reconciliation state")
+		}
+		for _, path := range s.Selection.RestorePaths {
+			if !safeRelative(path) {
+				return State{}, errors.New("invalid retained restoration path")
+			}
 		}
 		ids := map[string]bool{}
 		for _, id := range s.Selection.FolderIDs {
@@ -113,8 +122,17 @@ func validateState(s State, binding Binding) (State, error) {
 		if p.Phase == "verified" && !validHash(p.VerifiedSHA256, 32) {
 			return State{}, errors.New("invalid pending hash")
 		}
-		if !safeRelative(p.Entry.Path) || p.Entry.Remote.ID == "" || seen[p.Entry.Path] || ids[p.Entry.Remote.ID] {
+		if !safeRelative(p.Entry.Path) || p.Entry.Remote.ID == "" {
 			return State{}, errors.New("invalid pending state")
+		}
+		if before := p.RestoreBaseline; before != nil {
+			if s.Selection == nil || !s.PopulationComplete || before.Path != p.Entry.Path ||
+				before.RemoteID != p.Entry.Remote.ID || before.Kind != "file" || entryKind(p.Entry) != "file" ||
+				p.TempPath == "" || !slices.Contains(s.Selection.RestorePaths, before.Path) || !slices.Contains(s.Completed, *before) {
+				return State{}, errors.New("invalid retained download baseline")
+			}
+		} else if seen[p.Entry.Path] || ids[p.Entry.Remote.ID] {
+			return State{}, errors.New("pending download overlaps baseline")
 		}
 		if seen[p.TempPath] || p.TempPath == p.Entry.Path {
 			return State{}, errors.New("temporary path overlaps baseline")

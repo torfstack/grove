@@ -3,7 +3,9 @@ package syncengine
 import (
 	"context"
 	"errors"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/torfstack/grove/internal/drive"
@@ -136,12 +138,7 @@ func (s Service) ReplaceSelection(ctx context.Context, profile string, ids []str
 	if state.selectionRevision() == ^uint64(0) {
 		return errors.New("selection revision exhausted")
 	}
-	selection := &Selection{Mode: "all", Revision: state.selectionRevision() + 1}
-	if ids != nil {
-		selection.Mode = "include"
-		selection.FolderIDs = ids
-	}
-	state.Selection = selection
+	state.Selection = nextSelection(state, ids)
 	if _, err := validateState(state, state.Binding); err != nil {
 		return err
 	}
@@ -183,4 +180,115 @@ func scopedBaseline(state State, snapshot Snapshot, includes func(string) bool) 
 	}
 	state.Completed = completed
 	return state
+}
+
+func initialSelection(ids []string) *Selection {
+	subtrees := make(map[string]SelectionSubtree, len(ids))
+	for _, id := range ids {
+		subtrees[id] = SelectionSubtree{Phase: "pending", Revision: 1}
+	}
+	return &Selection{Mode: "include", Revision: 1, FolderIDs: ids, Subtrees: subtrees}
+}
+
+func nextSelection(state State, ids []string) *Selection {
+	previous := state.Selection
+	revision := state.selectionRevision() + 1
+	selection := &Selection{Mode: "all", Revision: revision, RestorePaths: retainedRestorePaths(state)}
+	if ids == nil {
+		selection.RestoreAllPending = previous != nil && (previous.Mode == "include" || previous.RestoreAllPending)
+		return selection
+	}
+	selection.Mode = "include"
+	selection.FolderIDs = ids
+	selection.Subtrees = make(map[string]SelectionSubtree)
+	if previous != nil {
+		for id, subtree := range previous.Subtrees {
+			subtree.Phase = "dormant"
+			selection.Subtrees[id] = subtree
+		}
+		for _, id := range previous.FolderIDs {
+			selection.Subtrees[id] = SelectionSubtree{Phase: "dormant", Revision: previous.Revision}
+		}
+	}
+	for _, id := range ids {
+		phase := "pending"
+		if previous != nil && slices.Contains(previous.FolderIDs, id) && previous.Subtrees[id].Phase != "pending" {
+			phase = "active"
+		}
+		selection.Subtrees[id] = SelectionSubtree{Phase: phase, Revision: revision}
+	}
+	return selection
+}
+
+// A newly selected parent may contain a formerly active child. Only files
+// outside the previous active scope may be restored as retained content.
+func retainedRestorePaths(state State) []string {
+	previous := state.Selection
+	if previous == nil || previous.Mode == "all" {
+		if previous != nil {
+			return previous.RestorePaths
+		}
+		return nil
+	}
+	var selectedRoots []string
+	for _, entry := range state.Completed {
+		if entry.Kind == "folder" && slices.Contains(previous.FolderIDs, entry.RemoteID) {
+			selectedRoots = append(selectedRoots, entry.Path)
+		}
+	}
+	previouslyRetained := restorePathSet(previous)
+	var paths []string
+	for _, entry := range state.Completed {
+		if entry.Kind != "file" {
+			continue
+		}
+		active := slices.ContainsFunc(selectedRoots, func(root string) bool { return containsPath(root, entry.Path) })
+		if !active || previouslyRetained[entry.Path] {
+			paths = append(paths, entry.Path)
+		}
+	}
+	return paths
+}
+
+func restorePathSet(selection *Selection) map[string]bool {
+	paths := make(map[string]bool, len(selection.RestorePaths))
+	for _, path := range selection.RestorePaths {
+		paths[path] = true
+	}
+	return paths
+}
+
+func restorationScope(selection *Selection, snapshot Snapshot) func(string) bool {
+	if selection == nil {
+		return nil
+	}
+	paths := restorePathSet(selection)
+	if selection.RestoreAllPending {
+		return func(path string) bool { return paths[path] }
+	}
+	var pending []string
+	for _, id := range selection.FolderIDs {
+		if selection.Subtrees[id].Phase == "pending" {
+			pending = append(pending, id)
+		}
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	includes := selectedLocalScope(snapshot, pending)
+	return func(path string) bool { return paths[path] && includes(path) }
+}
+
+func completeSelection(selection *Selection) *Selection {
+	next := *selection
+	next.RestoreAllPending = false
+	next.RestorePaths = nil
+	next.Subtrees = maps.Clone(selection.Subtrees)
+	for id, subtree := range next.Subtrees {
+		if subtree.Phase == "pending" {
+			subtree.Phase = "active"
+			next.Subtrees[id] = subtree
+		}
+	}
+	return &next
 }

@@ -68,7 +68,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 		if !isNew {
 			return result, errors.New("initial folder selection requires a new profile")
 		}
-		state.Selection = &Selection{Mode: "include", Revision: 1, FolderIDs: opts.InitialFolderIDs}
+		state.Selection = initialSelection(opts.InitialFolderIDs)
 		if _, err := validateState(state, state.Binding); err != nil {
 			return result, err
 		}
@@ -180,6 +180,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, err
 		}
 	}
+	restoring := restorationScope(state.Selection, snapshot)
 	var plan Plan
 	if opts.deletionResolutionID != "" {
 		plan, err = BuildDeletionResolutionPlan(snapshot, local, state, opts.deletionResolutionID)
@@ -192,7 +193,11 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 		if partial {
 			planningState = scopedBaseline(state, snapshot, includes)
 		}
-		plan, err = BuildPlan(snapshot, local, planningState)
+		if restoring != nil {
+			plan, err = buildSelectionRestorationPlan(snapshot, local, planningState, restoring)
+		} else {
+			plan, err = BuildPlan(snapshot, local, planningState)
+		}
 	}
 	if err != nil {
 		return result, err
@@ -213,7 +218,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	if work {
 		needsMove := false
 		for _, op := range plan.Operations {
-			if partial && op.Kind == OpMove {
+			if (partial || restoring != nil) && op.Kind == OpMove {
 				return result, errors.New("selective sync needs reconciliation before moving local entries")
 			}
 			if op.Kind == OpMove || op.Kind == OpReplace {
@@ -292,9 +297,13 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			result.Trashed += len(op.RemoteSubtree)
 		}
 	}
-	if !state.PopulationComplete {
-		state.PopulationComplete = true
-		if err = save(); err != nil {
+	if !state.PopulationComplete || restoring != nil {
+		next := state
+		next.PopulationComplete = true
+		if restoring != nil {
+			next.Selection = completeSelection(state.Selection)
+		}
+		if err = ex.persist(next); err != nil {
 			return result, err
 		}
 	}

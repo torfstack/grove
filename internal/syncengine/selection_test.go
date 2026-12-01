@@ -76,7 +76,11 @@ func TestScopedLocalScanSkipsExcludedSymlink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	entries, err := scanLocalScope(context.Background(), root, nil, func(path string) bool {
 		return within("selected", path)
 	})

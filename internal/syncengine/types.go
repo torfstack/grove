@@ -96,6 +96,7 @@ type FileIdentity struct {
 	Inode  uint64 `json:"inode"`
 }
 type Pending struct {
+	RestoreBaseline   *Completed    `json:"restore_baseline,omitempty"`
 	SelectionRevision uint64        `json:"selection_revision,omitempty"`
 	TempIdentity      *FileIdentity `json:"temp_identity,omitempty"`
 	Entry             Entry         `json:"entry"`
@@ -109,10 +110,12 @@ type SelectionSubtree struct {
 }
 
 type Selection struct {
-	Subtrees  map[string]SelectionSubtree `json:"subtrees,omitempty"`
-	Mode      string                      `json:"mode"`
-	Revision  uint64                      `json:"revision"`
-	FolderIDs []string                    `json:"folder_ids,omitempty"`
+	RestorePaths      []string                    `json:"restore_paths,omitempty"`
+	RestoreAllPending bool                        `json:"restore_all_pending,omitempty"`
+	Subtrees          map[string]SelectionSubtree `json:"subtrees,omitempty"`
+	Mode              string                      `json:"mode"`
+	Revision          uint64                      `json:"revision"`
+	FolderIDs         []string                    `json:"folder_ids,omitempty"`
 }
 type State struct {
 	Selection          *Selection              `json:"selection,omitempty"`

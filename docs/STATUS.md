@@ -10,14 +10,21 @@ symlinks, and interrupted initial sync resuming from the saved selection.
 
 The `grove select-folders` command validates and replaces the selection under
 the daemon lease and profile lock. Downloads preserve excluded local files
-and their baselines. Reconciliation of missing or edited retained files and
-partial-scope two-way sync remain open. Two-way runs after explicit selection
-and local moves under partial scope are guarded.
-See the [implementation plan](implementation-plans/000016-selective-folder-sync-plan.md).
+and their baselines. Re-selection restores missing retained files when a
+complete scoped listing confirms the same Drive identity at the same path
+and the local parent is intact. A revision-bound download journal keeps the
+old baseline until verified publication. Initial and newly selected subtrees
+become active after successful population and a durable state save.
 
-## Selective folder sync design
+Retained local edits, new local files, occupied paths, remote removals and
+missing tracked directories block download reconciliation without changing
+either copy. Selective profiles still need durable conflict records and
+explicit resolution commands for these cases. Partial-scope two-way sync,
+structural moves and live acceptance remain open. See [spec 000016](spec/000016-selective-folder-sync-design.md) and its
+[implementation plan](implementation-plans/000016-selective-folder-sync-plan.md).
 
-The user approved [spec 000016](spec/000016-selective-folder-sync-design.md) and the [implementation plan](implementation-plans/000016-selective-folder-sync-plan.md): stable Drive-folder identity, editable selections, non-destructive deselection, and explicit confirmation of local deletions under partial selection. Implementation has begun: basic selection-state parsing and validation are present, and partial selection fails closed before Drive access while scoped execution is unimplemented. Task 1 remains incomplete: subtree states, journal revisions and full state/recovery tests are still needed. No selection CLI or usable selective sync exists yet. Explore Wails after the UI-independent feature. The design branch starts from current main at `2d18377`, refreshed on 2026-10-30.
+Formatting, lint, and the full offline and race suites pass with dedicated
+temporary fixture directories. Live Drive verification remains pending.
 
 ## macOS desktop integration
 

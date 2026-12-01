@@ -72,6 +72,12 @@
 - [ ] Run tests to confirm failure; implement journaled reconciliation and explicit conflict decisions, preserving retained baselines and excluded local data. Mark a subtree active only after verified reconciliation is durably saved.
 - [ ] Run affected tests and commit the reconciliation behavior.
 
+Download restoration is implemented for a missing retained file with an intact
+parent and matching Drive identity and path. Offline tests cover both selection
+modes, interrupted downloads, and baseline retention through publication.
+Ambiguous changes block reconciliation pending the explicit resolution workflow.
+The checklist remains open for that workflow and the remaining acceptance cases.
+
 ### Task 5: Scope transitions and safe moves
 
 **Files:** Modify `internal/syncengine/plan.go`, `move.go`, `execute.go`, `conflict*.go`; test in `plan_test.go`, `move_test.go`, and `service_test.go`.

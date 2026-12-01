@@ -35,9 +35,16 @@ func (e *executor) parentSync(path string) error {
 	return nil
 }
 func (e *executor) finish(entry Entry, hash string) error {
-	e.state.Completed = append(e.state.Completed, Completed{Path: entry.Path, RemoteID: entry.Remote.ID, Version: entry.Remote.Version, ModifiedTime: entry.Remote.ModifiedTime, HeadRevisionID: entry.Remote.HeadRevisionID, MD5: entry.Remote.MD5, SHA256: hash, Kind: entryKind(entry), Size: entry.Remote.Size})
-	e.state.Pending = nil
-	return e.save()
+	next := *e.state
+	if before := next.Pending.RestoreBaseline; before != nil {
+		if err := applyBaseline(&next, []Completed{*before}, []Completed{completedEntry(entry, hash)}); err != nil {
+			return err
+		}
+	} else {
+		next.Completed = append(next.Completed, completedEntry(entry, hash))
+	}
+	next.Pending = nil
+	return e.persist(next)
 }
 func (e *executor) execute(ctx context.Context, op Operation) error {
 	if op.Kind == OpRecord {
@@ -92,6 +99,9 @@ func (e *executor) execute(ctx context.Context, op Operation) error {
 	}
 	p := &Pending{Entry: entry, Phase: "intent", SelectionRevision: e.state.selectionRevision()}
 	if op.Kind == "download" {
+		if len(op.Before) == 1 {
+			p.RestoreBaseline = &op.Before[0]
+		}
 		id := nonce()
 		if id == "" {
 			return errors.New("cannot create transfer identity")
