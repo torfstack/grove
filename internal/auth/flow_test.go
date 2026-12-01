@@ -327,3 +327,18 @@ func TestCallbackResponseSurvivesFlowCompletion(t *testing.T) {
 		f.server.Close()
 	}
 }
+
+func TestFlowRequiredBrowserFailureReturnsForRetry(t *testing.T) {
+	f := newFlowFixture(t, goodToken, false)
+	f.flow.RequireBrowser = true
+	f.flow.OpenBrowser = func(context.Context, string) error { return fmt.Errorf("launcher failed") }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, err := f.flow.Authorize(ctx, Client{ID: "id", Secret: "secret"}, "https://www.googleapis.com/auth/drive.readonly")
+	if err == nil || err.Error() != "could not open the system browser" {
+		t.Fatalf("browser startup error = %v", err)
+	}
+	if f.calls.Load() != 0 {
+		t.Fatal("attempted token exchange after launcher failure")
+	}
+}

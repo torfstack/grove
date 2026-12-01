@@ -35,6 +35,12 @@ jobs:
         run: mise run test-race
       - name: Build
         run: mise run build
+      - name: Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: Build Linux desktop
+        run: mise run build-desktop
 
   macos:
     name: macOS checks

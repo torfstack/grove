@@ -41,3 +41,11 @@ if [ "${GROVE_LIVE_TEST:-}" != "1" ]; then
 fi
 go test -count=1 -v ./tests/live
 """
+
+[tasks.build-desktop]
+description = "Build the Linux desktop app and adjacent daemon"
+run = [
+  "mkdir -p bin",
+  "go build -o bin/groved ./cmd/groved",
+  "go build -tags grove_desktop -o bin/grove-desktop ./cmd/grove-desktop",
+]

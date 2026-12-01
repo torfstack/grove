@@ -18,8 +18,22 @@ type SelectionFolder struct {
 }
 
 func (s Service) DiscoverFolders(ctx context.Context, rootID, token string) (folders []SelectionFolder, err error) {
+	tree, err := s.browseFolders(ctx, rootID, token, false)
+	return tree.Folders, err
+}
+
+type FolderTree struct {
+	RootID  string
+	Folders []SelectionFolder
+}
+
+func (s Service) BrowseMyDrive(ctx context.Context, token string) (FolderTree, error) {
+	return s.browseFolders(ctx, "root", token, true)
+}
+
+func (s Service) browseFolders(ctx context.Context, rootID, token string, resolveAlias bool) (tree FolderTree, err error) {
 	if rootID == "" || token == "" {
-		return nil, errors.New("remote root and token file are required")
+		return tree, errors.New("remote root and token file are required")
 	}
 	open := s.OpenAPI
 	if open == nil {
@@ -27,10 +41,22 @@ func (s Service) DiscoverFolders(ctx context.Context, rootID, token string) (fol
 	}
 	api, closeSession, err := open(ctx, token, "read-only")
 	if err != nil {
-		return nil, err
+		return tree, err
 	}
 	defer closeResult(closeSession, &err)
-	return discoverSelectionFolders(ctx, api, rootID)
+	if resolveAlias {
+		root, err := api.Get(ctx, rootID)
+		if err != nil {
+			return tree, err
+		}
+		if root.ID == "" || !ownedSelectionFolder(root) {
+			return tree, errors.New("cannot resolve the My Drive root")
+		}
+		rootID = root.ID
+	}
+	tree.RootID = rootID
+	tree.Folders, err = discoverSelectionFolders(ctx, api, rootID)
+	return tree, err
 }
 
 func discoverSelectionFolders(ctx context.Context, api drive.API, rootID string) ([]SelectionFolder, error) {

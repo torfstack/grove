@@ -106,5 +106,5 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 	if twoWay {
 		access = "read-write"
 	}
-	return runLocked(ctx, opts, registry, state, false, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })
+	return runLocked(ctx, opts, registry, state, false, false, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })
 }

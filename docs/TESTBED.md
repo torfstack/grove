@@ -397,3 +397,29 @@ profile/session artifacts were removed.
 ## macOS desktop integration
 
 PR #25 builds on foreground-daemon PR #23. Linux and macOS CI passed on `5ae859d`: format/lint, full offline and race tests, rendered plist validation, native app build and Linux amd64 CLI/daemon cross-builds. The first macOS run found three temporary-path fixture failures; those and an independent fixture-overwrite issue were fixed after the initial CodeRabbit review of `73a6957`. No second review was requested. Interactive menu appearance and login behavior remain unverified. The unique-label launchd fixture uses a sleep process and a test-owned lease; it checks controller plumbing, not actual `groved` ownership or graceful daemon shutdown under launchd. Foreground daemon process tests separately cover ownership and shutdown. No live Drive test was run for this slice.
+
+
+## Linux desktop setup acceptance
+
+The default offline suite includes synthetic folder discovery and selective
+scope, preservation after rejected setup, service errors and safe retry, and
+existing-unit validation. Build the Wails command with `mise run build-desktop`.
+
+Run the explicitly enabled disposable user-manager check from a Linux session
+with a working systemd user manager.
+
+```sh
+GROVE_DESKTOP_SYSTEMD_TEST=1 mise exec -- go test ./internal/desktop -run '^TestSystemdDesktopUserManager$' -count=1 -v
+```
+
+This installs a uniquely named fixture unit, exercises both login settings,
+checks the process and profile lease, observes two completed sync attempts
+against a synthetic provider, and removes the unit and its enablement link.
+It uses the daemon runtime with a shortened fixture timer.
+
+For authenticated UI acceptance, explicitly enable dedicated-account testing.
+Use a disposable config and destination and fixture-owned remote data. Verify
+the Google browser flow, choose a subset and confirm only that subset appears
+locally. Close the window, confirm another attempt, and reopen to verify status.
+Exercise both login settings and remove the test service, its enablement link
+and the fixture data when done.

@@ -8,6 +8,7 @@ import (
 	"github.com/torfstack/grove/internal/privatefs"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 type Service struct {
@@ -17,6 +18,18 @@ type Service struct {
 
 func Run(ctx context.Context, opts Options) (Result, error) { return (Service{}).Run(ctx, opts) }
 func (s Service) Run(ctx context.Context, opts Options) (Result, error) {
+	return s.run(ctx, opts, false)
+}
+
+func (s Service) PrepareDownload(ctx context.Context, opts Options) error {
+	if opts.TwoWay {
+		return errors.New("profile preparation requires download mode")
+	}
+	_, err := s.run(ctx, opts, true)
+	return err
+}
+
+func (s Service) run(ctx context.Context, opts Options, prepare bool) (Result, error) {
 	registry := s.RegistryDir
 	if registry == "" {
 		var err error
@@ -33,7 +46,7 @@ func (s Service) Run(ctx context.Context, opts Options) (Result, error) {
 	if opts.TwoWay {
 		access = "read-write"
 	}
-	return run(ctx, opts, registry, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })
+	return runProfile(ctx, opts, registry, prepare, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })
 }
 
 func defaultOpenAPI(ctx context.Context, token, access string) (drive.API, func() error, error) {
@@ -45,9 +58,23 @@ func defaultOpenAPI(ctx context.Context, token, access string) (drive.API, func(
 }
 
 func run(ctx context.Context, opts Options, registry string, open func(context.Context) (drive.API, func() error, error)) (result Result, err error) {
+	return runProfile(ctx, opts, registry, false, open)
+}
+
+func runProfile(ctx context.Context, opts Options, registry string, prepare bool, open func(context.Context) (drive.API, func() error, error)) (result Result, err error) {
 	opts, err = canonicalOptions(opts)
 	if err != nil {
 		return result, err
+	}
+	if prepare {
+		if err := os.MkdirAll(opts.ProfileDir, 0700); err != nil {
+			return result, errors.New("cannot create profile directory")
+		}
+		lease, err := privatefs.AcquireLease(filepath.Join(opts.ProfileDir, "daemon.lock"))
+		if err != nil {
+			return result, err
+		}
+		defer closeResult(lease.Close, &err)
 	}
 	profileLock, err := privatefs.Acquire(filepath.Join(opts.ProfileDir, "profile.lock"))
 	if err != nil {
@@ -60,10 +87,28 @@ func run(ctx context.Context, opts Options, registry string, open func(context.C
 		return result, err
 	}
 	_, statErr := os.Lstat(filepath.Join(opts.ProfileDir, "state.json"))
-	return runLocked(ctx, opts, registry, state, errors.Is(statErr, os.ErrNotExist), open)
+	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+		return result, errors.New("cannot inspect profile state")
+	}
+	isNew := errors.Is(statErr, os.ErrNotExist)
+	if prepare && !isNew {
+		partial := state.Selection != nil && state.Selection.Mode == "include"
+		if partial != (opts.InitialFolderIDs != nil) || partial && !slices.Equal(state.Selection.FolderIDs, opts.InitialFolderIDs) {
+			return result, errors.New("profile selection does not match setup")
+		}
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		lease, err := registerDestination(registry, opts.ProfileDir, opts.LocalDir)
+		if err != nil {
+			return result, err
+		}
+		return result, lease.Close()
+	}
+	return runLocked(ctx, opts, registry, state, isNew, prepare, open)
 }
 
-func runLocked(ctx context.Context, opts Options, registry string, state State, isNew bool, open func(context.Context) (drive.API, func() error, error)) (result Result, err error) {
+func runLocked(ctx context.Context, opts Options, registry string, state State, isNew, prepare bool, open func(context.Context) (drive.API, func() error, error)) (result Result, err error) {
 	if opts.InitialFolderIDs != nil {
 		if !isNew {
 			return result, errors.New("initial folder selection requires a new profile")
@@ -85,11 +130,14 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	if err = ctx.Err(); err != nil {
 		return result, err
 	}
-	lease, err := registerDestination(registry, opts.ProfileDir, opts.LocalDir)
-	if err != nil {
-		return result, err
+	var lease *destinationLease
+	if !prepare {
+		lease, err = registerDestination(registry, opts.ProfileDir, opts.LocalDir)
+		if err != nil {
+			return result, err
+		}
+		defer closeResult(lease.Close, &err)
 	}
-	defer closeResult(lease.Close, &err)
 	if isNew {
 		if opts.TwoWay {
 			return result, errors.New("two-way sync requires a populated profile")
@@ -119,6 +167,27 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	}
 	if err != nil {
 		return result, err
+	}
+	if prepare {
+		lease, err := reserveDestination(registry, opts.ProfileDir, opts.LocalDir, func(lease *destinationLease) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := checkInitialDestination(opts.LocalDir); err != nil {
+				return err
+			}
+			if err := os.Mkdir(opts.LocalDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+				return errors.New("cannot create destination")
+			}
+			if err := lease.attachDirectory(opts.LocalDir); err != nil {
+				return err
+			}
+			return saveState(opts.ProfileDir, state)
+		})
+		if err != nil {
+			return result, err
+		}
+		return result, lease.Close()
 	}
 	if err = os.Mkdir(opts.LocalDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return result, errors.New("cannot create destination")
