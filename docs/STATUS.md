@@ -21,6 +21,15 @@ and the native desktop build passed.
 Authenticated desktop acceptance remains pending explicit enablement of the
 dedicated test account. See [TESTBED](TESTBED.md#linux-desktop-setup-acceptance).
 
+[PR #33](https://github.com/torfstack/grove/pull/33) received its initial
+CodeRabbit review on `c4b2213` (28 files selected). The five inline findings
+and two review-body suggestions are addressed. The fixes verify the systemd
+unit search path before installation, preserve literal paths, check the
+current service PID against the profile lease before and after login
+configuration, protect fixture files on unconfirmed shutdown, reuse folder
+lookups per render, and mark the combined Sway acceptance sequence open.
+Fresh hosted checks on the fixed head are the merge gate.
+
 ## Selective folder sync
 
 The isolated implementation checkout supports initial download-only selection

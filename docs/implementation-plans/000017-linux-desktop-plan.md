@@ -63,6 +63,7 @@ live test enablement.
 ## Task 4 — End-to-end acceptance
 
 - [x] Exercise selective setup with a fake provider and verify excluded siblings remain untouched. Separately verify two daemon cycles with a real disposable user-service instance.
-- [x] Run the initial window on Sway with no tray watcher. Verify startup recovery and reopening in the coordinator tests and both login choices with the real manager. Document cleanup and the remaining combined UI gate.
+- [x] Verify the initial Sway window without a tray watcher, startup recovery and reopening in coordinator tests, and both login choices with the real manager.
+- [ ] In one Sway UI acceptance sequence, start sync, close the window, observe another sync cycle, reopen the window and verify status. Verify both login choices through the UI.
 - [ ] Run explicitly enabled dedicated-account UI acceptance with owned remote fixtures and disposable local paths. Verify only selected content is downloaded.
 - [x] Run pinned formatting, lint, offline and race suites and desktop build. Record actual verification and limits in project status.

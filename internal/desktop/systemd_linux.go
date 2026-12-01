@@ -1,16 +1,22 @@
 package desktop
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+
+	"github.com/godbus/dbus/v5"
+	"golang.org/x/sys/unix"
 
 	"github.com/torfstack/grove/contrib/systemd"
 	"github.com/torfstack/grove/internal/daemon"
@@ -25,6 +31,7 @@ type Systemd struct {
 	binary     string
 	command    func(context.Context, string, ...string) ([]byte, error)
 	verify     func(int, string, string, string) bool
+	unitPaths  func(context.Context) ([]string, error)
 }
 
 func NewSystemd(configDir, binary string) (*Systemd, error) {
@@ -37,6 +44,7 @@ func NewSystemd(configDir, binary string) (*Systemd, error) {
 		binary:     binary,
 		command:    managerCommand,
 		verify:     ownsRunningProfile,
+		unitPaths:  userUnitPaths,
 	}, nil
 }
 
@@ -56,11 +64,50 @@ func (s *Systemd) ValidateDestination(destination string) error {
 	return nil
 }
 
+func userUnitPaths(ctx context.Context) ([]string, error) {
+	conn, err := dbus.ConnectSessionBus(dbus.WithContext(ctx))
+	if err != nil {
+		return nil, errors.New("cannot connect to the systemd user session")
+	}
+	defer func() { _ = conn.Close() }()
+	manager := conn.Object("org.freedesktop.systemd1", "/org/freedesktop/systemd1")
+	var value dbus.Variant
+	if err := manager.CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", 0, "org.freedesktop.systemd1.Manager", "UnitPath").Store(&value); err != nil {
+		return nil, errors.New("cannot read the systemd user unit search path")
+	}
+	paths, ok := value.Value().([]string)
+	if !ok {
+		return nil, errors.New("invalid systemd user unit search path")
+	}
+	return paths, nil
+}
+
+func (s *Systemd) checkUnitPath(ctx context.Context) error {
+	dir, err := privatefs.Canonical(filepath.Dir(s.unitPath))
+	if err != nil {
+		return err
+	}
+	paths, err := s.unitPaths(ctx)
+	if err != nil {
+		return err
+	}
+	for _, path := range paths {
+		resolved, err := privatefs.Canonical(path)
+		if err == nil && resolved == dir {
+			return nil
+		}
+	}
+	return fmt.Errorf("the systemd user manager does not load units from %q; align XDG_CONFIG_HOME with the graphical session", dir)
+}
+
 func (s *Systemd) Ensure(ctx context.Context, profile string, atLogin bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if info, err := os.Stat(s.binary); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
 		return errors.New("install the grove desktop app alongside groved")
+	}
+	if err := s.checkUnitPath(ctx); err != nil {
+		return err
 	}
 	unit, err := s.properties(ctx)
 	if err != nil {
@@ -114,8 +161,11 @@ func (s *Systemd) Ensure(ctx context.Context, profile string, atLogin bool) erro
 	if err != nil || unit["UnitFileState"] != want {
 		return errors.New("could not verify start-at-login setting")
 	}
-	if unit["ActiveState"] != "active" {
+	if !s.matches(unit) || unit["ActiveState"] != "active" {
 		return errors.New("the Grove user service did not stay active")
+	}
+	if !s.matchesFiles(profile) || !s.owns(unit, profile) {
+		return errors.New("cannot verify the running Grove user service")
 	}
 	return nil
 }
@@ -175,8 +225,44 @@ func ownsRunningProfile(pid int, binary, config, profile string) bool {
 	if err != nil || string(args) != binary+"\x00--config\x00"+config+"\x00" {
 		return false
 	}
-	active, err := privatefs.ProbeLease(filepath.Join(profile, "daemon.lock"))
-	return err == nil && active
+	return ownsLease(pid, filepath.Join(profile, "daemon.lock"))
+}
+
+func ownsLease(pid int, path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return false
+	}
+	table, err := os.Open("/proc/locks")
+	if err != nil {
+		return false
+	}
+	defer func() { _ = table.Close() }()
+	return hasExclusiveFlock(bufio.NewScanner(table), pid, uint64(stat.Dev), stat.Ino)
+}
+
+func hasExclusiveFlock(scanner *bufio.Scanner, pid int, dev, inode uint64) bool {
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) != 8 || fields[1] != "FLOCK" || fields[2] != "ADVISORY" || fields[3] != "WRITE" || fields[4] != strconv.Itoa(pid) {
+			continue
+		}
+		identity := strings.Split(fields[5], ":")
+		if len(identity) != 3 {
+			continue
+		}
+		major, majorErr := strconv.ParseUint(identity[0], 16, 32)
+		minor, minorErr := strconv.ParseUint(identity[1], 16, 32)
+		ino, inodeErr := strconv.ParseUint(identity[2], 10, 64)
+		if majorErr == nil && minorErr == nil && inodeErr == nil && unix.Mkdev(uint32(major), uint32(minor)) == dev && ino == inode {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Systemd) waitForOwnership(ctx context.Context, profile string) error {
@@ -252,9 +338,9 @@ func (s *Systemd) ensureConfig(profile string) error {
 
 func (s *Systemd) unitContent() []byte {
 	quote := func(value string) string {
-		return strconv.Quote(strings.NewReplacer("%", "%%", "$", "$$").Replace(value))
+		return strconv.Quote(strings.ReplaceAll(value, "%", "%%"))
 	}
-	line := "ExecStart=" + quote(s.binary) + " --config " + quote(s.configPath)
+	line := "ExecStart=:" + quote(s.binary) + " --config " + quote(s.configPath)
 	return []byte(strings.Replace(systemd.Template, `ExecStart="/usr/bin/groved" --config "%h/.config/grove/daemons/%i.json"`, line, 1))
 }
 

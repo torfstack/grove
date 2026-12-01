@@ -4,6 +4,7 @@ const call = (method, ...args) =>
   Call.ByName("main.Desktop." + method, ...args);
 const el = (id) => document.getElementById(id);
 let tree;
+let byID = new Map();
 let root = "";
 let current = "";
 let destination = "";
@@ -16,17 +17,18 @@ function show(page) {
   for (const id of ["signin", "setup", "review", "status"]) el(id).hidden = id !== page;
 }
 const folders = () => tree?.Folders ?? [];
-const path = (id) => folders().find((folder) => folder.ID === id)?.Path ?? "";
+const path = (id) => byID.get(id)?.Path ?? "";
 const label = (id) => ["My Drive", path(id)].filter(Boolean).join(" / ");
 const partial = () => document.querySelector('input[name="scope"]:checked').value === "selected";
 const inRoot = (folder) => Boolean(root && folder && (root === tree.RootID || folder.Path.startsWith(path(root) + "/")));
-const selectedFolders = () => folders().filter((folder) => selected.has(folder.ID) && inRoot(folder));
-const effectiveSelection = () => {
-  const values = selectedFolders();
+const selectedFolders = () => [...selected].map((id) => byID.get(id)).filter(inRoot);
+const effectiveSelection = (values = selectedFolders()) => {
   return values.filter((folder) => !values.some((parent) => folder.Path.startsWith(parent.Path + "/")));
 };
 
 function renderFolders() {
+  const chosen = selectedFolders();
+  const effective = effectiveSelection(chosen);
   const list = el("folders");
   list.replaceChildren();
   el("root").textContent = needsRoot
@@ -35,8 +37,8 @@ function renderFolders() {
   el("current").textContent = current ? label(current) : "";
   el("up").disabled = !tree || current === tree.RootID;
   el("use-root").disabled = !current || current === root || !fresh;
-  el("start").disabled = busy || needsRoot || !fresh || !destination || (partial() && effectiveSelection().length === 0);
-  el("selection").textContent = partial() ? effectiveSelection().length + " selected folders" : "";
+  el("start").disabled = busy || needsRoot || !fresh || !destination || (partial() && effective.length === 0);
+  el("selection").textContent = partial() ? effective.length + " selected folders" : "";
   if (!tree) return;
   const prefix = path(current);
   for (const folder of folders()) {
@@ -47,7 +49,7 @@ function renderFolders() {
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.setAttribute("aria-label", "Sync " + folder.Path);
-      const inherited = selectedFolders().some((ancestor) => folder.Path.startsWith(ancestor.Path + "/"));
+      const inherited = chosen.some((ancestor) => folder.Path.startsWith(ancestor.Path + "/"));
       checkbox.checked = inherited || selected.has(folder.ID);
       checkbox.disabled = inherited || !fresh;
       checkbox.onchange = () => {
@@ -76,13 +78,14 @@ async function loadFolders() {
   const next = await call("Browse");
   const valid = new Set([next.RootID, ...(next.Folders ?? []).map((folder) => folder.ID)]);
   tree = next;
+  byID = new Map(folders().map((folder) => [folder.ID, folder]));
   if (root && !valid.has(root)) {
     root = "";
     needsRoot = true;
   }
   if (!root && !needsRoot) root = tree.RootID;
   if (!valid.has(current)) current = root || tree.RootID;
-  const lostSelection = [...selected].some((id) => !valid.has(id) || !inRoot(folders().find((folder) => folder.ID === id)));
+  const lostSelection = [...selected].some((id) => !valid.has(id) || !inRoot(byID.get(id)));
   if (lostSelection) {
     selected = new Set(selectedFolders().map((folder) => folder.ID));
   }
@@ -156,6 +159,7 @@ el("connect").onclick = () => action("Waiting for sign-in…", async () => {
   try {
     if (await request) {
       tree = undefined;
+      byID.clear();
       root = current = "";
       selected.clear();
       needsRoot = false;
