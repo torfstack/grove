@@ -2,7 +2,7 @@
 
 Milestones are ordered proposals; detailed implementation plans come before code.
 
-PR #30 merged initial download-only [selective folder sync](spec/000016-selective-folder-sync-design.md). The next approved milestone is [Linux desktop setup and status](spec/000017-linux-desktop-design.md), a Wails app backed by the shared engine and systemd user service.
+PR #30 merged initial download-only [selective folder sync](spec/000016-selective-folder-sync-design.md). The next approved milestone is [Linux desktop setup and status](spec/000017-linux-desktop-design.md), a Wails app backed by the shared engine and systemd user service. The next approved desktop slice is [Linux window and tray integration](spec/000018-linux-desktop-tray-design.md).
 
 The download reliability fix in
 [spec 000008](spec/000008-download-metadata-version-design.md) is merged through

@@ -10,6 +10,7 @@ const (
 	ActionStart
 	ActionStop
 	ActionQuit
+	ActionOpen
 )
 
 type Sample struct {

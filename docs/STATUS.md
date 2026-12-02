@@ -1,5 +1,29 @@
 # Project status
 
+## Linux desktop tray integration
+
+[Spec 000018](spec/000018-linux-desktop-tray-design.md) is implemented on
+`feat/linux-desktop-tray`, based on merged PR #33. The window and tray share
+one desktop process, with optional Sway tray-only launch. Sync keeps its own
+user service. See the [implementation plan](implementation-plans/000018-linux-desktop-tray-plan.md).
+
+The independent review found a lost activation during window startup,
+inconsistent parsing of duplicate tray-only launches, and a successful exit
+code on Wails startup failure. The implementation buffers activation until
+window readiness, forwards the parsed mode, and propagates startup errors.
+
+Isolated Sway and Waybar acceptance verified the stopped icon, tray-only
+launch, duplicate launches, close-to-tray, opening and quitting through
+D-BusMenu, watcher restart, no-host exit, and standalone tray contention.
+The tray regression verified that Open and Quit submit no service job.
+A separate disposable real systemd fixture completed multiple sync cycles
+with a synthetic provider. Window/menu and real-manager behavior were
+verified separately. No live Drive access was used.
+
+Pinned format, lint, offline and race checks, desktop-tagged race tests,
+and the native Wails build passed. The Wails dependency emitted existing
+GTK X11 deprecation warnings during the build.
+
 ## Linux desktop setup and status
 
 2026-12-01. The user approved [spec 000017](spec/000017-linux-desktop-design.md)

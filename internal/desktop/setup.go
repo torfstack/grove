@@ -81,6 +81,14 @@ func (s *Setup) readRecord() (record, error) {
 	return saved, nil
 }
 
+func (s *Setup) TrayProfile() (string, error) {
+	saved, err := s.readRecord()
+	if err != nil || !saved.Prepared {
+		return "", err
+	}
+	return s.profile(), nil
+}
+
 func (s *Setup) SignIn(ctx context.Context, clientPath string) (err error) {
 	lock, err := privatefs.Acquire(filepath.Join(s.dir, "setup.lock"))
 	if err != nil {

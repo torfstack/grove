@@ -106,6 +106,11 @@ func Reduce(previous Memory, sample Sample, service ServiceState, opts Options) 
 	for i, line := range lines[1:] {
 		v.Rows = append(v.Rows, Row{ID: int32(10 + i), Label: line})
 	}
+	quitLabel := "Quit tray"
+	if opts.OpenWindow != nil {
+		v.Rows = append(v.Rows, Row{ID: 104, Label: "Open Grove", Enabled: true, Action: ActionOpen})
+		quitLabel = "Quit Grove"
+	}
 	v.Rows = append(v.Rows, Row{ID: 100, Label: "Refresh status", Enabled: true, Action: ActionRefresh})
 	if service.Unit != "" {
 		state := "Service: " + service.Phase
@@ -114,7 +119,7 @@ func Reduce(previous Memory, sample Sample, service ServiceState, opts Options) 
 		}
 		v.Rows = append(v.Rows, Row{ID: 101, Label: state}, Row{ID: 102, Label: "Start " + opts.ServiceInstance + " service", Enabled: service.CanStart && owner == "inactive" && sample.Err == nil && fresh, Action: ActionStart}, Row{ID: 103, Label: "Stop " + opts.ServiceInstance + " service", Enabled: service.CanStop, Action: ActionStop})
 	}
-	v.Rows = append(v.Rows, Row{ID: 110, Separator: true}, Row{ID: 111, Label: "Quit tray", Enabled: true, Action: ActionQuit})
+	v.Rows = append(v.Rows, Row{ID: 110, Separator: true}, Row{ID: 111, Label: quitLabel, Enabled: true, Action: ActionQuit})
 	return m, v
 }
 func safePhase(phase string) string {

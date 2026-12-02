@@ -5,14 +5,19 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
+	"flag"
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/torfstack/grove/internal/auth"
 	"github.com/torfstack/grove/internal/browser"
 	"github.com/torfstack/grove/internal/desktop"
+	"github.com/torfstack/grove/internal/privatefs"
 	"github.com/torfstack/grove/internal/syncengine"
+	"github.com/torfstack/grove/internal/tray"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/oauth2/google"
 )
@@ -21,8 +26,9 @@ import (
 var assets embed.FS
 
 type Desktop struct {
-	setup *desktop.Setup
-	app   *application.App
+	setup   *desktop.Setup
+	app     *application.App
+	session *desktopSession
 }
 
 func (d *Desktop) SignIn(ctx context.Context) (bool, error) {
@@ -47,40 +53,74 @@ func (d *Desktop) Browse(ctx context.Context) (syncengine.FolderTree, error) {
 }
 
 func (d *Desktop) Start(ctx context.Context, req desktop.Request) error {
-	return d.setup.Start(ctx, req)
+	err := d.setup.Start(ctx, req)
+	d.session.ensureTray()
+	return err
 }
-func (d *Desktop) Retry(ctx context.Context) error           { return d.setup.Retry(ctx) }
+func (d *Desktop) Retry(ctx context.Context) error {
+	err := d.setup.Retry(ctx)
+	d.session.ensureTray()
+	return err
+}
 func (d *Desktop) Status(ctx context.Context) desktop.Status { return d.setup.Status(ctx) }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	trayOnly := flag.Bool("tray-only", false, "show the status icon without opening a window")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		return errors.New("unexpected positional argument")
+	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		log.Fatal("Cannot determine the user configuration directory")
+		return errors.New("cannot determine the user configuration directory")
 	}
 	binary, err := os.Executable()
 	if err != nil {
-		log.Fatal("Cannot resolve the desktop application location")
+		return errors.New("cannot resolve the desktop application location")
 	}
 	manager, err := desktop.NewSystemd(dir, filepath.Join(filepath.Dir(binary), "groved"))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	setup, err := desktop.New(filepath.Join(dir, "grove", "desktop"), auth.Service{
+	config, err := privatefs.Canonical(filepath.Join(dir, "grove", "desktop"))
+	if err != nil {
+		return err
+	}
+	setup, err := desktop.New(config, auth.Service{
 		Flow: auth.Flow{Endpoint: google.Endpoint, OpenBrowser: browser.Open, RequireBrowser: true},
 	}, syncengine.Service{}, manager)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	service := &Desktop{setup: setup}
+	if *trayOnly {
+		profile, err := setup.TrayProfile()
+		if err != nil || profile == "" {
+			return err
+		}
+	}
+	session := newDesktopSession(setup, !*trayOnly)
+	defer session.stop()
+	service := &Desktop{setup: setup, session: session}
 	service.app = application.New(application.Options{
 		Name:     "Grove",
 		Services: []application.Service{application.NewService(service)},
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID:       "org.grove.Desktop.p" + tray.Identity(config),
+			AdditionalData: map[string]string{"tray-only": strconv.FormatBool(*trayOnly)},
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if data.AdditionalData["tray-only"] != "true" {
+					session.requestOpen()
+				}
+			},
+		},
 	})
-	service.app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "Grove", URL: "/", Width: 760, Height: 650, MinWidth: 420, MinHeight: 440,
-	})
-	if err := service.app.Run(); err != nil {
-		log.Fatal(err)
-	}
+	session.attach(service.app)
+	return service.app.Run()
 }

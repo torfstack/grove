@@ -12,12 +12,19 @@ type tooltip struct {
 }
 type itemMethods struct{ bus *Bus }
 
-func (i *itemMethods) Activate(int32, int32) *dbus.Error          { i.bus.enqueue(ActionRefresh); return nil }
+func (i *itemMethods) Activate(int32, int32) *dbus.Error {
+	action := ActionRefresh
+	if i.bus.opts.OpenWindow != nil {
+		action = ActionOpen
+	}
+	i.bus.enqueue(action)
+	return nil
+}
 func (i *itemMethods) SecondaryActivate(int32, int32) *dbus.Error { return nil }
 func (i *itemMethods) ContextMenu(int32, int32) *dbus.Error       { return nil }
 func (i *itemMethods) Scroll(int32, string) *dbus.Error           { return nil }
 func (b *Bus) itemProperties(v View) map[string]any {
-	return map[string]any{"Category": "ApplicationStatus", "Id": "grove-" + Identity(b.opts.ProfileDir), "Title": v.TooltipTitle, "Status": v.Status, "WindowId": uint32(0), "IconName": v.IconName, "IconPixmap": iconPixmaps(v.IconName), "OverlayIconName": "", "OverlayIconPixmap": []Pixmap{}, "AttentionIconName": "grove-attention", "AttentionIconPixmap": iconPixmaps("grove-attention"), "AttentionMovieName": "", "ToolTip": tooltip{v.IconName, []Pixmap{}, html.EscapeString(v.TooltipTitle), html.EscapeString(v.TooltipText)}, "ItemIsMenu": true, "Menu": menuPath}
+	return map[string]any{"Category": "ApplicationStatus", "Id": "grove-" + Identity(b.opts.ProfileDir), "Title": v.TooltipTitle, "Status": v.Status, "WindowId": uint32(0), "IconName": v.IconName, "IconPixmap": iconPixmaps(v.IconName), "OverlayIconName": "", "OverlayIconPixmap": []Pixmap{}, "AttentionIconName": "grove-attention", "AttentionIconPixmap": iconPixmaps("grove-attention"), "AttentionMovieName": "", "ToolTip": tooltip{v.IconName, []Pixmap{}, html.EscapeString(v.TooltipTitle), html.EscapeString(v.TooltipText)}, "ItemIsMenu": b.opts.OpenWindow == nil, "Menu": menuPath}
 }
 
 type busProperties struct {

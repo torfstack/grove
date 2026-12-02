@@ -1,0 +1,145 @@
+//go:build linux && grove_desktop
+
+package main
+
+import (
+	"context"
+	"log"
+	"sync"
+	"sync/atomic"
+
+	"github.com/torfstack/grove/internal/desktop"
+	"github.com/torfstack/grove/internal/tray"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+)
+
+type desktopSession struct {
+	ctx           context.Context
+	cancel        context.CancelFunc
+	setup         *desktop.Setup
+	app           *application.App
+	window        *application.WebviewWindow
+	visible       bool
+	openRequests  chan struct{}
+	windowReady   chan struct{}
+	openRequested atomic.Bool
+
+	host    atomic.Bool
+	mu      sync.Mutex
+	running bool
+	workers sync.WaitGroup
+}
+
+func newDesktopSession(setup *desktop.Setup, visible bool) *desktopSession {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &desktopSession{
+		ctx: ctx, cancel: cancel, setup: setup, visible: visible,
+		openRequests: make(chan struct{}, 1), windowReady: make(chan struct{}),
+	}
+}
+
+func (s *desktopSession) attach(app *application.App) {
+	s.app = app
+	s.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title: "Grove", URL: "/", Width: 760, Height: 650, MinWidth: 420, MinHeight: 440,
+		Hidden: !s.visible,
+	})
+	var ready sync.Once
+	s.window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		ready.Do(func() { close(s.windowReady) })
+	})
+	s.window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		if s.host.Load() {
+			event.Cancel()
+			application.InvokeAsync(func() {
+				s.visible = false
+				s.window.Hide()
+			})
+		}
+	})
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		s.ensureTray()
+	})
+	s.workers.Go(func() {
+		s.serveOpenRequests(func() {
+			application.InvokeAsync(func() {
+				if s.ctx.Err() == nil {
+					s.visible = true
+					s.window.Show()
+					s.window.Focus()
+					s.ensureTray()
+				}
+			})
+		})
+	})
+}
+
+func (s *desktopSession) serveOpenRequests(open func()) {
+	select {
+	case <-s.ctx.Done():
+		return
+	case <-s.windowReady:
+	}
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-s.openRequests:
+			if s.ctx.Err() == nil {
+				open()
+			}
+		}
+	}
+}
+
+func (s *desktopSession) requestOpen() {
+	s.openRequested.Store(true)
+	select {
+	case s.openRequests <- struct{}{}:
+	default:
+	}
+}
+
+func (s *desktopSession) ensureTray() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running || s.ctx.Err() != nil {
+		return
+	}
+	profile, err := s.setup.TrayProfile()
+	if err != nil {
+		log.Printf("Grove tray: %v", err)
+		return
+	}
+	if profile == "" {
+		return
+	}
+	s.running = true
+	s.workers.Go(func() {
+		err := tray.Run(s.ctx, tray.Options{
+			ProfileDir: profile, ServiceInstance: "desktop",
+			OpenWindow:  s.requestOpen,
+			QuitWindow:  func() { application.InvokeAsync(s.app.Quit) },
+			HostChanged: s.host.Store,
+		}, tray.Dependencies{})
+		s.mu.Lock()
+		s.running = false
+		s.mu.Unlock()
+		if err != nil && s.ctx.Err() == nil {
+			log.Printf("Grove tray: %v", err)
+			application.InvokeAsync(func() {
+				if !s.visible && !s.openRequested.Load() && s.ctx.Err() == nil {
+					s.app.Quit()
+				}
+			})
+		}
+	})
+}
+
+func (s *desktopSession) stop() {
+	s.mu.Lock()
+	s.cancel()
+	s.mu.Unlock()
+	s.workers.Wait()
+}

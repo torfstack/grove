@@ -12,7 +12,11 @@ import (
 	"github.com/torfstack/grove/internal/privatefs"
 )
 
-type Options struct{ ProfileDir, Name, ServiceInstance string }
+type Options struct {
+	ProfileDir, Name, ServiceInstance string
+	OpenWindow, QuitWindow            func()
+	HostChanged                       func(bool)
+}
 
 func validName(name string) bool {
 	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > 80 || name == "" {
