@@ -922,3 +922,37 @@ func TestServiceRecordsAskConflictWithoutMutationAndKeepsItPending(t *testing.T)
 		t.Fatalf("default restart mutated pending conflict: %+v, %v", stillPending, err)
 	}
 }
+
+type normalizedCreateAPI struct{ uploadAPI }
+
+func (*normalizedCreateAPI) GenerateIDs(context.Context, int) ([]string, error) {
+	return []string{"allocated"}, nil
+}
+
+func (a *normalizedCreateAPI) CreateWithID(_ context.Context, id string, input drive.Create, content io.Reader, _ int64) (drive.File, error) {
+	data, err := io.ReadAll(content)
+	if err != nil {
+		return drive.File{}, err
+	}
+	a.data = data
+	a.file = file(id, input.Name)
+	a.file.Parents = []string{input.ParentID}
+	a.file.Properties = input.Properties
+	a.file.MIMEType = "text/plain"
+	a.file.Size, a.file.MD5 = int64(len(data)), md5Hex(data)
+	return a.file, nil
+}
+
+func TestCreateAcceptsDriveNormalizedMIME(t *testing.T) {
+	_, _, state, ex, _ := recoveryFixture(t, OpCreate)
+	op := state.Transaction.Operation
+	state.Transaction = nil
+	api := &normalizedCreateAPI{}
+	ex.api, ex.mutation = api, api
+	if err := ex.execute(context.Background(), op); err != nil {
+		t.Fatal(err)
+	}
+	if state.Transaction != nil || len(state.Completed) != 1 || state.Completed[0].RemoteID != "allocated" || state.Completed[0].SHA256 != hashText("edit") {
+		t.Fatal("normalized create did not commit the verified baseline")
+	}
+}

@@ -51,6 +51,18 @@
 - Never infer that a missing or incomplete remote listing authorizes deletion.
 - Do not allow concurrent writers for the same sync profile.
 
+## Implementation task workflow
+
+For implementation tasks, follow this sequence unless the user narrows the task.
+
+1. Create a GitHub issue for the work, or use the existing tracking issue.
+2. Create a dedicated branch from the intended base.
+3. Implement and verify the change.
+4. Open a pull request linked to the issue.
+5. Obtain one completed CodeRabbit review, address valid findings, and verify
+   fresh CI on the final head.
+6. Merge the verified PR with the user's authorization.
+
 ## Pull request feedback
 
 - Use one completed CodeRabbit review per non-draft PR targeting `main`. Request

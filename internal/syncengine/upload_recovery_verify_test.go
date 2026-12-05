@@ -64,7 +64,7 @@ func setRecoveredHead(t *testing.T, ex *executor, api *uploadAPI, kind Operation
 
 func TestRecoveredRemoteRequiresStructureAndStableBytes(t *testing.T) {
 	for _, kind := range []OperationKind{OpUpload, OpCreate} {
-		for _, mode := range []string{"valid", "id", "marker", "ownership", "trashed", "parent", "name", "type", "corrupt", "moving"} {
+		for _, mode := range []string{"valid", "id", "marker", "ownership", "trashed", "parent", "name", "type", "normalized", "native", "corrupt", "moving"} {
 			if mode == "marker" && kind == OpUpload {
 				continue
 			}
@@ -88,13 +88,25 @@ func TestRecoveredRemoteRequiresStructureAndStableBytes(t *testing.T) {
 					base.file.Name = "renamed"
 				case "type":
 					base.file.MIMEType = drive.FolderMIME
+				case "normalized":
+					base.file.MIMEType = "text/csv"
+					if kind == OpCreate {
+						j := *state.Transaction
+						j.Operation.Entry.Remote.MIMEType = "application/octet-stream"
+						if err := ex.journal(j); err != nil {
+							t.Fatal(err)
+						}
+						base.file.MIMEType = "text/plain"
+					}
+				case "native":
+					base.file.MIMEType = "application/vnd.google-apps.document"
 				case "corrupt":
 					base.data = []byte("evil")
 				case "moving":
 					api.afterDownload = func() { base.file.HeadRevisionID = "rev-3" }
 				}
 				err := ex.recoverUpload(context.Background())
-				if mode == "valid" {
+				if mode == "valid" || (kind == OpCreate && mode == "normalized") {
 					if err != nil || state.Transaction != nil || len(state.Completed) != 1 || state.Completed[0].SHA256 != hashText("edit") {
 						t.Fatalf("valid recovery: %v %+v", err, state)
 					}

@@ -6,13 +6,30 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"mime"
+	"strings"
 
 	"github.com/torfstack/grove/internal/drive"
 )
 
+const binaryUploadMIME = "application/octet-stream"
+
+func recoveredMIME(j Journal, actual string) bool {
+	expected := j.Operation.Entry.Remote.MIMEType
+	if actual == expected {
+		return true
+	}
+	if j.Operation.Kind != OpCreate || j.Operation.Local.Kind != "file" || expected != binaryUploadMIME {
+		return false
+	}
+	mediaType, _, err := mime.ParseMediaType(actual)
+	return err == nil && strings.Contains(mediaType, "/") && !strings.Contains(mediaType, "*") &&
+		!strings.HasPrefix(mediaType, "application/vnd.google-apps.")
+}
+
 func recoveredStructure(j Journal, f drive.File) bool {
 	expected := j.Operation.Entry.Remote
-	if f.ID != expected.ID || f.Name != expected.Name || f.MIMEType != expected.MIMEType || !f.OwnedByMe || f.Trashed || f.DriveID != "" || len(f.Parents) != 1 || len(expected.Parents) != 1 || f.Parents[0] != expected.Parents[0] {
+	if f.ID != expected.ID || f.Name != expected.Name || !recoveredMIME(j, f.MIMEType) || !f.OwnedByMe || f.Trashed || f.ExplicitlyTrashed || f.DriveID != "" || len(f.Parents) != 1 || len(expected.Parents) != 1 || f.Parents[0] != expected.Parents[0] {
 		return false
 	}
 	return j.Operation.Kind != OpCreate || f.Properties["grove_operation"] == j.OperationMarker
@@ -41,7 +58,7 @@ func (e *executor) verifyRecoveredRemote(ctx context.Context, j Journal, current
 	if err != nil {
 		return Completed{}, err
 	}
-	if !recoveredStructure(j, after) || after.HeadRevisionID != current.HeadRevisionID || after.ModifiedTime != current.ModifiedTime || after.Size != current.Size || after.MD5 != current.MD5 {
+	if !recoveredStructure(j, after) || after.MIMEType != current.MIMEType || after.HeadRevisionID != current.HeadRevisionID || after.ModifiedTime != current.ModifiedTime || after.Size != current.Size || after.MD5 != current.MD5 {
 		return Completed{}, blockedRecovery("remote-changed")
 	}
 	if err = ctx.Err(); err != nil {

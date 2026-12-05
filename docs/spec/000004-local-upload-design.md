@@ -369,3 +369,12 @@ The paired implementation plan is
 `docs/implementation-plans/000004-local-upload-plan.md`. It links to this spec
 and specifies the concrete API contract, journal phases, crash matrix, migration,
 and acceptance workflow.
+
+## Drive-assigned MIME types
+
+Drive may assign a more specific MIME type to an ordinary file uploaded as
+`application/octet-stream`. A fresh create or its pending recovery may accept
+that type after verifying the allocated identity, owner, parent, operation
+marker, revision and staged bytes. The type must stay stable across
+verification. Google-native objects and folder substitutions are rejected.
+Existing-file updates still require the original type.
