@@ -190,7 +190,9 @@ To disable and remove this instance:
 
 ```sh
 systemctl --user disable --now groved@personal.service
-grove_unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+grove_config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+case "$grove_config_home" in /*) ;; *) grove_config_home="$HOME/.config" ;; esac
+grove_unit_dir="$grove_config_home/systemd/user"
 # Review and remove only this instance's override, if you installed it:
 rm -i "$grove_unit_dir/groved@personal.service.d/override.conf"
 rmdir "$grove_unit_dir/groved@personal.service.d"

@@ -81,7 +81,10 @@ func (m *retryManager) Ensure(_ context.Context, _, registry string, atLogin boo
 }
 
 func TestSetupResumesWithReviewedSelection(t *testing.T) {
-	dir := t.TempDir()
+	dir, err := privatefs.Canonical(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	provider := &setupDrive{incomplete: true}
 	engine := syncengine.Service{RegistryDir: filepath.Join(dir, "registry"), OpenAPI: func(context.Context, string, string) (drive.API, func() error, error) {
@@ -90,6 +93,16 @@ func TestSetupResumesWithReviewedSelection(t *testing.T) {
 	manager := &retryManager{}
 	config := filepath.Join(dir, "config")
 	stateDir := filepath.Join(dir, "state")
+	profiles := filepath.Join(dir, "profile-storage")
+	for _, path := range []string{stateDir, profiles} {
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(profiles, filepath.Join(stateDir, "profiles")); err != nil {
+		t.Fatal(err)
+	}
+
 	setup, err := New(config, stateDir, auth.Service{}, engine, manager)
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +129,7 @@ func TestSetupResumesWithReviewedSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	profilePath, err := reopened.TrayProfile()
-	if err != nil || profilePath != filepath.Join(stateDir, "profiles", "desktop") {
+	if err != nil || profilePath != filepath.Join(profiles, "desktop") {
 		t.Fatalf("reopened profile path = %q, error = %v", profilePath, err)
 	}
 	lock, err := privatefs.Acquire(filepath.Join(profilePath, "profile.lock"))
@@ -182,7 +195,10 @@ func TestLegacyDesktopSetupLeavesStateIntact(t *testing.T) {
 }
 
 func TestInterruptedSetupUsesRecordedStatePaths(t *testing.T) {
-	dir := t.TempDir()
+	dir, err := privatefs.Canonical(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	config := filepath.Join(dir, "config")
 	state := filepath.Join(dir, "old-state")
 	profile := filepath.Join(state, "profiles", "desktop")

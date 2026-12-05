@@ -11,6 +11,15 @@ The desktop saves its profile and registry paths before preparation and pins
 the daemon registry in the generated config. The user-service template uses
 the manager's XDG configuration root.
 
+[PR #39](https://github.com/torfstack/grove/pull/39) received its initial
+CodeRabbit review on `7c23246`. The two findings were addressed by resolving
+the profile path before recording it and documenting the same XDG fallback
+for unit removal and installation. The hosted macOS run exposed two test
+fixtures using noncanonical temporary paths. Both fixtures are corrected.
+Local pinned formatting, lint, offline and race checks, native build, and the
+disposable systemd user fixture passed on the implementation. No live Drive
+test ran.
+
 ## Linux desktop tray integration
 
 [Spec 000018](spec/000018-linux-desktop-tray-design.md) is implemented on

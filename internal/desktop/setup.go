@@ -170,7 +170,14 @@ func (s *Setup) Start(ctx context.Context, req Request) (err error) {
 		return err
 	}
 	if saved.Version == 0 {
-		saved = record{Version: 2, ProfileDir: s.defaultProfile(), RegistryDir: s.engine.RegistryDir}
+		profile, err := privatefs.Canonical(s.defaultProfile())
+		if err != nil {
+			return err
+		}
+		if err := privatefs.OutsideGit(profile); err != nil {
+			return err
+		}
+		saved = record{Version: 2, ProfileDir: profile, RegistryDir: s.engine.RegistryDir}
 	}
 	for _, directory := range []string{s.dir, saved.ProfileDir, saved.RegistryDir} {
 		if overlaps(directory, req.Destination) {
