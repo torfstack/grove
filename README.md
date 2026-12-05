@@ -364,6 +364,23 @@ starting sync. Closing the window leaves the service running. Reopen Grove
 to check status or retry an incomplete setup. The status view works on
 desktops without a tray.
 
+With Waybar's tray module enabled, Grove shows an icon after creating its
+desktop profile. Closing the window hides it while the icon is available.
+Use **Open Grove** to reopen the window or **Quit Grove** to exit the desktop
+app while sync continues. Without a tray host, closing the window exits Grove.
+
+To launch just the icon at Sway startup, add this line to your Sway config
+using the installed binary's absolute path.
+
+```text
+exec /absolute/path/to/grove-desktop --tray-only
+```
+
+Tray startup and **Start sync at login** are independent. If you only want
+background sync, use the systemd user unit and check it with `grove status`
+or `systemctl --user status`. For a CLI-managed profile, use the standalone
+tray described below.
+
 Inspect or stop background sync with standard user-service commands.
 
 ```sh

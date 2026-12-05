@@ -50,7 +50,7 @@ func openBus(ctx context.Context, opts Options, conn *dbus.Conn) (b *Bus, err er
 		return nil, errors.New("tray already running or bus ownership unavailable")
 	}
 	life, cancel := context.WithCancel(ctx)
-	b = &Bus{conn: conn, opts: opts, actions: make(chan Action, 4), cancel: cancel, view: View{Status: "NeedsAttention", IconName: "grove-attention", TooltipTitle: opts.Name, TooltipText: "Status unavailable"}, revision: 1}
+	b = &Bus{conn: conn, opts: opts, actions: make(chan Action, 5), cancel: cancel, view: View{Status: "NeedsAttention", IconName: "grove-attention", TooltipTitle: opts.Name, TooltipText: "Status unavailable"}, revision: 1}
 	for _, obj := range []struct {
 		value any
 		path  dbus.ObjectPath
@@ -124,6 +124,20 @@ func (b *Bus) Publish(view View) error {
 }
 func (b *Bus) watch(ctx context.Context) {
 	defer b.wg.Done()
+	available := false
+	var hostTick <-chan time.Time
+	report := func(next bool) {
+		if b.opts.HostChanged != nil && next != available {
+			available = next
+			b.opts.HostChanged(next)
+		}
+	}
+	defer report(false)
+	if b.opts.HostChanged != nil {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		hostTick = ticker.C
+	}
 	sigs := make(chan *dbus.Signal, 32)
 	b.conn.Signal(sigs)
 	defer b.conn.RemoveSignal(sigs)
@@ -171,6 +185,19 @@ func (b *Bus) watch(ctx context.Context) {
 	if owner == "" {
 		log.Print("grove-tray: waiting for a tray host")
 	}
+	registered := false
+	checkHost := func() {
+		if !registered || b.opts.HostChanged == nil {
+			return
+		}
+		requestCtx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		var value dbus.Variant
+		err := b.conn.Object(owner, "/StatusNotifierWatcher").CallWithContext(requestCtx,
+			"org.freedesktop.DBus.Properties.Get", 0, watcherName, "IsStatusNotifierHostRegistered").Store(&value)
+		ready, _ := value.Value().(bool)
+		report(err == nil && ready)
+	}
 	start()
 	for {
 		select {
@@ -193,6 +220,8 @@ func (b *Bus) watch(ctx context.Context) {
 				timer.Stop()
 			}
 			retry = nil
+			registered = false
+			report(false)
 			owner = next
 			backoff = 200 * time.Millisecond
 			if owner == "" {
@@ -203,11 +232,15 @@ func (b *Bus) watch(ctx context.Context) {
 			if r.owner != owner {
 				continue
 			}
+			registered = r.err == nil
+			checkHost()
 			if r.err != nil && owner != "" {
 				timer = time.NewTimer(backoff)
 				retry = timer.C
 				backoff = min(backoff*2, 5*time.Second)
 			}
+		case <-hostTick:
+			checkHost()
 		case <-retry:
 			retry = nil
 			start()

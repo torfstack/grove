@@ -355,3 +355,55 @@ func TestTrayStartupControlCancellation(t *testing.T) {
 		t.Fatal("startup bus resources not released")
 	}
 }
+
+func TestEmbeddedTrayWindowActionsLeaveServiceAlone(t *testing.T) {
+	opts := optionsFixture(t)
+	opts.ServiceInstance = "desktop"
+	opened := make(chan struct{}, 1)
+	quit := make(chan struct{}, 1)
+	opts.OpenWindow = func() { opened <- struct{}{} }
+	opts.QuitWindow = func() { quit <- struct{}{} }
+	ctrl := &testController{state: ServiceState{Unit: "groved@desktop.service", Phase: "active", CanStop: true}}
+	bus := newTestTray()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		result <- Run(ctx, opts, Dependencies{
+			Inspect:     func(context.Context, string) (daemon.StatusReport, error) { return healthy().Status, nil },
+			Clock:       &manualClock{make(chan *manualTimer, 20)},
+			OpenBus:     func(context.Context, Options) (TrayBus, error) { return bus, nil },
+			OpenService: func(context.Context, Options) (Controller, error) { return ctrl, nil },
+		})
+	}()
+	view := nextView(t, bus)
+	for action, label := range map[Action]string{ActionOpen: "Open Grove", ActionQuit: "Quit Grove"} {
+		found := false
+		for _, row := range view.Rows {
+			found = found || (row.Label == label && row.Action == action && row.Enabled)
+		}
+		if !found {
+			t.Fatalf("no enabled %q menu entry", label)
+		}
+	}
+	bus.actions <- ActionOpen
+	select {
+	case <-opened:
+	case <-ctx.Done():
+		t.Fatal("open callback was not called")
+	}
+	bus.actions <- ActionQuit
+	select {
+	case <-quit:
+	case <-ctx.Done():
+		t.Fatal("quit callback was not called")
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	ctrl.mu.Lock()
+	defer ctrl.mu.Unlock()
+	if len(ctrl.requests) != 0 || !ctrl.closed {
+		t.Fatalf("window actions changed service: %+v", ctrl.requests)
+	}
+}

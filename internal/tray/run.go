@@ -194,7 +194,14 @@ func Run(ctx context.Context, opts Options, deps Dependencies) (err error) {
 		case action := <-bus.Actions():
 			switch action {
 			case ActionQuit:
+				if opts.QuitWindow != nil {
+					opts.QuitWindow()
+				}
 				return nil
+			case ActionOpen:
+				if opts.OpenWindow != nil {
+					opts.OpenWindow()
+				}
 			case ActionRefresh:
 				requestRefresh()
 			case ActionStart, ActionStop:
