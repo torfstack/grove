@@ -60,16 +60,20 @@ func (d *setupDrive) List(_ context.Context, query, token string) (drive.Page, e
 }
 
 type retryManager struct {
-	calls   int
-	atLogin bool
+	calls    int
+	atLogin  bool
+	registry string
 }
 
 func (m *retryManager) ValidateDestination(string) error { return nil }
 
-func (m *retryManager) State(context.Context, string) (string, error) { return "active", nil }
-func (m *retryManager) Ensure(_ context.Context, _ string, atLogin bool) error {
+func (*retryManager) Preflight(context.Context, string, string) error { return nil }
+
+func (m *retryManager) State(context.Context, string, string) (string, error) { return "active", nil }
+func (m *retryManager) Ensure(_ context.Context, _, registry string, atLogin bool) error {
 	m.calls++
 	m.atLogin = atLogin
+	m.registry = registry
 	if m.calls == 1 {
 		return errors.New("startup error")
 	}
@@ -85,7 +89,8 @@ func TestSetupResumesWithReviewedSelection(t *testing.T) {
 	}}
 	manager := &retryManager{}
 	config := filepath.Join(dir, "config")
-	setup, err := New(config, auth.Service{}, engine, manager)
+	stateDir := filepath.Join(dir, "state")
+	setup, err := New(config, stateDir, auth.Service{}, engine, manager)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,11 +109,17 @@ func TestSetupResumesWithReviewedSelection(t *testing.T) {
 	if got := setup.Status(ctx); got.Stage != "service" {
 		t.Fatalf("status after startup error = %+v", got)
 	}
-	reopened, err := New(config, auth.Service{}, engine, manager)
+	movedEngine := engine
+	movedEngine.RegistryDir = filepath.Join(dir, "wrong-registry")
+	reopened, err := New(config, filepath.Join(dir, "different-state"), auth.Service{}, movedEngine, manager)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lock, err := privatefs.Acquire(filepath.Join(reopened.profile(), "profile.lock"))
+	profilePath, err := reopened.TrayProfile()
+	if err != nil || profilePath != filepath.Join(stateDir, "profiles", "desktop") {
+		t.Fatalf("reopened profile path = %q, error = %v", profilePath, err)
+	}
+	lock, err := privatefs.Acquire(filepath.Join(profilePath, "profile.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,14 +133,14 @@ func TestSetupResumesWithReviewedSelection(t *testing.T) {
 	if err := reopened.Retry(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := reopened.Status(ctx); got.Stage != "ready" || !got.AtLogin || !manager.atLogin {
+	if got := reopened.Status(ctx); got.Stage != "ready" || !got.AtLogin || !manager.atLogin || manager.registry != engine.RegistryDir {
 		t.Fatalf("reopened status = %+v", got)
 	}
-	summary, err := engine.InspectProfile(ctx, reopened.profile())
+	summary, err := engine.InspectProfile(ctx, profilePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := engine.RunExisting(ctx, reopened.profile(), summary.Binding, false); err != nil {
+	if _, err := engine.RunExisting(ctx, profilePath, summary.Binding, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(destination, "A", "child")); err != nil {
@@ -137,5 +148,71 @@ func TestSetupResumesWithReviewedSelection(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(destination, "B")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("excluded folder stat = %v", err)
+	}
+}
+
+func TestLegacyDesktopSetupLeavesStateIntact(t *testing.T) {
+	dir := t.TempDir()
+	config := filepath.Join(dir, "config")
+	state := filepath.Join(dir, "state")
+	setup, err := New(config, state, auth.Service{}, syncengine.Service{}, &retryManager{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := []byte("{\"Version\":1}\n")
+	if err := os.MkdirAll(config, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(setup.recordPath(), legacy, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := setup.Status(context.Background()); got.Stage != "error" {
+		t.Fatalf("legacy setup was accepted: %+v", got)
+	}
+	if err := setup.Start(context.Background(), Request{}); err == nil {
+		t.Fatal("created replacement for legacy profile")
+	}
+	data, err := os.ReadFile(setup.recordPath())
+	if err != nil || string(data) != string(legacy) {
+		t.Fatalf("legacy record changed: %v", err)
+	}
+	if _, err := os.Stat(state); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("new state created during legacy refusal: %v", err)
+	}
+}
+
+func TestInterruptedSetupUsesRecordedStatePaths(t *testing.T) {
+	dir := t.TempDir()
+	config := filepath.Join(dir, "config")
+	state := filepath.Join(dir, "old-state")
+	profile := filepath.Join(state, "profiles", "desktop")
+	registry := filepath.Join(state, "destinations")
+	manager := &retryManager{calls: 1}
+	engine := syncengine.Service{OpenAPI: func(context.Context, string, string) (drive.API, func() error, error) {
+		return &setupDrive{}, func() error { return nil }, nil
+	}}
+	newState := filepath.Join(dir, "new-state")
+	setup, err := New(config, newState, auth.Service{}, engine, manager)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := record{Version: 2, ProfileDir: profile, RegistryDir: registry, Request: Request{
+		RootID: "empty", Destination: filepath.Join(dir, "local"),
+	}}
+	if err := privatefs.WriteJSON(setup.recordPath(), saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.Retry(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := setup.TrayProfile()
+	if err != nil || got != profile || manager.registry != registry {
+		t.Fatalf("interrupted setup used new defaults: %q, %q, %v", got, manager.registry, err)
+	}
+	if _, err := os.Stat(filepath.Join(registry, "registry.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(newState); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("new state directory used during retry: %v", err)
 	}
 }

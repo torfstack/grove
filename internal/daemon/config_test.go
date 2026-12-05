@@ -219,3 +219,19 @@ func TestConfigRemotePollInterval(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigRegistryDirectory(t *testing.T) {
+	dir := t.TempDir()
+	base := configText(filepath.Join(dir, "profile"), "download", "")
+	for _, value := range []string{"relative", "", filepath.Join(dir, "registry with spaces")} {
+		data := strings.TrimSuffix(base, "}") + fmt.Sprintf(`,"registry_dir":%q}`, value)
+		cfg, err := LoadConfig(writeConfig(t, data))
+		if filepath.IsAbs(value) {
+			if err != nil || cfg.RegistryDir != value {
+				t.Fatalf("custom registry not loaded: %v", err)
+			}
+		} else if err == nil {
+			t.Fatal("accepted a non-absolute registry")
+		}
+	}
+}

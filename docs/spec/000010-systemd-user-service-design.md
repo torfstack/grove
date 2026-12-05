@@ -129,3 +129,5 @@ authenticated sync under systemd and boot/logout/linger behavior remain untested
 - [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
 - [systemd.unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html)
 - [Arch Ghostty package files](https://archlinux.org/packages/extra/x86_64/ghostty/files/)
+
+The configuration root for the template is now `%E` under [spec 000020](000020-linux-xdg-paths-design.md), which supersedes the fixed home-relative root above.

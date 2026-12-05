@@ -357,9 +357,12 @@ choose a Google Desktop app OAuth client JSON, sign in through your browser,
 then choose a Drive root, a folder scope, and an empty local destination.
 Keep the OAuth client JSON in place so Grove can refresh access later.
 
-Setup creates one download profile under
-`$XDG_CONFIG_HOME/grove/desktop` (defaults to `~/.config/grove/desktop`) and
-starts `groved@desktop.service`. Review the start-at-login checkbox before
+Setup stores its configuration and OAuth record under
+`$XDG_CONFIG_HOME/grove/desktop` (default `~/.config/grove/desktop`). The
+download profile is under `$XDG_STATE_HOME/grove/profiles/desktop` (default
+`~/.local/state/grove/profiles/desktop`). Setup starts
+`groved@desktop.service` with that profile and the selected destination
+registry. This pre-alpha layout does not migrate older desktop profiles. Review the start-at-login checkbox before
 starting sync. Closing the window leaves the service running. Reopen Grove
 to check status or retry an incomplete setup. The status view works on
 desktops without a tray.

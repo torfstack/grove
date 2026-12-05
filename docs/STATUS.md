@@ -1,5 +1,16 @@
 # Project status
 
+## Linux XDG configuration and state paths
+
+[Issue #38](https://github.com/torfstack/grove/issues/38) tracks consistent
+Linux config, state, and systemd paths. [Spec 000020](spec/000020-linux-xdg-paths-design.md)
+defines the implemented layout. The user confirmed that pre-alpha
+desktop profiles need no compatibility or migration. New setup still
+supports interruption recovery. Desktop packaging in issue #37 is deferred.
+The desktop saves its profile and registry paths before preparation and pins
+the daemon registry in the generated config. The user-service template uses
+the manager's XDG configuration root.
+
 ## Linux desktop tray integration
 
 [Spec 000018](spec/000018-linux-desktop-tray-design.md) is implemented on

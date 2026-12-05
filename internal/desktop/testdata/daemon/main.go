@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -45,13 +44,20 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
 	engine := syncengine.Service{
-		RegistryDir: filepath.Join(filepath.Dir(os.Args[2]), "registry"),
 		OpenAPI: func(context.Context, string, string) (drive.API, func() error, error) {
 			return emptyDrive{}, func() error { return nil }, nil
 		},
 	}
 	if err := daemon.Run(ctx, os.Args[2], daemon.Dependencies{
-		InspectProfile: engine.InspectProfile, RunExisting: engine.RunExisting, Clock: fixtureClock{},
+		InspectProfile: engine.InspectProfile, RunExisting: func(ctx context.Context, profile string, binding syncengine.Binding, twoWay bool) (syncengine.Result, error) {
+			cfg, err := daemon.LoadConfig(os.Args[2])
+			if err != nil {
+				return syncengine.Result{}, err
+			}
+			worker := engine
+			worker.RegistryDir = cfg.RegistryDir
+			return worker.RunExisting(ctx, profile, binding, twoWay)
+		}, Clock: fixtureClock{},
 	}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

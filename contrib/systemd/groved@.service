@@ -3,7 +3,7 @@ Description=Grove periodic sync (%i)
 
 [Service]
 Type=exec
-ExecStart="/usr/bin/groved" --config "%h/.config/grove/daemons/%i.json"
+ExecStart="/usr/bin/groved" --config "%E/grove/daemons/%i.json"
 UMask=0077
 StandardOutput=journal
 StandardError=journal

@@ -6,6 +6,7 @@ import (
 	"github.com/torfstack/grove/internal/auth"
 	"github.com/torfstack/grove/internal/drive"
 	"github.com/torfstack/grove/internal/privatefs"
+	"github.com/torfstack/grove/internal/userpaths"
 	"os"
 	"path/filepath"
 	"slices"
@@ -389,16 +390,9 @@ func closeResult(close func() error, err *error) {
 	}
 }
 func registryPath() (string, error) {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base != "" && !filepath.IsAbs(base) {
-		return "", errors.New("XDG_STATE_HOME must be absolute")
-	}
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", errors.New("cannot determine state directory")
-		}
-		base = filepath.Join(home, ".local", "state")
+	base, err := userpaths.StateHome()
+	if err != nil {
+		return "", err
 	}
 	return filepath.Join(base, "grove", "destinations"), nil
 }
