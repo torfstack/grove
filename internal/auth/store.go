@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/json"
 	"errors"
+	"github.com/torfstack/grove/internal/userpaths"
 	"golang.org/x/oauth2"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ type Record struct {
 }
 
 func DefaultTokenPath() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := userpaths.ConfigHome()
 	if err != nil {
 		return "", errors.New("cannot determine config directory; use --token-file")
 	}

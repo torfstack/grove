@@ -2,7 +2,8 @@
 
 The [groved@.service](groved@.service) template runs one existing profile per
 instance, as your normal user. `groved@personal.service` reads
-`~/.config/grove/daemons/personal.json`. Use simple instance labels containing
+`$XDG_CONFIG_HOME/grove/daemons/personal.json` (defaults to
+`~/.config/grove/daemons/personal.json`). Use simple instance labels containing
 letters, digits, underscores, and hyphens; labels are visible in service listings.
 Two instances pointing at the same profile still cannot run concurrently.
 
@@ -29,7 +30,7 @@ below must match a directory in that output; align the shell's XDG_CONFIG_HOME
 with the manager before installing if they differ. For a newly created directory,
 run daemon-reload and check again before starting the service. Unlike this
 manager query, `systemd-analyze --user unit-paths` does not contact the running
-manager. The unit directory is separate from the fixed Grove JSON path.
+manager. The unit directory is separate from the Grove JSON directory.
 
 Run this block from the repository root in a POSIX shell. Replace `personal`
 consistently if you use a different label. The initial config is download-only;
@@ -38,12 +39,14 @@ edit the absolute profile path before starting.
 ```sh
 (
   set -eu
-  grove_unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  grove_config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+  case "$grove_config_home" in /*) ;; *) grove_config_home="$HOME/.config" ;; esac
+  grove_unit_dir="$grove_config_home/systemd/user"
   for target in \
     "$HOME/.local/bin/groved" \
     "$grove_unit_dir/groved@.service" \
     "$grove_unit_dir/groved@personal.service.d/override.conf" \
-    "$HOME/.config/grove/daemons/personal.json"
+    "$grove_config_home/grove/daemons/personal.json"
   do
     if [ -e "$target" ] || [ -L "$target" ]; then
       echo "Existing file: $target; review it before installing." >&2
@@ -54,15 +57,15 @@ edit the absolute profile path before starting.
   install -m 755 bin/groved "$HOME/.local/bin/groved"
   install -m 644 contrib/systemd/groved@.service "$grove_unit_dir/groved@.service"
   umask 077
-  mkdir -p "$HOME/.config/grove/daemons"
-  chmod 700 "$HOME/.config/grove/daemons"
+  mkdir -p "$grove_config_home/grove/daemons"
+  chmod 700 "$grove_config_home/grove/daemons"
   set -C
   cat > "$grove_unit_dir/groved@personal.service.d/override.conf" <<'UNIT'
 [Service]
 ExecStart=
-ExecStart="%h/.local/bin/groved" --config "%h/.config/grove/daemons/%i.json"
+ExecStart="%h/.local/bin/groved" --config "%E/grove/daemons/%i.json"
 UNIT
-  cat > "$HOME/.config/grove/daemons/personal.json" <<'JSON'
+  cat > "$grove_config_home/grove/daemons/personal.json" <<'JSON'
 {
   "version": 1,
   "profile_dir": "/home/you/.local/state/grove/profiles/personal",
@@ -88,14 +91,18 @@ JSON. Ordinary remote-check errors remain historical failures retried by the
 daemon; genuine cleanup faults stop the service under the existing `Restart=no`
 policy. See the daemon guide for token coordination, cursor recovery and limits.
 
-Edit `~/.config/grove/daemons/personal.json` in your editor to set the real,
+Edit `$XDG_CONFIG_HOME/grove/daemons/personal.json` (or its default under
+`~/.config`) in your editor to set the real,
 absolute profile path. `mode` is required. Choose `two-way` only when you intend
 to enable uploads and local-deletion propagation on a fully populated profile
 with write authorization. Leave the config at mode 0600.
 
-The template intentionally uses `%h/.config`, independent of XDG_CONFIG_HOME.
-For nonstandard config paths, edit the per-instance override and replace the
-config argument with your absolute path. Unit commands are parsed by systemd,
+The template uses `%E` to resolve the config root in the user manager.
+Keep the session and user manager's XDG paths aligned. If a custom service
+needs a different config path, use an absolute path in its instance override.
+An explicit `registry_dir` in daemon JSON pins the destination registry to
+an absolute directory. Use the same registry as the CLI's
+`$XDG_STATE_HOME/grove/destinations` for operations that share a destination. Unit commands are parsed by systemd,
 not a shell: no `~`, command substitution, or shell variable expansion. Quote
 each path; literal percent and dollar signs in custom paths must be written
 `%%` and `$$`. Backslashes and quotes require systemd escaping. `%h` supplies
@@ -183,7 +190,9 @@ To disable and remove this instance:
 
 ```sh
 systemctl --user disable --now groved@personal.service
-grove_unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+grove_config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+case "$grove_config_home" in /*) ;; *) grove_config_home="$HOME/.config" ;; esac
+grove_unit_dir="$grove_config_home/systemd/user"
 # Review and remove only this instance's override, if you installed it:
 rm -i "$grove_unit_dir/groved@personal.service.d/override.conf"
 rmdir "$grove_unit_dir/groved@personal.service.d"

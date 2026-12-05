@@ -27,6 +27,7 @@ type Config struct {
 	WatchLocal         bool
 	ConfigPath         string
 	ProfileDir         string
+	RegistryDir        string
 	Mode               Mode
 	Interval           time.Duration
 }
@@ -87,6 +88,17 @@ func LoadConfig(path string) (Config, error) {
 	if err := privatefs.OutsideGit(profile); err != nil {
 		return Config{}, configError("profile must be outside Git")
 	}
+	var registry string
+	if _, exists := fields["registry_dir"]; exists {
+		registry, err = readString("registry_dir")
+		if err != nil || !filepath.IsAbs(registry) {
+			return Config{}, configError("registry_dir")
+		}
+		registry, err = privatefs.Canonical(registry)
+		if err != nil || privatefs.OutsideGit(registry) != nil {
+			return Config{}, configError("registry_dir")
+		}
+	}
 	mode, err := readString("mode")
 	if err != nil || Mode(mode) != ModeDownload && Mode(mode) != ModeTwoWay {
 		return Config{}, configError("mode")
@@ -123,7 +135,7 @@ func LoadConfig(path string) (Config, error) {
 			return Config{}, configError("remote_poll_interval")
 		}
 	}
-	return Config{RemotePollInterval: remoteInterval, WatchLocal: watch, ConfigPath: path, ProfileDir: profile, Mode: Mode(mode), Interval: interval}, nil
+	return Config{RemotePollInterval: remoteInterval, WatchLocal: watch, ConfigPath: path, ProfileDir: profile, RegistryDir: registry, Mode: Mode(mode), Interval: interval}, nil
 }
 
 func configFields(data []byte) (map[string]json.RawMessage, error) {
@@ -143,7 +155,7 @@ func configFields(data []byte) (map[string]json.RawMessage, error) {
 			return nil, configError("JSON")
 		}
 		switch key {
-		case "version", "profile_dir", "mode", "interval", "watch_local", "remote_poll_interval":
+		case "version", "profile_dir", "registry_dir", "mode", "interval", "watch_local", "remote_poll_interval":
 		default:
 			return nil, configError("unknown field")
 		}

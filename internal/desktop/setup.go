@@ -21,23 +21,27 @@ type Request struct {
 }
 
 type record struct {
-	Version  int
-	Request  Request
-	Prepared bool
-	Complete bool
+	Version     int
+	ProfileDir  string
+	RegistryDir string
+	Request     Request
+	Prepared    bool
+	Complete    bool
 }
 
 type Manager interface {
-	Ensure(context.Context, string, bool) error
-	State(context.Context, string) (string, error)
+	Preflight(context.Context, string, string) error
+	Ensure(context.Context, string, string, bool) error
+	State(context.Context, string, string) (string, error)
 	ValidateDestination(string) error
 }
 
 type Setup struct {
-	dir     string
-	auth    auth.Service
-	engine  syncengine.Service
-	manager Manager
+	dir      string
+	stateDir string
+	auth     auth.Service
+	engine   syncengine.Service
+	manager  Manager
 }
 
 type Status struct {
@@ -52,30 +56,45 @@ type Status struct {
 	Message     string
 }
 
-func New(dir string, authentication auth.Service, engine syncengine.Service, manager Manager) (*Setup, error) {
-	dir, err := privatefs.Canonical(dir)
-	if err != nil {
-		return nil, err
+func New(dir, stateDir string, authentication auth.Service, engine syncengine.Service, manager Manager) (*Setup, error) {
+	if engine.RegistryDir == "" {
+		engine.RegistryDir = filepath.Join(stateDir, "destinations")
 	}
-	if err := privatefs.OutsideGit(dir); err != nil {
-		return nil, err
+	for _, path := range []*string{&dir, &stateDir, &engine.RegistryDir} {
+		if !filepath.IsAbs(*path) {
+			return nil, errors.New("absolute desktop configuration and state paths are required")
+		}
+		canonical, err := privatefs.Canonical(*path)
+		if err != nil {
+			return nil, err
+		}
+		if err := privatefs.OutsideGit(canonical); err != nil {
+			return nil, err
+		}
+		*path = canonical
 	}
-	return &Setup{dir: dir, auth: authentication, engine: engine, manager: manager}, nil
+	return &Setup{dir: dir, stateDir: stateDir, auth: authentication, engine: engine, manager: manager}, nil
 }
 
-func (s *Setup) token() string      { return filepath.Join(s.dir, "token.json") }
-func (s *Setup) profile() string    { return filepath.Join(s.dir, "profile") }
-func (s *Setup) recordPath() string { return filepath.Join(s.dir, "setup.json") }
+func (s *Setup) token() string          { return filepath.Join(s.dir, "token.json") }
+func (s *Setup) defaultProfile() string { return filepath.Join(s.stateDir, "profiles", "desktop") }
+func (s *Setup) recordPath() string     { return filepath.Join(s.dir, "setup.json") }
 
 func (s *Setup) readRecord() (record, error) {
 	var saved record
 	if _, err := os.Lstat(s.recordPath()); errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Lstat(filepath.Join(s.dir, "profile")); !errors.Is(err, os.ErrNotExist) {
+			return record{}, errors.New("legacy desktop profile requires operator action")
+		}
 		return saved, nil
 	}
 	if err := privatefs.ReadJSON(s.recordPath(), &saved); err != nil {
 		return saved, err
 	}
-	if saved.Version != 1 || saved.Request.RootID == "" || !filepath.IsAbs(saved.Request.Destination) || (saved.Complete && !saved.Prepared) {
+	if saved.Version == 1 {
+		return record{}, errors.New("legacy desktop setup requires operator action")
+	}
+	if saved.Version != 2 || !filepath.IsAbs(saved.ProfileDir) || !filepath.IsAbs(saved.RegistryDir) || saved.Request.RootID == "" || !filepath.IsAbs(saved.Request.Destination) || (saved.Complete && !saved.Prepared) {
 		return record{}, errors.New("invalid desktop setup record")
 	}
 	return saved, nil
@@ -86,7 +105,7 @@ func (s *Setup) TrayProfile() (string, error) {
 	if err != nil || !saved.Prepared {
 		return "", err
 	}
-	return s.profile(), nil
+	return saved.ProfileDir, nil
 }
 
 func (s *Setup) SignIn(ctx context.Context, clientPath string) (err error) {
@@ -102,7 +121,7 @@ func (s *Setup) SignIn(ctx context.Context, clientPath string) (err error) {
 	if saved.Version != 0 && !s.canEdit(saved) {
 		return errors.New("a profile is already configured")
 	}
-	if _, err := os.Lstat(s.profile()); saved.Version == 0 && !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(s.defaultProfile()); saved.Version == 0 && !errors.Is(err, os.ErrNotExist) {
 		return errors.New("desktop profile directory already exists")
 	}
 	_, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: clientPath, Access: "read-only", TokenFile: s.token()})
@@ -139,7 +158,7 @@ func (s *Setup) Start(ctx context.Context, req Request) (err error) {
 	if err := s.manager.ValidateDestination(req.Destination); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(s.profile()); saved.Version == 0 && !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(s.defaultProfile()); saved.Version == 0 && !errors.Is(err, os.ErrNotExist) {
 		return errors.New("desktop profile directory already exists")
 	}
 	tree, err := s.Browse(ctx)
@@ -150,7 +169,23 @@ func (s *Setup) Start(ctx context.Context, req Request) (err error) {
 	if err != nil {
 		return err
 	}
-	return s.finish(ctx, record{Version: 1, Request: req})
+	if saved.Version == 0 {
+		profile, err := privatefs.Canonical(s.defaultProfile())
+		if err != nil {
+			return err
+		}
+		if err := privatefs.OutsideGit(profile); err != nil {
+			return err
+		}
+		saved = record{Version: 2, ProfileDir: profile, RegistryDir: s.engine.RegistryDir}
+	}
+	for _, directory := range []string{s.dir, saved.ProfileDir, saved.RegistryDir} {
+		if overlaps(directory, req.Destination) {
+			return errors.New("destination overlaps desktop configuration or state")
+		}
+	}
+	saved.Request = req
+	return s.finish(ctx, saved)
 }
 
 func (s *Setup) Retry(ctx context.Context) (err error) {
@@ -171,12 +206,17 @@ func (s *Setup) Retry(ctx context.Context) (err error) {
 
 func (s *Setup) finish(ctx context.Context, saved record) error {
 	req := saved.Request
+	engine := s.engine
+	engine.RegistryDir = saved.RegistryDir
 	if !saved.Prepared {
+		if err := s.manager.Preflight(ctx, saved.ProfileDir, saved.RegistryDir); err != nil {
+			return err
+		}
 		if err := privatefs.WriteJSON(s.recordPath(), saved); err != nil {
 			return err
 		}
-		err := s.engine.PrepareDownload(ctx, syncengine.Options{
-			ProfileDir: s.profile(), TokenFile: s.token(), RemoteRoot: req.RootID,
+		err := engine.PrepareDownload(ctx, syncengine.Options{
+			ProfileDir: saved.ProfileDir, TokenFile: s.token(), RemoteRoot: req.RootID,
 			LocalDir: req.Destination, InitialFolderIDs: req.FolderIDs,
 		})
 		if err != nil {
@@ -187,7 +227,7 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 			return err
 		}
 	}
-	summary, err := s.engine.InspectProfile(ctx, s.profile())
+	summary, err := engine.InspectProfile(ctx, saved.ProfileDir)
 	if errors.Is(err, privatefs.ErrLocked) {
 		return errors.New("profile is busy; wait for sync and try again")
 	}
@@ -197,7 +237,7 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 	if summary.Binding.RemoteRoot != req.RootID || summary.Binding.LocalDir != req.Destination || summary.Binding.TokenFile != s.token() {
 		return errors.New("profile binding no longer matches setup")
 	}
-	if err := s.manager.Ensure(ctx, s.profile(), req.AtLogin); err != nil {
+	if err := s.manager.Ensure(ctx, saved.ProfileDir, saved.RegistryDir, req.AtLogin); err != nil {
 		return err
 	}
 	saved.Complete = true
@@ -208,7 +248,7 @@ func (s *Setup) canEdit(saved record) bool {
 	if saved.Prepared {
 		return false
 	}
-	_, err := os.Lstat(filepath.Join(s.profile(), "state.json"))
+	_, err := os.Lstat(filepath.Join(saved.ProfileDir, "state.json"))
 	return errors.Is(err, os.ErrNotExist)
 }
 
@@ -232,11 +272,11 @@ func (s *Setup) Status(ctx context.Context) Status {
 	}
 	if saved.Prepared {
 		view.Stage = "service"
-		view.Sync, err = daemon.Inspect(ctx, s.profile(), s.engine)
+		view.Sync, err = daemon.Inspect(ctx, saved.ProfileDir, s.engine)
 		if err != nil {
 			view.Message = "Profile status unavailable. Check the user service and Grove recovery status."
 		}
-		view.Service, err = s.manager.State(ctx, s.profile())
+		view.Service, err = s.manager.State(ctx, saved.ProfileDir, saved.RegistryDir)
 		if err != nil {
 			view.Message = "Could not read the Grove user service."
 		}
@@ -245,6 +285,16 @@ func (s *Setup) Status(ctx context.Context) Status {
 		view.Stage = "ready"
 	}
 	return view
+}
+
+func overlaps(first, second string) bool {
+	for _, pair := range [][2]string{{first, second}, {second, first}} {
+		relative, err := filepath.Rel(pair[0], pair[1])
+		if err == nil && (relative == "." || filepath.IsLocal(relative)) {
+			return true
+		}
+	}
+	return false
 }
 
 func selectedFolders(tree syncengine.FolderTree, rootID string, ids []string) ([]string, error) {

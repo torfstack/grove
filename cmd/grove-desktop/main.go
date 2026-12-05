@@ -18,6 +18,7 @@ import (
 	"github.com/torfstack/grove/internal/privatefs"
 	"github.com/torfstack/grove/internal/syncengine"
 	"github.com/torfstack/grove/internal/tray"
+	"github.com/torfstack/grove/internal/userpaths"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/oauth2/google"
 )
@@ -76,7 +77,7 @@ func run() error {
 	if flag.NArg() != 0 {
 		return errors.New("unexpected positional argument")
 	}
-	dir, err := os.UserConfigDir()
+	dir, err := userpaths.ConfigHome()
 	if err != nil {
 		return errors.New("cannot determine the user configuration directory")
 	}
@@ -92,7 +93,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	setup, err := desktop.New(config, auth.Service{
+	state, err := userpaths.StateHome()
+	if err != nil {
+		return err
+	}
+	setup, err := desktop.New(config, filepath.Join(state, "grove"), auth.Service{
 		Flow: auth.Flow{Endpoint: google.Endpoint, OpenBrowser: browser.Open, RequireBrowser: true},
 	}, syncengine.Service{}, manager)
 	if err != nil {

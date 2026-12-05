@@ -69,10 +69,10 @@ func TestSystemdSetupRetryAndLogin(t *testing.T) {
 			}
 			ctx := context.Background()
 			profile := filepath.Join(dir, "profile")
-			if err := manager.Ensure(ctx, profile, atLogin); err == nil {
+			if err := manager.Ensure(ctx, profile, filepath.Join(dir, "registry"), atLogin); err == nil {
 				t.Fatal("expected start failure")
 			}
-			if err := manager.Ensure(ctx, profile, atLogin); err != nil {
+			if err := manager.Ensure(ctx, profile, filepath.Join(dir, "registry"), atLogin); err != nil {
 				t.Fatal(err)
 			}
 			loginAction := "disable"
@@ -85,14 +85,14 @@ func TestSystemdSetupRetryAndLogin(t *testing.T) {
 			if enabled != atLogin {
 				t.Fatalf("enabled = %t", enabled)
 			}
-			if got, err := manager.State(ctx, profile); err != nil || got != "active" {
+			if got, err := manager.State(ctx, profile, filepath.Join(dir, "registry")); err != nil || got != "active" {
 				t.Fatalf("state = %q, error = %v", got, err)
 			}
-			if err := manager.Ensure(ctx, filepath.Join(dir, "foreign"), atLogin); err == nil {
+			if err := manager.Ensure(ctx, filepath.Join(dir, "foreign"), filepath.Join(dir, "registry"), atLogin); err == nil {
 				t.Fatal("accepted a different profile for the existing config")
 			}
 			loseOnLoginChange = true
-			if err := manager.Ensure(ctx, profile, !atLogin); err == nil {
+			if err := manager.Ensure(ctx, profile, filepath.Join(dir, "registry"), !atLogin); err == nil {
 				t.Fatal("setup succeeded after service lost profile ownership")
 			}
 		})
@@ -116,7 +116,7 @@ func TestSystemdRejectsForeignUnit(t *testing.T) {
 		}
 		return []byte(strings.Join([]string{"Id=" + unitName, "LoadState=loaded", "FragmentPath=/test/foreign.service", ""}, "\n")), nil
 	}
-	if err := manager.Ensure(context.Background(), filepath.Join(dir, "profile"), false); err == nil {
+	if err := manager.Ensure(context.Background(), filepath.Join(dir, "profile"), filepath.Join(dir, "registry"), false); err == nil {
 		t.Fatal("accepted a foreign unit")
 	}
 	if _, err := os.Stat(manager.configPath); !errors.Is(err, os.ErrNotExist) {
@@ -205,10 +205,10 @@ func TestSystemdDesktopUserManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, atLogin := range []bool{false, true, false} {
-		if err := manager.Ensure(ctx, profile, atLogin); err != nil {
+		if err := manager.Ensure(ctx, profile, filepath.Join(dir, "registry"), atLogin); err != nil {
 			t.Fatal(err)
 		}
-		if state, err := manager.State(ctx, profile); err != nil || state != "active" {
+		if state, err := manager.State(ctx, profile, filepath.Join(dir, "registry")); err != nil || state != "active" {
 			t.Fatalf("service state = %q, error = %v", state, err)
 		}
 	}
@@ -269,7 +269,7 @@ func TestSystemdRejectsDriftedActiveUnit(t *testing.T) {
 		}
 		return fmt.Appendf(nil, "Id=%s\nLoadState=loaded\nFragmentPath=%s\nActiveState=active\nNeedDaemonReload=yes\nMainPID=1\n", unitName, manager.unitPath), nil
 	}
-	if err := manager.Ensure(context.Background(), filepath.Join(dir, "profile"), true); err == nil {
+	if err := manager.Ensure(context.Background(), filepath.Join(dir, "profile"), filepath.Join(dir, "registry"), true); err == nil {
 		t.Fatal("accepted stale active unit")
 	}
 }
@@ -305,7 +305,7 @@ func TestSystemdRejectsUnsearchedUnitDirectory(t *testing.T) {
 		t.Fatal("called systemctl for an unsearched unit directory")
 		return nil, nil
 	}
-	err = manager.Ensure(context.Background(), filepath.Join(dir, "profile"), false)
+	err = manager.Ensure(context.Background(), filepath.Join(dir, "profile"), filepath.Join(dir, "registry"), false)
 	if err == nil || !strings.Contains(err.Error(), "XDG_CONFIG_HOME") {
 		t.Fatalf("mismatched unit directory error = %v", err)
 	}
