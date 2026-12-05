@@ -24,6 +24,29 @@ Pinned format, lint, offline and race checks, desktop-tagged race tests,
 and the native Wails build passed. The Wails dependency emitted existing
 GTK X11 deprecation warnings during the build.
 
+[PR #34](https://github.com/torfstack/grove/pull/34) received its initial
+CodeRabbit review on `3a4bee6`. The sole finding was addressed by keeping an
+Open request pending only until its window callback runs. A terminal tray
+failure can now exit a hidden desktop after a completed open. The tagged
+regression checks that startup activation remains protected until dispatch
+and releases the guard afterward.
+
+## Upload MIME normalization
+
+[Issue #35](https://github.com/torfstack/grove/issues/35) covers successful
+binary creates whose Drive-assigned MIME type differs from the generic
+upload request. Newly created ordinary files and existing pending create
+journals can accept this normalization after verifying remote identity,
+the operation marker, and staged bytes. Folder, Google-native object, and
+existing-file update handling remain strict. Offline regression coverage
+exercises fresh create and recovery. No live Drive test ran.
+
+[PR #36](https://github.com/torfstack/grove/pull/36) received its initial
+CodeRabbit review on `4f7024a`. Its test finding was addressed by exercising
+native-object and folder rejection from a generic-binary journal. The review
+also flagged the `AGENTS.md` workflow as outside issue #35. The workflow
+stays in the PR at the user's request.
+
 ## Linux desktop setup and status
 
 2026-12-01. The user approved [spec 000017](spec/000017-linux-desktop-design.md)

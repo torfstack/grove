@@ -15,15 +15,15 @@ import (
 )
 
 type desktopSession struct {
-	ctx           context.Context
-	cancel        context.CancelFunc
-	setup         *desktop.Setup
-	app           *application.App
-	window        *application.WebviewWindow
-	visible       bool
-	openRequests  chan struct{}
-	windowReady   chan struct{}
-	openRequested atomic.Bool
+	ctx          context.Context
+	cancel       context.CancelFunc
+	setup        *desktop.Setup
+	app          *application.App
+	window       *application.WebviewWindow
+	visible      bool
+	openRequests chan struct{}
+	windowReady  chan struct{}
+	openPending  atomic.Bool
 
 	host    atomic.Bool
 	mu      sync.Mutex
@@ -64,12 +64,12 @@ func (s *desktopSession) attach(app *application.App) {
 	s.workers.Go(func() {
 		s.serveOpenRequests(func() {
 			application.InvokeAsync(func() {
-				if s.ctx.Err() == nil {
+				s.completeOpen(func() {
 					s.visible = true
 					s.window.Show()
 					s.window.Focus()
 					s.ensureTray()
-				}
+				})
 			})
 		})
 	})
@@ -94,10 +94,15 @@ func (s *desktopSession) serveOpenRequests(open func()) {
 }
 
 func (s *desktopSession) requestOpen() {
-	s.openRequested.Store(true)
-	select {
-	case s.openRequests <- struct{}{}:
-	default:
+	if s.openPending.CompareAndSwap(false, true) {
+		s.openRequests <- struct{}{}
+	}
+}
+
+func (s *desktopSession) completeOpen(show func()) {
+	defer s.openPending.Store(false)
+	if s.ctx.Err() == nil {
+		show()
 	}
 }
 
@@ -129,7 +134,7 @@ func (s *desktopSession) ensureTray() {
 		if err != nil && s.ctx.Err() == nil {
 			log.Printf("Grove tray: %v", err)
 			application.InvokeAsync(func() {
-				if !s.visible && !s.openRequested.Load() && s.ctx.Err() == nil {
+				if !s.visible && !s.openPending.Load() && s.ctx.Err() == nil {
 					s.app.Quit()
 				}
 			})
