@@ -1,5 +1,21 @@
 # Project status
 
+## Upload MIME normalization
+
+[Issue #35](https://github.com/torfstack/grove/issues/35) covers successful
+binary creates whose Drive-assigned MIME type differs from the generic
+upload request. Newly created ordinary files and existing pending create
+journals can accept this normalization after verifying remote identity,
+the operation marker, and staged bytes. Folder, Google-native object, and
+existing-file update handling remain strict. Offline regression coverage
+exercises fresh create and recovery. No live Drive test ran.
+
+[PR #36](https://github.com/torfstack/grove/pull/36) received its initial
+CodeRabbit review on `4f7024a`. Its test finding was addressed by exercising
+native-object and folder rejection from a generic-binary journal. The review
+also flagged the `AGENTS.md` workflow as outside issue #35. The workflow
+stays in the PR at the user's request.
+
 ## Linux desktop setup and status
 
 2026-12-01. The user approved [spec 000017](spec/000017-linux-desktop-design.md)

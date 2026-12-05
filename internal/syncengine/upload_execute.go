@@ -142,7 +142,7 @@ func (e *executor) upload(ctx context.Context, op Operation) error {
 			return errors.New("cannot create upload operation identity")
 		}
 		name := filepath.Base(op.Local.Path)
-		mime := "application/octet-stream"
+		mime := binaryUploadMIME
 		if op.Local.Kind == "folder" {
 			mime = drive.FolderMIME
 		}
@@ -236,6 +236,9 @@ func (e *executor) upload(ctx context.Context, op Operation) error {
 			return failedPrivately("remote folder creation outcome is uncertain", createErr)
 		}
 		result = created
+	}
+	if op.Kind == OpCreate && result.MIMEType != input.MIMEType {
+		return e.verifyAndFinishCreate(ctx, j, result)
 	}
 	if result.ID != op.Entry.Remote.ID || result.Name != input.Name || result.MIMEType != input.MIMEType || (op.Local.Kind == "file" && (result.Size != j.StageSize || result.MD5 != j.StageMD5)) {
 		return errors.New("remote upload result did not match staged content")

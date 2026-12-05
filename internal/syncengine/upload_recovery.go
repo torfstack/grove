@@ -95,22 +95,26 @@ func (e *executor) recoverUpload(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		completed, err := e.verifyRecoveredRemote(ctx, j, current)
-		if err != nil {
-			return err
-		}
-		if j.Phase == "verified" && len(j.After) == 1 && completed.HeadRevisionID != j.After[0].HeadRevisionID {
-			return blockedRecovery("remote-changed")
-		}
-		j.After = []Completed{completed}
-		j.Phase = "verified"
-		if err = e.journal(j); err != nil {
-			return err
-		}
-		return e.finishRecoveredCreate(ctx, j)
+		return e.verifyAndFinishCreate(ctx, j, current)
 	default:
 		return blockedRecovery("unsupported-operation")
 	}
+}
+
+func (e *executor) verifyAndFinishCreate(ctx context.Context, j Journal, current drive.File) error {
+	completed, err := e.verifyRecoveredRemote(ctx, j, current)
+	if err != nil {
+		return err
+	}
+	if j.Phase == "verified" && len(j.After) == 1 && completed.HeadRevisionID != j.After[0].HeadRevisionID {
+		return blockedRecovery("remote-changed")
+	}
+	j.After = []Completed{completed}
+	j.Phase = "verified"
+	if err = e.journal(j); err != nil {
+		return err
+	}
+	return e.finishRecoveredCreate(ctx, j)
 }
 
 func (e *executor) recoverPreSend(ctx context.Context, j Journal) error {
