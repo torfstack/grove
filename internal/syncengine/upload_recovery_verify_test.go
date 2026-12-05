@@ -71,6 +71,13 @@ func TestRecoveredRemoteRequiresStructureAndStableBytes(t *testing.T) {
 			t.Run(string(kind)+"/"+mode, func(t *testing.T) {
 				_, o, state, ex, base := recoveryFixture(t, kind)
 				setRecoveredHead(t, ex, base, kind)
+				if kind == OpCreate && (mode == "normalized" || mode == "native" || mode == "type") {
+					j := *state.Transaction
+					j.Operation.Entry.Remote.MIMEType = binaryUploadMIME
+					if err := ex.journal(j); err != nil {
+						t.Fatal(err)
+					}
+				}
 				api := &recoveryAPI{uploadAPI: base}
 				ex.api, ex.mutation = api, api
 				switch mode {
@@ -91,11 +98,6 @@ func TestRecoveredRemoteRequiresStructureAndStableBytes(t *testing.T) {
 				case "normalized":
 					base.file.MIMEType = "text/csv"
 					if kind == OpCreate {
-						j := *state.Transaction
-						j.Operation.Entry.Remote.MIMEType = "application/octet-stream"
-						if err := ex.journal(j); err != nil {
-							t.Fatal(err)
-						}
 						base.file.MIMEType = "text/plain"
 					}
 				case "native":
