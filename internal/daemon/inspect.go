@@ -11,9 +11,11 @@ import (
 )
 
 type ProfileView struct {
-	PopulationComplete bool `json:"population_complete"`
-	ConflictCount      int  `json:"conflict_count"`
-	RecoveryPending    bool `json:"recovery_pending"`
+	RecoveryPath       string   `json:"-"`
+	ConflictPaths      []string `json:"-"`
+	PopulationComplete bool     `json:"population_complete"`
+	ConflictCount      int      `json:"conflict_count"`
+	RecoveryPending    bool     `json:"recovery_pending"`
 }
 
 type OperationCounts struct {
@@ -27,20 +29,21 @@ type OperationCounts struct {
 }
 
 type Observation struct {
-	RemotePollInterval string          `json:"remote_poll_interval"`
-	RemoteCheckedAt    *time.Time      `json:"remote_checked_at"`
-	RemoteOutcome      string          `json:"remote_outcome"`
-	WatchLocal         bool            `json:"watch_local"`
-	Mode               Mode            `json:"mode"`
-	Interval           string          `json:"interval"`
-	Phase              string          `json:"phase"`
-	Outcome            string          `json:"outcome"`
-	UpdatedAt          time.Time       `json:"updated_at"`
-	AttemptStartedAt   *time.Time      `json:"attempt_started_at"`
-	AttemptFinishedAt  *time.Time      `json:"attempt_finished_at"`
-	NextAttemptAt      *time.Time      `json:"next_attempt_at"`
-	Counts             OperationCounts `json:"counts"`
-	Reason             string          `json:"reason"`
+	Pending            *syncengine.PendingTransfers `json:"pending,omitempty"`
+	RemotePollInterval string                       `json:"remote_poll_interval"`
+	RemoteCheckedAt    *time.Time                   `json:"remote_checked_at"`
+	RemoteOutcome      string                       `json:"remote_outcome"`
+	WatchLocal         bool                         `json:"watch_local"`
+	Mode               Mode                         `json:"mode"`
+	Interval           string                       `json:"interval"`
+	Phase              string                       `json:"phase"`
+	Outcome            string                       `json:"outcome"`
+	UpdatedAt          time.Time                    `json:"updated_at"`
+	AttemptStartedAt   *time.Time                   `json:"attempt_started_at"`
+	AttemptFinishedAt  *time.Time                   `json:"attempt_finished_at"`
+	NextAttemptAt      *time.Time                   `json:"next_attempt_at"`
+	Counts             OperationCounts              `json:"counts"`
+	Reason             string                       `json:"reason"`
 }
 
 type StatusReport struct {
@@ -80,7 +83,7 @@ func Inspect(ctx context.Context, profileDir string, service syncengine.Service)
 		if record.RemotePollInterval > 0 {
 			remoteInterval = record.RemotePollInterval.String()
 		}
-		r.LastRecorded = &Observation{RemotePollInterval: remoteInterval, RemoteCheckedAt: record.RemoteCheckedAt, RemoteOutcome: record.RemoteOutcome, WatchLocal: record.WatchLocal, Mode: record.Mode, Interval: record.Interval.String(), Phase: record.Phase, Outcome: record.Outcome, UpdatedAt: record.UpdatedAt, AttemptStartedAt: record.AttemptStartedAt, AttemptFinishedAt: record.AttemptFinishedAt, NextAttemptAt: record.NextAttemptAt, Reason: record.Reason, Counts: OperationCounts{Downloaded: c.Downloaded, Uploaded: c.Uploaded, CreatedDirectories: c.CreatedDirectories, Skipped: c.Skipped, Updated: c.Updated, Moved: c.Moved, Trashed: c.Trashed}}
+		r.LastRecorded = &Observation{Pending: record.Pending, RemotePollInterval: remoteInterval, RemoteCheckedAt: record.RemoteCheckedAt, RemoteOutcome: record.RemoteOutcome, WatchLocal: record.WatchLocal, Mode: record.Mode, Interval: record.Interval.String(), Phase: record.Phase, Outcome: record.Outcome, UpdatedAt: record.UpdatedAt, AttemptStartedAt: record.AttemptStartedAt, AttemptFinishedAt: record.AttemptFinishedAt, NextAttemptAt: record.NextAttemptAt, Reason: record.Reason, Counts: OperationCounts{Downloaded: c.Downloaded, Uploaded: c.Uploaded, CreatedDirectories: c.CreatedDirectories, Skipped: c.Skipped, Updated: c.Updated, Moved: c.Moved, Trashed: c.Trashed}}
 	}
 	summary, err := service.InspectProfile(ctx, profile)
 	if errors.Is(err, privatefs.ErrLocked) {
@@ -89,7 +92,7 @@ func Inspect(ctx context.Context, profileDir string, service syncengine.Service)
 		faults = append(faults, failed("profile_unavailable", err))
 	} else {
 		r.ProfileState = "available"
-		r.Profile = &ProfileView{PopulationComplete: summary.PopulationComplete, ConflictCount: summary.ConflictCount, RecoveryPending: summary.RecoveryPending}
+		r.Profile = &ProfileView{RecoveryPath: summary.RecoveryPath, ConflictPaths: summary.ConflictPaths, PopulationComplete: summary.PopulationComplete, ConflictCount: summary.ConflictCount, RecoveryPending: summary.RecoveryPending}
 	}
 	return r, errors.Join(faults...)
 }

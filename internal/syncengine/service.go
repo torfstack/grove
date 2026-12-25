@@ -13,6 +13,7 @@ import (
 )
 
 type Service struct {
+	Progress    func(PendingTransfers)
 	RegistryDir string
 	OpenAPI     func(context.Context, string, string) (drive.API, func() error, error)
 }
@@ -309,10 +310,14 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, err
 		}
 	}
+	completed := trackTransfers(plan, opts.progress)
 	for index := 0; index < len(plan.Operations); index++ {
 		op := plan.Operations[index]
 		if err = ex.execute(ctx, op); err != nil {
 			return result, err
+		}
+		if completed != nil {
+			completed(op)
 		}
 		cloudRestore := op.Kind == OpConflict && op.Conflict != nil && op.Conflict.Deletion && op.ResolutionSide == SideCloud
 		partialLocalResolution := op.Kind == OpTrash && opts.deletionResolutionID != "" && !state.PopulationComplete
@@ -343,6 +348,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			if err = probeDestination(root, probeSnapshot(snapshot, state.Completed), &state, save); err != nil {
 				return result, err
 			}
+			completed = trackTransfers(plan, opts.progress)
 			index = -1
 			continue
 		}

@@ -1,5 +1,9 @@
 # Project status
 
+## Desktop transfer visibility
+
+[Issue #43](https://github.com/torfstack/grove/issues/43) adds [transfer counts and recovery details](spec/000022-desktop-visibility-design.md). Interactive acceptance with live Drive remains outstanding.
+
 ## Linux desktop sync direction
 
 [Issue #41](https://github.com/torfstack/grove/issues/41) adds [direction selection](spec/000021-desktop-direction-design.md) and resumable initial download. Live OAuth and Drive acceptance remain outstanding.

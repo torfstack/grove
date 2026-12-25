@@ -11,6 +11,8 @@ import (
 )
 
 type ProfileSummary struct {
+	RecoveryPath       string
+	ConflictPaths      []string
 	Binding            Binding
 	PopulationComplete bool
 	ConflictCount      int
@@ -75,7 +77,24 @@ func (s Service) InspectProfile(ctx context.Context, profileDir string) (summary
 		return summary, err
 	}
 	defer closeResult(lock.Close, &err)
-	return ProfileSummary{Binding: state.Binding, PopulationComplete: state.PopulationComplete, ConflictCount: len(state.Conflicts), RecoveryPending: state.Pending != nil || state.Transaction != nil || state.ProbePath != ""}, nil
+	switch {
+	case state.Transaction != nil:
+		op := state.Transaction.Operation
+		summary.RecoveryPath = op.Entry.Path
+		if summary.RecoveryPath == "" {
+			summary.RecoveryPath = op.Local.Path
+		}
+	case state.Pending != nil:
+		summary.RecoveryPath = state.Pending.Entry.Path
+	}
+	for _, c := range state.Conflicts[:min(5, len(state.Conflicts))] {
+		summary.ConflictPaths = append(summary.ConflictPaths, c.Path)
+	}
+	summary.Binding = state.Binding
+	summary.PopulationComplete = state.PopulationComplete
+	summary.ConflictCount = len(state.Conflicts)
+	summary.RecoveryPending = state.Pending != nil || state.Transaction != nil || state.ProbePath != ""
+	return summary, nil
 }
 
 func (s Service) RunExisting(ctx context.Context, profileDir string, expected Binding, twoWay bool) (result Result, err error) {
@@ -90,6 +109,7 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 	if twoWay && !state.PopulationComplete {
 		return result, errors.New("two-way sync requires a populated profile")
 	}
+	opts.progress = s.Progress
 	opts.TwoWay = twoWay
 	registry := s.RegistryDir
 	if registry == "" {

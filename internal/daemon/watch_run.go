@@ -16,6 +16,7 @@ type watchResult struct {
 }
 
 func recordAttempt(r *Record, result syncengine.Result, err error, cancellationCause error) {
+	r.Pending = nil
 	r.Counts = result
 	switch {
 	case err == nil:
@@ -99,6 +100,16 @@ func runWatching(ctx context.Context, cfg Config, deps Dependencies, binding syn
 	}
 	if err := persist("starting"); err != nil {
 		return err
+	}
+	progress := make(chan syncengine.PendingTransfers)
+	if deps.RunExisting == nil {
+		service := syncengine.Service{RegistryDir: cfg.RegistryDir, Progress: func(p syncengine.PendingTransfers) {
+			select {
+			case progress <- p:
+			case <-life.Done():
+			}
+		}}
+		deps.RunExisting = service.RunExisting
 	}
 	run := func() (syncengine.Result, error) {
 		if waitErr := gate.acquire(life); waitErr != nil {
@@ -221,6 +232,9 @@ func runWatching(ctx context.Context, cfg Config, deps Dependencies, binding syn
 		}
 		select {
 		case <-ctx.Done():
+		case p := <-progress:
+			r.Pending = &p
+			_ = persist("syncing")
 		case <-localReady:
 		case <-remoteReady:
 		case <-ticks:

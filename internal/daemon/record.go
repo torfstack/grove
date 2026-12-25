@@ -12,6 +12,9 @@ import (
 func recordError() error { return errors.New("daemon status unavailable") }
 
 func validRecord(r Record) bool {
+	if p := r.Pending; p != nil && (r.Phase != "syncing" || p.Uploads < 0 || p.Downloads < 0 || r.Mode == ModeDownload && p.Uploads != 0) {
+		return false
+	}
 	if r.RemotePollInterval == 0 {
 		if r.RemoteCheckedAt != nil || r.RemoteOutcome != "" {
 			return false

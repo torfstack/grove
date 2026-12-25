@@ -53,16 +53,18 @@ type Setup struct {
 }
 
 type Status struct {
-	TwoWay      bool
-	SignedIn    bool
-	CanEdit     bool
-	Destination string
-	AtLogin     bool
-	Draft       *Request
-	Stage       string
-	Service     string
-	Sync        daemon.StatusReport
-	Message     string
+	RecoveryPath  string
+	ConflictPaths []string
+	TwoWay        bool
+	SignedIn      bool
+	CanEdit       bool
+	Destination   string
+	AtLogin       bool
+	Draft         *Request
+	Stage         string
+	Service       string
+	Sync          daemon.StatusReport
+	Message       string
 }
 
 func New(dir, stateDir string, authentication auth.Service, engine syncengine.Service, manager Manager) (*Setup, error) {
@@ -322,6 +324,10 @@ func (s *Setup) Status(ctx context.Context) Status {
 		view.Sync, err = daemon.Inspect(ctx, saved.ProfileDir, s.engine)
 		if err != nil {
 			view.Message = "Profile status unavailable. Check the user service and Grove recovery status."
+		}
+		if profile := view.Sync.Profile; profile != nil {
+			view.RecoveryPath = profile.RecoveryPath
+			view.ConflictPaths = profile.ConflictPaths
 		}
 		view.Service, err = s.manager.State(ctx, saved.ProfileDir, saved.RegistryDir, saved.Request.mode())
 		if err != nil {
