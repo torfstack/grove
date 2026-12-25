@@ -1,5 +1,9 @@
 # Project status
 
+## Linux desktop sync direction
+
+[Issue #41](https://github.com/torfstack/grove/issues/41) adds [direction selection](spec/000021-desktop-direction-design.md) and resumable initial download. Live OAuth and Drive acceptance remain outstanding.
+
 ## Linux XDG configuration and state paths
 
 [Issue #38](https://github.com/torfstack/grove/issues/38) tracks consistent

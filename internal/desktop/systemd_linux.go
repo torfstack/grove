@@ -97,7 +97,7 @@ func (s *Systemd) checkUnitPath(ctx context.Context) error {
 	return fmt.Errorf("the systemd user manager does not load units from %q; align XDG_CONFIG_HOME with the graphical session", dir)
 }
 
-func (s *Systemd) Preflight(ctx context.Context, profile, registry string) error {
+func (s *Systemd) Preflight(ctx context.Context, profile, registry string, mode daemon.Mode) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if info, err := os.Stat(s.binary); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
@@ -114,7 +114,7 @@ func (s *Systemd) Preflight(ctx context.Context, profile, registry string) error
 		return errors.New("another systemd unit is using the desktop instance")
 	}
 	if unit["ActiveState"] == "active" {
-		if !s.matches(unit) || !s.matchesFiles(profile, registry) || !s.owns(unit, profile) {
+		if !s.matches(unit) || !s.matchesFiles(profile, registry, mode) || !s.owns(unit, profile) {
 			return errors.New("cannot verify the running Grove user service")
 		}
 	}
@@ -133,20 +133,20 @@ func (s *Systemd) Preflight(ctx context.Context, profile, registry string) error
 			continue
 		}
 		cfg, err := daemon.LoadConfig(path)
-		if err != nil || cfg.ProfileDir != profile || cfg.RegistryDir != registry || cfg.Mode != daemon.ModeDownload {
+		if err != nil || cfg.ProfileDir != profile || cfg.RegistryDir != registry || cfg.Mode != mode {
 			return errors.New("another daemon configuration is using the desktop instance")
 		}
 	}
 	return nil
 }
 
-func (s *Systemd) Ensure(ctx context.Context, profile, registry string, atLogin bool) error {
+func (s *Systemd) Ensure(ctx context.Context, profile, registry string, mode daemon.Mode, atLogin bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := s.Preflight(ctx, profile, registry); err != nil {
+	if err := s.Preflight(ctx, profile, registry, mode); err != nil {
 		return err
 	}
-	if err := s.ensureConfig(profile, registry); err != nil {
+	if err := s.ensureConfig(profile, registry, mode); err != nil {
 		return err
 	}
 	content := s.unitContent()
@@ -189,7 +189,7 @@ func (s *Systemd) Ensure(ctx context.Context, profile, registry string, atLogin 
 	if !s.matches(unit) || unit["ActiveState"] != "active" {
 		return errors.New("the Grove user service did not stay active")
 	}
-	if !s.matchesFiles(profile, registry) || !s.owns(unit, profile) {
+	if !s.matchesFiles(profile, registry, mode) || !s.owns(unit, profile) {
 		return errors.New("cannot verify the running Grove user service")
 	}
 	return nil
@@ -218,7 +218,7 @@ func (s *Systemd) matches(unit map[string]string) bool {
 		unit["LoadState"] == "loaded" && unit["DropInPaths"] == "" && unit["NeedDaemonReload"] == "no"
 }
 
-func (s *Systemd) matchesFiles(profile, registry string) bool {
+func (s *Systemd) matchesFiles(profile, registry string, mode daemon.Mode) bool {
 	info, err := os.Lstat(s.unitPath)
 	if err != nil || !info.Mode().IsRegular() {
 		return false
@@ -228,7 +228,7 @@ func (s *Systemd) matchesFiles(profile, registry string) bool {
 		return false
 	}
 	cfg, err := daemon.LoadConfig(s.configPath)
-	return err == nil && cfg.ProfileDir == profile && cfg.RegistryDir == registry && cfg.Mode == daemon.ModeDownload
+	return err == nil && cfg.ProfileDir == profile && cfg.RegistryDir == registry && cfg.Mode == mode
 }
 
 func (s *Systemd) owns(unit map[string]string, profile string) bool {
@@ -311,14 +311,14 @@ func (s *Systemd) waitForOwnership(ctx context.Context, profile string) error {
 	}
 }
 
-func (s *Systemd) State(ctx context.Context, profile, registry string) (string, error) {
+func (s *Systemd) State(ctx context.Context, profile, registry string, mode daemon.Mode) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	unit, err := s.properties(ctx)
 	if err != nil {
 		return "", err
 	}
-	if !s.matches(unit) || !s.matchesFiles(profile, registry) {
+	if !s.matches(unit) || !s.matchesFiles(profile, registry, mode) {
 		return "", errors.New("the Grove user service is unavailable")
 	}
 	if unit["ActiveState"] == "active" && !s.owns(unit, profile) {
@@ -342,13 +342,13 @@ func (s *Systemd) properties(ctx context.Context) (map[string]string, error) {
 	return result, nil
 }
 
-func (s *Systemd) ensureConfig(profile, registry string) error {
+func (s *Systemd) ensureConfig(profile, registry string, mode daemon.Mode) error {
 	data, err := json.MarshalIndent(struct {
 		Version  int         `json:"version"`
 		Profile  string      `json:"profile_dir"`
 		Registry string      `json:"registry_dir"`
 		Mode     daemon.Mode `json:"mode"`
-	}{Version: 1, Profile: profile, Registry: registry, Mode: daemon.ModeDownload}, "", "  ")
+	}{Version: 1, Profile: profile, Registry: registry, Mode: mode}, "", "  ")
 	if err != nil {
 		return errors.New("cannot encode desktop daemon configuration")
 	}
@@ -356,7 +356,7 @@ func (s *Systemd) ensureConfig(profile, registry string) error {
 		return errors.New("cannot install desktop daemon configuration; check for an existing desktop instance")
 	}
 	cfg, err := daemon.LoadConfig(s.configPath)
-	if err != nil || cfg.ProfileDir != profile || cfg.RegistryDir != registry || cfg.Mode != daemon.ModeDownload {
+	if err != nil || cfg.ProfileDir != profile || cfg.RegistryDir != registry || cfg.Mode != mode {
 		return errors.New("desktop daemon configuration could not be verified")
 	}
 	return nil

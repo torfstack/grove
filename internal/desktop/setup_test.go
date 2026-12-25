@@ -3,6 +3,8 @@ package desktop
 import (
 	"context"
 	"errors"
+	"github.com/torfstack/grove/internal/daemon"
+	"golang.org/x/oauth2"
 	"os"
 	"path/filepath"
 
@@ -60,6 +62,7 @@ func (d *setupDrive) List(_ context.Context, query, token string) (drive.Page, e
 }
 
 type retryManager struct {
+	mode     daemon.Mode
 	calls    int
 	atLogin  bool
 	registry string
@@ -67,10 +70,13 @@ type retryManager struct {
 
 func (m *retryManager) ValidateDestination(string) error { return nil }
 
-func (*retryManager) Preflight(context.Context, string, string) error { return nil }
+func (*retryManager) Preflight(context.Context, string, string, daemon.Mode) error { return nil }
 
-func (m *retryManager) State(context.Context, string, string) (string, error) { return "active", nil }
-func (m *retryManager) Ensure(_ context.Context, _, registry string, atLogin bool) error {
+func (m *retryManager) State(context.Context, string, string, daemon.Mode) (string, error) {
+	return "active", nil
+}
+func (m *retryManager) Ensure(_ context.Context, _, registry string, mode daemon.Mode, atLogin bool) error {
+	m.mode = mode
 	m.calls++
 	m.atLogin = atLogin
 	m.registry = registry
@@ -230,5 +236,52 @@ func TestInterruptedSetupUsesRecordedStatePaths(t *testing.T) {
 	}
 	if _, err := os.Stat(newState); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("new state directory used during retry: %v", err)
+	}
+}
+
+func TestTwoWaySetup(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+	opens := 0
+	manager := &retryManager{}
+	engine := syncengine.Service{OpenAPI: func(_ context.Context, _, access string) (drive.API, func() error, error) {
+		opens++
+		if opens == 3 {
+			return nil, nil, errors.New("interrupted")
+		}
+		if access != "read-only" {
+			t.Fatal("initial sync requested write access")
+		}
+		return &setupDrive{}, func() error { return nil }, nil
+	}}
+	setup, err := New(filepath.Join(dir, "config"), filepath.Join(dir, "state"), auth.Service{}, engine, manager)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := Request{RootID: "B", Destination: filepath.Join(dir, "local"), TwoWay: true}
+	if err := setup.Start(ctx, req); err == nil {
+		t.Fatal("missing authorization accepted")
+	}
+	scope, _ := auth.Scope("read-write")
+	token := auth.Record{Version: 1, ClientID: "test", ClientSecretPath: filepath.Join(dir, "client"), Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "test", RefreshToken: "test"}}
+	if err := privatefs.WriteJSON(setup.token(), token); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.Start(ctx, Request{RootID: "my-drive", Destination: req.Destination, FolderIDs: []string{"A"}, TwoWay: true}); err == nil {
+		t.Fatal("partial scope accepted")
+	}
+	opens = 0
+	if err := setup.Start(ctx, req); err == nil || manager.calls != 0 || setup.Status(ctx).Stage != "service" {
+		t.Fatalf("interrupted population: %v", err)
+	}
+	if err := setup.Retry(ctx); err == nil || err.Error() != "startup error" {
+		t.Fatalf("startup: %v", err)
+	}
+	view := setup.Status(ctx)
+	if !view.TwoWay || view.Sync.Profile == nil || !view.Sync.Profile.PopulationComplete || manager.mode != daemon.ModeTwoWay {
+		t.Fatalf("unexpected setup: %+v", view)
+	}
+	if err := setup.Retry(ctx); err != nil || manager.mode != daemon.ModeTwoWay {
+		t.Fatalf("retry: %v", err)
 	}
 }

@@ -10,6 +10,7 @@
   --on-accent: light-dark(#fff, #143623);
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--canvas); color: var(--ink); }
 main { width: min(100% - 48px, 660px); margin: 0 auto; padding: 26px 0; }
 header, .row { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
