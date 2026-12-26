@@ -11,6 +11,11 @@ Review fixes include planned conflict transfers, probe recovery paths and timest
 [Issue #41](https://github.com/torfstack/grove/issues/41) adds [direction selection](spec/000021-desktop-direction-design.md) and resumable initial download. Live OAuth and Drive acceptance remain outstanding.
 Review fixes require explicit Google write scope and invalidate editable drafts when direction changes. Older desktop binaries cannot manage the new record. Pre-alpha rollback migration is out of scope. Use the matching desktop to manage the service.
 
+## GitHub review workflow
+
+[Issue #45](https://github.com/torfstack/grove/issues/45) pilots [Codex reviews](decisions/0021-codex-reviews.md).
+Codex completed the review of `6d1f1c0` on PR #46 with no findings. The repository configuration for CodeRabbit has been removed. GitHub App access is managed separately by the account owner.
+
 ## Linux XDG configuration and state paths
 
 [Issue #38](https://github.com/torfstack/grove/issues/38) tracks consistent
