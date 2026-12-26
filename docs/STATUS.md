@@ -1,5 +1,9 @@
 # Project status
 
+## Hosted CI
+
+[GROV-9](https://torfstack.atlassian.net/browse/GROV-9) removes hosted macOS jobs from PRs and main pushes. [Decision 23](decisions/0023-linux-hosted-ci.md) records Linux coverage and manual native checks.
+
 ## Desktop transfer visibility
 
 [Issue #43](https://github.com/torfstack/grove/issues/43) adds [transfer counts and recovery details](spec/000022-desktop-visibility-design.md). The [GROV-2 live run](TESTBED.md#live-linux-desktop-acceptance-on-2026-12-26) verified recorded status and a conflict in the reopened window. The private test bus could not display the live service state.

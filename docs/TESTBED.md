@@ -473,3 +473,32 @@ window showed the recorded mode, attempt and conflict details, but reported
 service status unavailable because it could not query that unit on the
 private bus. This run did not verify the normal service indicator, a fully
 mouse-driven setup, a real login cycle, or a mid-stream network outage.
+
+## Manual macOS checks
+
+GitHub Actions uses Linux runners for pull requests and pushes to main.
+Linux builds the CLI and daemon for Darwin arm64 without cgo, renders both
+LaunchAgents and parses the property lists with Python. Native Go tests,
+AppKit compilation and Apple's plist validation require a Mac.
+
+On macOS, use a clean checkout with the pinned mise tools and Xcode command
+line tools. Run the following from the repository root.
+
+```sh
+(
+  set -eu
+  mise run fmt
+  git diff --exit-code
+  mise run lint
+  mise run test
+  mise run test-race
+  mise run build
+  temp=$(mktemp -d)
+  python3 contrib/macos/render-agent.py daemon --instance check --app "$PWD/bin/Grove.app" --config "$temp/config.json" --output "$temp/daemon.plist"
+  python3 contrib/macos/render-agent.py tray --instance check --app "$PWD/bin/Grove.app" --profile "$temp/profile" --output "$temp/tray.plist"
+  plutil -lint bin/Grove.app/Contents/Info.plist "$temp/daemon.plist" "$temp/tray.plist"
+)
+```
+
+These commands leave the rendered plists in a temporary directory. They do
+not install agents or verify login behavior or menu-bar interaction.

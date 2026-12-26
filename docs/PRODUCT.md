@@ -150,7 +150,7 @@ other compatible hosts need independent acceptance before a tested-support claim
 
 ## macOS desktop integration
 
-The foreground macOS daemon is merged. An optional per-profile LaunchAgent and independent menu-bar companion are implemented in PR #25 under [spec 000015](spec/000015-macos-desktop-design.md). Native CI passes; user desktop acceptance remains pending; local watching remains Linux-only.
+The foreground macOS daemon is merged. An optional per-profile LaunchAgent and independent menu-bar companion are implemented in PR #25 under [spec 000015](spec/000015-macos-desktop-design.md). [Native macOS checks](TESTBED.md#manual-macos-checks) run locally. User desktop acceptance remains pending. Local watching remains Linux-only.
 
 ## Linux desktop sync
 
