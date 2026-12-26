@@ -3,6 +3,7 @@
 ## Desktop transfer visibility
 
 [Issue #43](https://github.com/torfstack/grove/issues/43) adds [transfer counts and recovery details](spec/000022-desktop-visibility-design.md). Interactive acceptance with live Drive remains outstanding.
+CI installs all pinned tools with the built-in GitHub token during mise setup. CodeQL installs only Go and invokes it directly to avoid unauthenticated release lookups later.
 
 ## Linux desktop sync direction
 
