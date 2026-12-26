@@ -45,7 +45,7 @@ acceptance and real disposable-user-service controls pass. Independent review
 findings are fixed with regression coverage and fresh checks; a second tray host
 remains unverified. PR #21 has since merged. The user approved the separate
 macOS foreground-daemon slice in [spec 000013](spec/000013-macos-daemon-design.md);
-implementation merged in PR #23. The optional macOS LaunchAgent and menu-bar companion is implemented in PR #25 under [spec 000015](spec/000015-macos-desktop-design.md) and its [plan](implementation-plans/000015-macos-desktop-plan.md). The closed PR #22 was used as a reference. Native CI passes; interactive desktop and login acceptance remain outstanding.
+implementation merged in PR #23. The optional macOS LaunchAgent and menu-bar companion is implemented in PR #25 under [spec 000015](spec/000015-macos-desktop-design.md) and its [plan](implementation-plans/000015-macos-desktop-plan.md). The closed PR #22 was used as a reference. [Native macOS checks](TESTBED.md#manual-macos-checks) run locally. Interactive desktop and login acceptance remain outstanding.
 
 The next proposed product slice is [selective folder sync](spec/000016-selective-folder-sync-design.md), with editable Drive-folder selection and non-destructive deselection under review. Pattern exclusions remain separate.
 
