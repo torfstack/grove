@@ -1,5 +1,10 @@
 # Project status
 
+## Linux desktop sync direction
+
+[Issue #41](https://github.com/torfstack/grove/issues/41) adds [direction selection](spec/000021-desktop-direction-design.md) and resumable initial download. Live OAuth and Drive acceptance remain outstanding.
+Review fixes require explicit Google write scope and invalidate editable drafts when direction changes. Older desktop binaries cannot manage the new record. Pre-alpha rollback migration is out of scope. Use the matching desktop to manage the service.
+
 ## Linux XDG configuration and state paths
 
 [Issue #38](https://github.com/torfstack/grove/issues/38) tracks consistent

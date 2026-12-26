@@ -3,6 +3,14 @@ import { Call } from "/wails/runtime.js";
 const call = (method, ...args) =>
   Call.ByName("main.Desktop." + method, ...args);
 const el = (id) => document.getElementById(id);
+let twoWay = false;
+const modeLabel = (enabled) => enabled ? "Two-way · entire root" : "Download only";
+function setDirection(enabled) {
+  twoWay = enabled;
+  el("direction").textContent = modeLabel(enabled);
+  el("selective").hidden = enabled;
+  if (enabled) document.querySelector('input[value="all"]').checked = true;
+}
 let tree;
 let byID = new Map();
 let root = "";
@@ -123,6 +131,7 @@ function details(id, values) {
 async function status() {
   const view = await call("Status");
   if (view.Stage === "setup") {
+    setDirection(view.TwoWay);
     el("back-to-folders").hidden = !view.SignedIn;
     show(view.SignedIn ? "setup" : "signin");
     if (view.SignedIn && !tree) await loadFolders();
@@ -131,6 +140,7 @@ async function status() {
   show("status");
   const last = view.Sync.last_recorded;
   const rows = [
+    ["Sync direction", modeLabel(view.TwoWay)],
     ["Local destination", view.Destination || "Unavailable"],
     ["Background service", view.Service || "Unavailable"],
     ["Start at login preference", view.AtLogin ? "On" : "Off"],
@@ -152,12 +162,15 @@ async function status() {
   el("retry").hidden = view.Stage === "error" || (view.Stage === "ready" && view.Service === "active");
 }
 el("connect").onclick = () => action("Waiting for sign-in…", async () => {
-  const request = call("SignIn");
+  const requested = el("two-way").checked;
+  el("two-way").closest("fieldset").disabled = true;
+  const request = call("SignIn", requested);
   const cancel = el("cancel-signin");
   cancel.hidden = false;
   cancel.onclick = () => request.cancel();
   try {
     if (await request) {
+      setDirection(requested);
       tree = undefined;
       byID.clear();
       root = current = "";
@@ -167,6 +180,7 @@ el("connect").onclick = () => action("Waiting for sign-in…", async () => {
     await status();
   } finally {
     cancel.hidden = true;
+    el("two-way").closest("fieldset").disabled = false;
     cancel.onclick = null;
   }
 });
@@ -191,6 +205,7 @@ el("use-root").onclick = () => {
 document.querySelectorAll('input[name="scope"]').forEach((input) => { input.onchange = renderFolders; });
 el("start").onclick = () => {
   details("review-details", [
+    ["Sync direction", modeLabel(twoWay)],
     ["Drive root", label(root)],
     ["Folders", partial() ? effectiveSelection().map((folder) => folder.Path).join(", ") : "Entire root"],
     ["Local destination", destination],
@@ -200,9 +215,9 @@ el("start").onclick = () => {
   el("back").focus();
 };
 el("back").onclick = () => { show("setup"); el("start").focus(); };
-el("confirm").onclick = () => action("Preparing your profile and starting sync…", async () => {
+el("confirm").onclick = () => action("Preparing sync… Keep Grove open during the initial two-way download.", async () => {
   try {
-    await call("Start", {RootID: root, Destination: destination, FolderIDs: partial() ? effectiveSelection().map((folder) => folder.ID) : null, AtLogin: el("login").checked});
+    await call("Start", {TwoWay: twoWay, RootID: root, Destination: destination, FolderIDs: partial() ? effectiveSelection().map((folder) => folder.ID) : null, AtLogin: el("login").checked});
   } finally {
     await status();
   }
@@ -210,6 +225,7 @@ el("confirm").onclick = () => action("Preparing your profile and starting sync�
 el("edit").onclick = () => action("Loading folders…", async () => {
   const view = await call("Status");
   if (!view.Draft) return;
+  setDirection(view.Draft.TwoWay);
   root = view.Draft.RootID;
   current = root;
   needsRoot = false;

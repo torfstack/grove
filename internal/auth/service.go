@@ -6,6 +6,8 @@ import (
 	"github.com/torfstack/grove/internal/privatefs"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -59,6 +61,13 @@ func (s Service) Authenticate(parent context.Context, opts Options) (string, err
 	}
 	if err = ctx.Err(); err != nil {
 		return "", err
+	}
+	grant := token.Extra("scope")
+	if grant != nil || opts.Access == "read-write" {
+		scopes, ok := grant.(string)
+		if !ok || !slices.Contains(strings.Fields(scopes), scope) {
+			return "", errors.New("requested Drive access was not confirmed by Google")
+		}
 	}
 	record := Record{Version: 1, ClientID: client.ID, ClientSecretPath: client.Path, Scopes: []string{scope}, Token: token}
 	if err = SaveRecord(path, record); err != nil {
