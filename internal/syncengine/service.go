@@ -310,7 +310,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, err
 		}
 	}
-	completed := trackTransfers(plan, opts.progress)
+	completed := trackTransfers(plan, state.Conflicts, opts.progress)
 	for index := 0; index < len(plan.Operations); index++ {
 		op := plan.Operations[index]
 		if err = ex.execute(ctx, op); err != nil {
@@ -348,7 +348,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			if err = probeDestination(root, probeSnapshot(snapshot, state.Completed), &state, save); err != nil {
 				return result, err
 			}
-			completed = trackTransfers(plan, opts.progress)
+			completed = trackTransfers(plan, state.Conflicts, opts.progress)
 			index = -1
 			continue
 		}

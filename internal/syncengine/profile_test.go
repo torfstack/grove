@@ -57,7 +57,7 @@ func TestInspectExistingProfile(t *testing.T) {
 			}}
 			summary, err := service.InspectProfile(context.Background(), opts.ProfileDir)
 			pending := shape == "download" || shape == "probe" || shape == "transaction"
-			if err != nil || summary.Binding != binding || summary.PopulationComplete != state.PopulationComplete || summary.RecoveryPending != pending {
+			if err != nil || summary.Binding != binding || summary.PopulationComplete != state.PopulationComplete || summary.RecoveryPending != pending || shape == "probe" && summary.RecoveryPath != state.ProbePath {
 				t.Fatalf("wrong offline summary: %+v %v", summary, err)
 			}
 			after, err := os.ReadFile(filepath.Join(opts.ProfileDir, "state.json"))
@@ -291,7 +291,7 @@ func TestCancellationRetainsCleanupFailure(t *testing.T) {
 func TestTransferProgress(t *testing.T) {
 	var reports []PendingTransfers
 	plan := Plan{Operations: []Operation{{Kind: OpCreate, Local: LocalEntry{Kind: "folder"}}, {Kind: OpUpload}, {Kind: OpCreate}, {Kind: OpReplace}, {Kind: OpDownload}, {Kind: OpSkip}}}
-	done := trackTransfers(plan, func(p PendingTransfers) { reports = append(reports, p) })
+	done := trackTransfers(plan, nil, func(p PendingTransfers) { reports = append(reports, p) })
 	for _, op := range plan.Operations {
 		done(op)
 	}
@@ -318,5 +318,22 @@ func TestRunExistingReportsDownloads(t *testing.T) {
 	}
 	if len(reports) < 2 || reports[0].Downloads != 1 || reports[len(reports)-1].Downloads != 0 {
 		t.Fatalf("download reports: %v", reports)
+	}
+}
+
+func TestConflictProgress(t *testing.T) {
+	old := Conflict{ID: "saved"}
+	plan := Plan{Operations: []Operation{
+		{Kind: OpConflict, Conflict: &old},
+		{Kind: OpConflict, Conflict: &Conflict{Deletion: true}},
+		{Kind: OpConflict, Conflict: &Conflict{ID: "new", LocalSHA256: "changed"}, Before: []Completed{{}}, ResolutionSide: SideLocal},
+	}}
+	var reports []PendingTransfers
+	done := trackTransfers(plan, []Conflict{old}, func(p PendingTransfers) { reports = append(reports, p) })
+	for _, op := range plan.Operations {
+		done(op)
+	}
+	if len(reports) != 2 || reports[0] != (PendingTransfers{Uploads: 1, Downloads: 1}) || reports[1] != (PendingTransfers{}) {
+		t.Fatalf("progress: %v", reports)
 	}
 }

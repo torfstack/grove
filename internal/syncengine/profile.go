@@ -86,6 +86,8 @@ func (s Service) InspectProfile(ctx context.Context, profileDir string) (summary
 		}
 	case state.Pending != nil:
 		summary.RecoveryPath = state.Pending.Entry.Path
+	default:
+		summary.RecoveryPath = state.ProbePath
 	}
 	for _, c := range state.Conflicts[:min(5, len(state.Conflicts))] {
 		summary.ConflictPaths = append(summary.ConflictPaths, c.Path)

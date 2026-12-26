@@ -150,9 +150,9 @@ async function status() {
   if (last) {
     rows.push(["Last recorded activity", new Date(last.updated_at).toLocaleString()]);
     if (last.phase === "syncing" && active) {
-      rows.push(["Current attempt", last.pending ? "Syncing" : "Checking files and changes"]);
+      rows.push(["Last recorded phase", last.pending ? "Syncing" : "Checking files and changes"]);
       if (last.pending) {
-        rows.push(["Pending uploads", last.pending.uploads], ["Pending downloads", last.pending.downloads]);
+        rows.push(["Uploads pending at last update", last.pending.uploads], ["Downloads pending at last update", last.pending.downloads]);
       }
     } else if (last.attempt_finished_at) {
       const counts = last.counts;
