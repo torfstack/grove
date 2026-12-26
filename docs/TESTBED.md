@@ -423,3 +423,53 @@ the Google browser flow, choose a subset and confirm only that subset appears
 locally. Close the window, confirm another attempt, and reopen to verify status.
 Exercise both login settings and remove the test service, its enablement link
 and the fixture data when done.
+
+### Live Linux desktop acceptance on 2026-12-26
+
+[GROV-2](https://torfstack.atlassian.net/browse/GROV-2) exercised commit
+`098f452` on Linux. The following is a manual acceptance record using a
+temporary Go harness, not a new test target. The operator approved Google
+consent in the browser. The harness called the desktop setup methods
+directly and used the built Wails app to inspect status and exercise exit.
+
+1. Build with `mise run build-desktop`. Run the user-manager test above
+   first. Use the dedicated test account and the live gate described above.
+   With separate private XDG roots, call desktop sign-in for read-only and
+   then read-write. Verify the signed-in direction and browse My Drive in
+   each session. Confirm both resolve to the same root without logging IDs.
+2. Seed the baseline through the fixture API under its run lock. Give the
+   root a unique name so the picker can distinguish it. Use a separate
+   empty destination, state directory and configuration directory per mode.
+   Point the desktop manager at a unique user unit and fixture config.
+   Use the built groved and set a five-second interval in the private
+   daemon configuration before starting the unit.
+3. With read-only access and login enabled, select only the nested folder.
+   Verify the nested file arrives, the root-level file is absent and the
+   service completes an attempt. Stop and disable the test unit.
+4. With write access and login disabled, choose the entire fixture root.
+   Inject one download error after receiving the media but before reporting
+   success to the engine. Retry the interrupted setup and verify the full
+   local manifest and a completed daemon attempt.
+5. Open the two-way profile in the built desktop on Xvfb with a private
+   session bus. Send the window close event and wait for process exit.
+   Edit the existing nested file, wait for a background sync and read the
+   bytes back independently from Drive. Stop the test unit, make competing
+   local and remote edits, restart it and check the conflict count and
+   relative path in desktop status and in the reopened window.
+6. Stop and disable each fixture service, remove the unit files, reload
+   the manager and check for leftover units and enablement links. Run
+   ownership-checked fixture cleanup before removing the temporary profiles,
+   token copies and screenshots. Preserve the dedicated test credential.
+
+Both sign-ins and browsing passed after the dedicated refresh grant was
+rejected and renewed. The first fixture layout hit the service-directory
+overlap guard. A second run could not select the default fixture root.
+Separating the directories and using a unique root name yielded a passing
+79.24-second live run. All three runs completed fixture cleanup. No test
+units or links remained. The existing desktop service stayed active.
+
+The service manager reported active for the named fixture. The isolated
+window showed the recorded mode, attempt and conflict details, but reported
+service status unavailable because it could not query that unit on the
+private bus. This run did not verify the normal service indicator, a fully
+mouse-driven setup, a real login cycle, or a mid-stream network outage.
