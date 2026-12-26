@@ -178,3 +178,11 @@ func TestRemotePollingStatus(t *testing.T) {
 		t.Fatal("private information in report")
 	}
 }
+
+func TestProfilePathsStayOutOfStatusJSON(t *testing.T) {
+	report := StatusReport{Profile: &ProfileView{RecoveryPath: "private-upload", ConflictPaths: []string{"private-conflict"}}}
+	data, err := json.Marshal(report)
+	if err != nil || strings.Contains(string(data), "private-") {
+		t.Fatal("profile paths exposed through daemon status")
+	}
+}

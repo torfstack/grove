@@ -359,6 +359,10 @@ Two-way requires read-write access and syncs the entire chosen root. Keep
 Grove open for the initial download. Retry setup after interruption. Only
 after population completes can the daemon upload local changes. For selected
 subfolders use download-only. Reconnect before setup to change direction.
+The status window shows pending file counts during planned daemon transfers,
+the last attempt and next scheduled check, and relative paths for recovery
+and up to five conflicts when the profile is available. Counts include the
+current file. A file added after scanning may appear on the next check.
 Keep the OAuth client JSON in place so Grove can refresh access later.
 
 Setup stores its configuration and OAuth record under

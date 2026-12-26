@@ -310,3 +310,10 @@ acceptance is recorded in TESTBED; independent-host compatibility remains unveri
 ## macOS desktop integration
 
 The shared tray presentation and coordinator have Darwin-specific AppKit and launchd adapters in PR #25. The daemon and companion use separate processes and optional LaunchAgents. The controller validates the selected job, private plist and profile lease before exposing controls. Native macOS CI passes; interactive desktop acceptance remains pending.
+
+## Desktop transfer status
+
+The sync engine reports file counts from planned operations to the daemon.
+The watcher loop serializes progress with scheduling and remote observations.
+The desktop combines those advisory counts with offline profile inspection.
+[Decision 22](decisions/0022-transfer-progress.md) covers privacy and failure handling.

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"github.com/torfstack/grove/internal/syncengine"
 	"os"
 	"path/filepath"
 	"testing"
@@ -96,5 +97,31 @@ func TestRemotePollingRecordValidation(t *testing.T) {
 				t.Fatalf("valid=%t record=%+v", tc.valid, r)
 			}
 		})
+	}
+}
+
+func TestPendingTransferRecord(t *testing.T) {
+	stamp := time.Now().UTC()
+	r := Record{Version: 1, SessionID: "session", Mode: ModeTwoWay, Phase: "syncing", Interval: time.Minute, Outcome: "never", UpdatedAt: stamp, AttemptStartedAt: &stamp, Pending: &syncengine.PendingTransfers{Uploads: 1, Downloads: 2}}
+	dir := t.TempDir()
+	if err := SaveRecord(dir, r); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadRecord(dir)
+	if err != nil || got.Pending == nil || *got.Pending != *r.Pending {
+		t.Fatalf("round trip: %v %v", got, err)
+	}
+	r.Mode = ModeDownload
+	if validRecord(r) {
+		t.Fatal("download mode accepted uploads")
+	}
+	r.Pending.Uploads = -1
+	r.Mode = ModeTwoWay
+	if validRecord(r) {
+		t.Fatal("negative pending count accepted")
+	}
+	recordAttempt(&r, syncengine.Result{}, nil, nil)
+	if r.Pending != nil {
+		t.Fatal("pending counts survived completion")
 	}
 }
