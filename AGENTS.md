@@ -59,24 +59,24 @@ For implementation tasks, follow this sequence unless the user narrows the task.
 2. Create a dedicated branch from the intended base.
 3. Implement and verify the change.
 4. Open a pull request linked to the issue.
-5. Obtain one completed CodeRabbit review, address valid findings, and verify
+5. Obtain one completed Codex review, address valid findings, and verify
    fresh CI on the final head.
 6. Merge the verified PR with the user's authorization.
 
 ## Pull request feedback
 
-- Use one completed CodeRabbit review per non-draft PR targeting `main`. Request
-  it manually if automatic review is skipped. Keep the user informed while the
+- Use one completed Codex review per non-draft PR targeting `main`. If no
+  review is underway or complete, comment `@codex review` once. Keep the user informed while the
   initial review and CI run.
 - Retrieve that review's summary, inline comments, and review threads through
-  GitHub. A successful review check alone does not mean a review occurred or
-  that there are no findings. Record the reviewed commit and assess findings
+  GitHub. Verify a completed review or an explicit clean result from the
+  Codex integration. Acknowledgment alone does not count. Record the reviewed commit and assess findings
   against the current code.
 - Assess each finding against the code, requirements, and agreed scope. Fix
   valid findings with appropriate verification; explain why any suggestion is
   declined or deferred. Do not apply suggestions blindly.
 - Push fixes within the authorized PR work and wait for fresh CI. Do not request
-  or wait for another CodeRabbit review of those fixes unless the user explicitly
+  or wait for another Codex review of those fixes unless the user explicitly
   asks. A skipped, pending, or rate-limited follow-up review does not block
   completion once CI passes and the original findings are addressed.
 - If the initial review is skipped, unavailable, or stalled, investigate and
@@ -85,3 +85,14 @@ For implementation tasks, follow this sequence unless the user narrows the task.
 - Summarize review outcomes to the user. Posting replies or resolving GitHub
   threads requires authorization to communicate there; merging requires explicit
   user authorization.
+
+## Review guidelines
+
+- Prioritize data loss, incorrect sync direction, concurrent writers, and
+  broken recovery after interruption. Check incomplete Drive listings and
+  ambiguous writes against the sync safety rules above.
+- Check OAuth state, PKCE, callback handling, scope validation, token locking,
+  refresh persistence and credential redaction. Avoid forwarding credentials
+  on redirects. Preserve the previous token on failed authorization.
+- Flag actionable regressions and missing behavioral tests. Respect the
+  release compatibility policy. Avoid cosmetic requests for comments.
