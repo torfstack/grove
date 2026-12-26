@@ -1,6 +1,6 @@
 # Codex GitHub reviews
 
-Supersedes decision 0009 on adoption. Use a single completed Codex review
+Supersedes decision 0009. Use a single completed Codex review
 for each ready PR targeting main. Keep the existing CI and merge requirements.
 
 Connect torfstack/grove in [Codex settings](https://chatgpt.com/settings/code-review)

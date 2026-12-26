@@ -8,7 +8,7 @@ Review fixes require explicit Google write scope and invalidate editable drafts 
 ## GitHub review workflow
 
 [Issue #45](https://github.com/torfstack/grove/issues/45) pilots [Codex reviews](decisions/0021-codex-reviews.md).
-Verify the GitHub integration on the pilot PR before retiring CodeRabbit.
+Codex completed the review of `6d1f1c0` on PR #46 with no findings. The repository configuration for CodeRabbit has been removed. GitHub App access is managed separately by the account owner.
 
 ## Linux XDG configuration and state paths
 
