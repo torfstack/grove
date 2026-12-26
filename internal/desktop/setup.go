@@ -106,6 +106,15 @@ func (s *Setup) readRecord() (record, error) {
 	if saved.Version != 2 || !filepath.IsAbs(saved.ProfileDir) || !filepath.IsAbs(saved.RegistryDir) || saved.Request.RootID == "" || !filepath.IsAbs(saved.Request.Destination) || (saved.Complete && !saved.Prepared) {
 		return record{}, errors.New("invalid desktop setup record")
 	}
+	// A reconnect can commit new credentials before the editable draft is cleared.
+	if s.canEdit(saved) {
+		if token, err := auth.LoadRecord(s.token()); err == nil {
+			scope, _ := auth.Scope("read-write")
+			if saved.Request.TwoWay != slices.Contains(token.Scopes, scope) {
+				return record{}, nil
+			}
+		}
+	}
 	return saved, nil
 }
 
@@ -138,6 +147,9 @@ func (s *Setup) SignIn(ctx context.Context, clientPath string, twoWay bool) (err
 		access = "read-write"
 	}
 	_, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: clientPath, Access: access, TokenFile: s.token()})
+	if err == nil && saved.Version != 0 && saved.Request.TwoWay != twoWay {
+		return os.Remove(s.recordPath())
+	}
 	return err
 }
 

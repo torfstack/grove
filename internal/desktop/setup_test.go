@@ -243,10 +243,11 @@ func TestTwoWaySetup(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
 	opens := 0
+	interrupt := false
 	manager := &retryManager{}
 	engine := syncengine.Service{OpenAPI: func(_ context.Context, _, access string) (drive.API, func() error, error) {
 		opens++
-		if opens == 3 {
+		if interrupt && opens == 3 {
 			return nil, nil, errors.New("interrupted")
 		}
 		if access != "read-only" {
@@ -259,19 +260,38 @@ func TestTwoWaySetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := Request{RootID: "B", Destination: filepath.Join(dir, "local"), TwoWay: true}
-	if err := setup.Start(ctx, req); err == nil {
-		t.Fatal("missing authorization accepted")
+	const denied = "sign in with read-write access for two-way sync"
+	if err := setup.Start(ctx, req); err == nil || err.Error() != denied || setup.Status(ctx).Stage != "setup" || manager.calls != 0 {
+		t.Fatalf("missing authorization: %v", err)
 	}
-	scope, _ := auth.Scope("read-write")
+	scope, _ := auth.Scope("read-only")
 	token := auth.Record{Version: 1, ClientID: "test", ClientSecretPath: filepath.Join(dir, "client"), Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "test", RefreshToken: "test"}}
 	if err := privatefs.WriteJSON(setup.token(), token); err != nil {
 		t.Fatal(err)
 	}
-	if err := setup.Start(ctx, Request{RootID: "my-drive", Destination: req.Destination, FolderIDs: []string{"A"}, TwoWay: true}); err == nil {
-		t.Fatal("partial scope accepted")
+	if err := setup.Start(ctx, req); err == nil || err.Error() != denied || setup.Status(ctx).Stage != "setup" || manager.calls != 0 {
+		t.Fatalf("read-only authorization: %v", err)
+	}
+	token.Scopes[0], _ = auth.Scope("read-write")
+	if err := privatefs.WriteJSON(setup.token(), token); err != nil {
+		t.Fatal(err)
+	}
+	draft := record{Version: 2, ProfileDir: setup.defaultProfile(), RegistryDir: setup.engine.RegistryDir, Request: Request{RootID: "B", Destination: req.Destination}}
+	if err := privatefs.WriteJSON(setup.recordPath(), draft); err != nil {
+		t.Fatal(err)
+	}
+	if view := setup.Status(ctx); view.Stage != "setup" || !view.TwoWay || view.Draft != nil {
+		t.Fatal("stale draft after reconnect")
+	}
+	if err := setup.Retry(ctx); err == nil || err.Error() != "no recorded setup to retry" {
+		t.Fatalf("stale retry: %v", err)
+	}
+	if err := setup.Start(ctx, Request{RootID: "my-drive", Destination: req.Destination, FolderIDs: []string{"A"}, TwoWay: true}); err == nil || err.Error() != "two-way sync requires the entire chosen root" {
+		t.Fatalf("partial selection: %v", err)
 	}
 	opens = 0
-	if err := setup.Start(ctx, req); err == nil || manager.calls != 0 || setup.Status(ctx).Stage != "service" {
+	interrupt = true
+	if err := setup.Start(ctx, req); err == nil || err.Error() != "initial download failed, retry setup: interrupted" || manager.calls != 0 || setup.Status(ctx).Stage != "service" {
 		t.Fatalf("interrupted population: %v", err)
 	}
 	if err := setup.Retry(ctx); err == nil || err.Error() != "startup error" {
