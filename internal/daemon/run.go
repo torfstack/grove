@@ -60,9 +60,7 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 	if deps.InspectProfile == nil {
 		deps.InspectProfile = service.InspectProfile
 	}
-	if deps.RunExisting == nil {
-		deps.RunExisting = service.RunExisting
-	}
+
 	if deps.CheckRemoteChanges == nil {
 		deps.CheckRemoteChanges = service.CheckRemoteChanges
 	}
@@ -118,6 +116,9 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 	}
 	now := func() *time.Time { stamp := deps.Clock.Now().UTC(); return &stamp }
 	save := func(phase string) error {
+		if phase != "syncing" {
+			r.Pending = nil
+		}
 		r.Phase = phase
 		r.UpdatedAt = *now()
 		if err := deps.SaveRecord(cfg.ProfileDir, r); err != nil {
@@ -139,6 +140,13 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 	}
 	if cfg.WatchLocal || cfg.RemotePollInterval > 0 {
 		return runWatching(ctx, cfg, deps, summary.Binding, &r, save, stop)
+	}
+	if deps.RunExisting == nil {
+		service.Progress = func(p syncengine.PendingTransfers) {
+			r.Pending = &p
+			_ = save("syncing")
+		}
+		deps.RunExisting = service.RunExisting
 	}
 	if err := save("starting"); err != nil {
 		return err

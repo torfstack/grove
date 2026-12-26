@@ -1,5 +1,21 @@
 # Project status
 
+## Desktop transfer visibility
+
+[Issue #43](https://github.com/torfstack/grove/issues/43) adds [transfer counts and recovery details](spec/000022-desktop-visibility-design.md). The [GROV-2 live run](TESTBED.md#live-linux-desktop-acceptance-on-2026-12-26) verified recorded status and a conflict in the reopened window. The private test bus could not display the live service state.
+CI installs all pinned tools with the built-in GitHub token during mise setup. CodeQL installs only Go and invokes it directly to avoid unauthenticated release lookups later.
+Review fixes include planned conflict transfers, probe recovery paths and timestamped historical labels. Update the daemon and desktop together because older readers can reject the new pending field during transfers.
+
+## Linux desktop sync direction
+
+[Issue #41](https://github.com/torfstack/grove/issues/41) adds [direction selection](spec/000021-desktop-direction-design.md) and resumable initial download. GROV-2 verified both Google grants, selective download, interrupted initial population and retry, and background upload after desktop exit using the setup backend and disposable user services.
+Review fixes require explicit Google write scope and invalidate editable drafts when direction changes. Older desktop binaries cannot manage the new record. Pre-alpha rollback migration is out of scope. Use the matching desktop to manage the service.
+
+## GitHub review workflow
+
+[Issue #45](https://github.com/torfstack/grove/issues/45) pilots [Codex reviews](decisions/0021-codex-reviews.md).
+Codex completed the review of `6d1f1c0` on PR #46 with no findings. The repository configuration for CodeRabbit has been removed. GitHub App access is managed separately by the account owner.
+
 ## Linux XDG configuration and state paths
 
 [Issue #38](https://github.com/torfstack/grove/issues/38) tracks consistent

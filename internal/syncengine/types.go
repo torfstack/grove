@@ -196,6 +196,7 @@ type CandidateCapture struct {
 }
 type Plan struct{ Operations []Operation }
 type Options struct {
+	progress                                    func(PendingTransfers)
 	InitialFolderIDs                            []string
 	ProfileDir, RemoteRoot, LocalDir, TokenFile string
 	TwoWay                                      bool

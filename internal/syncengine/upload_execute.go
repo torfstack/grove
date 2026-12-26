@@ -563,6 +563,10 @@ func (e *executor) finishCapturedConflict(ctx context.Context, j Journal) error 
 	return e.cleanupRecoveredUpload(ctx, j)
 }
 
+func unchangedCandidate(before Completed, c Conflict) bool {
+	return before == c.Baseline && before.SHA256 == c.LocalSHA256 && before.HeadRevisionID == c.RemoteRevisionID
+}
+
 func (e *executor) resolveConflictOperation(ctx context.Context, operation Operation) error {
 	conflict := *operation.Conflict
 	saved := findConflict(e.state.Conflicts, conflict.ID)
@@ -585,7 +589,7 @@ func (e *executor) resolveConflictOperation(ctx context.Context, operation Opera
 		if len(operation.Before) != 1 {
 			return errors.New("local resolution for an untracked same-path addition is not supported")
 		}
-		if operation.Before[0] == saved.Baseline && operation.Before[0].SHA256 == saved.LocalSHA256 && operation.Before[0].HeadRevisionID == saved.RemoteRevisionID {
+		if unchangedCandidate(operation.Before[0], *saved) {
 			return e.forgetConflict(ctx, *saved)
 		}
 		selected := operation

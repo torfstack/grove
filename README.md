@@ -40,8 +40,8 @@ Dependabot checks Go modules and Actions weekly, grouping minor/patch updates an
 limiting routine PRs to three per ecosystem. These Dependabot schedules become
 active when the configuration reaches `main`.
 
-GitHub secret scanning and push protection are enabled. CodeRabbit's GitHub app
-is installed and configured for advisory reviews of PRs targeting `main`.
+GitHub secret scanning and push protection are enabled. Grove uses [Codex GitHub reviews](https://learn.chatgpt.com/docs/third-party/github)
+for ready pull requests targeting `main`. See [review policy](docs/decisions/0021-codex-reviews.md).
 
 Authenticate with a Google Desktop app client JSON:
 
@@ -353,13 +353,21 @@ mise run build-desktop
 ```
 
 Keep `grove-desktop` and `groved` in the same directory. To set up sync,
-choose a Google Desktop app OAuth client JSON, sign in through your browser,
+choose download-only (default) or two-way sync, select a Google Desktop app OAuth client JSON, sign in through your browser,
 then choose a Drive root, a folder scope, and an empty local destination.
+Two-way requires read-write access and syncs the entire chosen root. Keep
+Grove open for the initial download. Retry setup after interruption. Only
+after population completes can the daemon upload local changes. For selected
+subfolders use download-only. Reconnect before setup to change direction.
+The status window shows pending file counts during planned daemon transfers,
+the last attempt and next scheduled check, and relative paths for recovery
+and up to five conflicts when the profile is available. Counts include the
+current file. A file added after scanning may appear on the next check.
 Keep the OAuth client JSON in place so Grove can refresh access later.
 
 Setup stores its configuration and OAuth record under
 `$XDG_CONFIG_HOME/grove/desktop` (default `~/.config/grove/desktop`). The
-download profile is under `$XDG_STATE_HOME/grove/profiles/desktop` (default
+sync profile is under `$XDG_STATE_HOME/grove/profiles/desktop` (default
 `~/.local/state/grove/profiles/desktop`). Setup starts
 `groved@desktop.service` with that profile and the selected destination
 registry. This pre-alpha layout does not migrate older desktop profiles. Review the start-at-login checkbox before

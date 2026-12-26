@@ -21,7 +21,7 @@ func writeClient(t *testing.T) string {
 }
 
 func TestAuthenticatePersistsRecord(t *testing.T) {
-	f := newFlowFixture(t, goodToken, false)
+	f := newFlowFixture(t, strings.TrimSuffix(goodToken, "}")+`,"scope":"openid https://www.googleapis.com/auth/drive"}`, false)
 	f.flow.OpenBrowser = f.open(t, func() {
 		f.callback(t, url.Values{"state": {f.request.Get("state")}, "code": {"CODE_SENTINEL"}}, "/callback", "GET")
 	})
@@ -49,10 +49,16 @@ func TestAuthenticatePersistsRecord(t *testing.T) {
 }
 
 func TestAuthenticateFailurePreservesToken(t *testing.T) {
-	for _, kind := range []string{"denied", "cancel", "missing-refresh", "exchange-failure", "save-failure"} {
+	for _, kind := range []string{"missing-scope", "reduced-scope", "denied", "cancel", "missing-refresh", "exchange-failure", "save-failure"} {
 		t.Run(kind, func(t *testing.T) {
 			body := goodToken
+			access := "read-only"
 			switch kind {
+			case "missing-scope":
+				access = "read-write"
+			case "reduced-scope":
+				access = "read-write"
+				body = strings.TrimSuffix(goodToken, "}") + `,"scope":"https://www.googleapis.com/auth/drive.readonly"}`
 			case "missing-refresh":
 				body = `{"access_token":"ACCESS_SENTINEL"}`
 			case "exchange-failure":
@@ -96,7 +102,7 @@ func TestAuthenticateFailurePreservesToken(t *testing.T) {
 				}
 				f.callback(t, q, "/callback", "GET")
 			})
-			got, err := (Service{Flow: f.flow}).Authenticate(ctx, Options{ClientSecret: writeClient(t), Access: "read-only", TokenFile: p})
+			got, err := (Service{Flow: f.flow}).Authenticate(ctx, Options{ClientSecret: writeClient(t), Access: access, TokenFile: p})
 			if err == nil || got != "" || strings.Contains(err.Error(), "SENTINEL") {
 				t.Fatal("incorrect failure", got, err)
 			}

@@ -3,6 +3,14 @@ import { Call } from "/wails/runtime.js";
 const call = (method, ...args) =>
   Call.ByName("main.Desktop." + method, ...args);
 const el = (id) => document.getElementById(id);
+let twoWay = false;
+const modeLabel = (enabled) => enabled ? "Two-way · entire root" : "Download only";
+function setDirection(enabled) {
+  twoWay = enabled;
+  el("direction").textContent = modeLabel(enabled);
+  el("selective").hidden = enabled;
+  if (enabled) document.querySelector('input[value="all"]').checked = true;
+}
 let tree;
 let byID = new Map();
 let root = "";
@@ -123,6 +131,7 @@ function details(id, values) {
 async function status() {
   const view = await call("Status");
   if (view.Stage === "setup") {
+    setDirection(view.TwoWay);
     el("back-to-folders").hidden = !view.SignedIn;
     show(view.SignedIn ? "setup" : "signin");
     if (view.SignedIn && !tree) await loadFolders();
@@ -131,33 +140,60 @@ async function status() {
   show("status");
   const last = view.Sync.last_recorded;
   const rows = [
+    ["Sync direction", modeLabel(view.TwoWay)],
     ["Local destination", view.Destination || "Unavailable"],
     ["Background service", view.Service || "Unavailable"],
     ["Start at login preference", view.AtLogin ? "On" : "Off"],
   ];
+  const messages = [view.Message];
+  const active = view.Service === "active" && view.Sync.owner === "active";
   if (last) {
-    rows.push(["Last attempt", last.attempt_finished_at
-      ? new Date(last.attempt_finished_at).toLocaleString()
-      : last.phase]);
-    if (last.outcome) rows.push(["Result", last.outcome]);
-    if (last.reason) rows.push(["Details", last.reason]);
+    rows.push(["Last recorded activity", new Date(last.updated_at).toLocaleString()]);
+    if (last.phase === "syncing" && active) {
+      rows.push(["Last recorded phase", last.pending ? "Syncing" : "Checking files and changes"]);
+      if (last.pending) {
+        rows.push(["Uploads pending at last update", last.pending.uploads], ["Downloads pending at last update", last.pending.downloads]);
+      }
+    } else if (last.attempt_finished_at) {
+      const counts = last.counts;
+      rows.push(["Last attempt", new Date(last.attempt_finished_at).toLocaleString()],
+        ["Result", last.outcome],
+        ["Files downloaded", counts.downloaded],
+        ["New files uploaded", counts.uploaded],
+        ["Updates in either direction", counts.updated]);
+      if (last.outcome === "failed") messages.push("Sync failed. Check your connection, Drive access and available disk space.");
+      if (last.outcome === "busy") messages.push("Another operation held the profile lock. Grove will retry while the service is running.");
+      if (active && last.next_attempt_at) rows.push(["Next scheduled check", new Date(last.next_attempt_at).toLocaleString()]);
+    } else {
+      rows.push(["Last recorded phase", last.phase]);
+    }
   }
-  details("status-details", rows);
   const profile = view.Sync.profile;
-  const guidance = profile?.recovery_pending || profile?.conflict_count
-    ? "This profile needs attention. Use Grove’s CLI recovery or conflict commands."
-    : "";
-  el("status-message").textContent = view.Message || guidance || (view.Stage === "ready" ? "" : "Setup is incomplete.");
+  if (profile?.recovery_pending) {
+    rows.push(["Recovery pending", view.RecoveryPath || "Profile operation"]);
+    messages.push("Keep affected files in place. Grove will retry recovery on the next sync.");
+  }
+  if (profile?.conflict_count) {
+    rows.push(["Unresolved conflicts", profile.conflict_count]);
+    for (const path of view.ConflictPaths ?? []) rows.push(["Conflict", path]);
+    messages.push("Run grove conflicts list for this profile to review all conflicts.");
+  }
+  if (view.Stage !== "ready" && view.Stage !== "error") messages.push("Setup is incomplete.");
+  details("status-details", rows);
+  el("status-message").textContent = messages.filter(Boolean).join(" ");
   el("edit").hidden = !view.CanEdit;
   el("retry").hidden = view.Stage === "error" || (view.Stage === "ready" && view.Service === "active");
 }
 el("connect").onclick = () => action("Waiting for sign-in…", async () => {
-  const request = call("SignIn");
+  const requested = el("two-way").checked;
+  el("two-way").closest("fieldset").disabled = true;
+  const request = call("SignIn", requested);
   const cancel = el("cancel-signin");
   cancel.hidden = false;
   cancel.onclick = () => request.cancel();
   try {
     if (await request) {
+      setDirection(requested);
       tree = undefined;
       byID.clear();
       root = current = "";
@@ -167,6 +203,7 @@ el("connect").onclick = () => action("Waiting for sign-in…", async () => {
     await status();
   } finally {
     cancel.hidden = true;
+    el("two-way").closest("fieldset").disabled = false;
     cancel.onclick = null;
   }
 });
@@ -191,6 +228,7 @@ el("use-root").onclick = () => {
 document.querySelectorAll('input[name="scope"]').forEach((input) => { input.onchange = renderFolders; });
 el("start").onclick = () => {
   details("review-details", [
+    ["Sync direction", modeLabel(twoWay)],
     ["Drive root", label(root)],
     ["Folders", partial() ? effectiveSelection().map((folder) => folder.Path).join(", ") : "Entire root"],
     ["Local destination", destination],
@@ -200,9 +238,9 @@ el("start").onclick = () => {
   el("back").focus();
 };
 el("back").onclick = () => { show("setup"); el("start").focus(); };
-el("confirm").onclick = () => action("Preparing your profile and starting sync…", async () => {
+el("confirm").onclick = () => action("Preparing sync… Keep Grove open during the initial two-way download.", async () => {
   try {
-    await call("Start", {RootID: root, Destination: destination, FolderIDs: partial() ? effectiveSelection().map((folder) => folder.ID) : null, AtLogin: el("login").checked});
+    await call("Start", {TwoWay: twoWay, RootID: root, Destination: destination, FolderIDs: partial() ? effectiveSelection().map((folder) => folder.ID) : null, AtLogin: el("login").checked});
   } finally {
     await status();
   }
@@ -210,6 +248,7 @@ el("confirm").onclick = () => action("Preparing your profile and starting sync�
 el("edit").onclick = () => action("Loading folders…", async () => {
   const view = await call("Status");
   if (!view.Draft) return;
+  setDirection(view.Draft.TwoWay);
   root = view.Draft.RootID;
   current = root;
   needsRoot = false;

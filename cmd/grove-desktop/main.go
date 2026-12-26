@@ -32,13 +32,13 @@ type Desktop struct {
 	session *desktopSession
 }
 
-func (d *Desktop) SignIn(ctx context.Context) (bool, error) {
+func (d *Desktop) SignIn(ctx context.Context, twoWay bool) (bool, error) {
 	path, err := d.app.Dialog.OpenFile().SetTitle("Choose Google desktop OAuth client JSON").
 		AddFilter("JSON files", "*.json").PromptForSingleSelection()
 	if err != nil || path == "" {
 		return false, err
 	}
-	if err := d.setup.SignIn(ctx, path); err != nil {
+	if err := d.setup.SignIn(ctx, path, twoWay); err != nil {
 		return false, err
 	}
 	return true, nil

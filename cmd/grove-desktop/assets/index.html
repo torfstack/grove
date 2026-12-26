@@ -14,20 +14,26 @@
     <section id="signin" hidden>
       <h1>Connect Google Drive</h1>
       <p>Choose your Google desktop OAuth client JSON to open sign-in in your browser.</p>
+      <fieldset>
+        <legend>Sync direction</legend>
+        <label><input type="radio" name="direction" checked> Download only · read-only access</label>
+        <label><input type="radio" name="direction" id="two-way"> Two-way · read and write access</label>
+        <p>Two-way sync downloads the entire chosen root first. Local changes can then modify files on Google Drive.</p>
+      </fieldset>
       <button id="connect" class="primary">Choose client and sign in</button>
       <button id="cancel-signin" hidden>Cancel sign-in</button>
       <button id="back-to-folders" hidden>Back to setup</button>
     </section>
     <section id="setup" hidden>
       <h1>Set up sync</h1>
-      <p>Choose a Drive root, which folders to download, and an empty local destination.</p>
+      <p>Choose a Drive root and an empty local destination. Reconnect to change direction.</p>
       <div class="card">
         <div class="row"><strong>My Drive</strong><button id="refresh-folders">Refresh</button><button id="reconnect">Reconnect Google account</button></div>
         <p id="root"></p>
         <fieldset>
-          <legend>Sync scope</legend>
+          <legend id="direction"></legend>
           <label><input type="radio" name="scope" value="all" checked> Entire root</label>
-          <label><input type="radio" name="scope" value="selected"> Selected folders</label>
+          <label id="selective"><input type="radio" name="scope" value="selected"> Selected folders</label>
         </fieldset>
         <div class="row"><span id="current"></span><button id="up">Up</button><button id="use-root">Use this folder as root</button></div>
         <ul id="folders" aria-label="Drive folders"></ul>

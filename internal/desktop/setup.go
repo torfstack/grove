@@ -13,7 +13,15 @@ import (
 	"github.com/torfstack/grove/internal/syncengine"
 )
 
+func (r Request) mode() daemon.Mode {
+	if r.TwoWay {
+		return daemon.ModeTwoWay
+	}
+	return daemon.ModeDownload
+}
+
 type Request struct {
+	TwoWay      bool
 	RootID      string
 	Destination string
 	FolderIDs   []string
@@ -30,9 +38,9 @@ type record struct {
 }
 
 type Manager interface {
-	Preflight(context.Context, string, string) error
-	Ensure(context.Context, string, string, bool) error
-	State(context.Context, string, string) (string, error)
+	Preflight(context.Context, string, string, daemon.Mode) error
+	Ensure(context.Context, string, string, daemon.Mode, bool) error
+	State(context.Context, string, string, daemon.Mode) (string, error)
 	ValidateDestination(string) error
 }
 
@@ -45,15 +53,18 @@ type Setup struct {
 }
 
 type Status struct {
-	SignedIn    bool
-	CanEdit     bool
-	Destination string
-	AtLogin     bool
-	Draft       *Request
-	Stage       string
-	Service     string
-	Sync        daemon.StatusReport
-	Message     string
+	RecoveryPath  string
+	ConflictPaths []string
+	TwoWay        bool
+	SignedIn      bool
+	CanEdit       bool
+	Destination   string
+	AtLogin       bool
+	Draft         *Request
+	Stage         string
+	Service       string
+	Sync          daemon.StatusReport
+	Message       string
 }
 
 func New(dir, stateDir string, authentication auth.Service, engine syncengine.Service, manager Manager) (*Setup, error) {
@@ -97,6 +108,15 @@ func (s *Setup) readRecord() (record, error) {
 	if saved.Version != 2 || !filepath.IsAbs(saved.ProfileDir) || !filepath.IsAbs(saved.RegistryDir) || saved.Request.RootID == "" || !filepath.IsAbs(saved.Request.Destination) || (saved.Complete && !saved.Prepared) {
 		return record{}, errors.New("invalid desktop setup record")
 	}
+	// A reconnect can commit new credentials before the editable draft is cleared.
+	if s.canEdit(saved) {
+		if token, err := auth.LoadRecord(s.token()); err == nil {
+			scope, _ := auth.Scope("read-write")
+			if saved.Request.TwoWay != slices.Contains(token.Scopes, scope) {
+				return record{}, nil
+			}
+		}
+	}
 	return saved, nil
 }
 
@@ -108,7 +128,7 @@ func (s *Setup) TrayProfile() (string, error) {
 	return saved.ProfileDir, nil
 }
 
-func (s *Setup) SignIn(ctx context.Context, clientPath string) (err error) {
+func (s *Setup) SignIn(ctx context.Context, clientPath string, twoWay bool) (err error) {
 	lock, err := privatefs.Acquire(filepath.Join(s.dir, "setup.lock"))
 	if err != nil {
 		return err
@@ -124,7 +144,14 @@ func (s *Setup) SignIn(ctx context.Context, clientPath string) (err error) {
 	if _, err := os.Lstat(s.defaultProfile()); saved.Version == 0 && !errors.Is(err, os.ErrNotExist) {
 		return errors.New("desktop profile directory already exists")
 	}
-	_, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: clientPath, Access: "read-only", TokenFile: s.token()})
+	access := "read-only"
+	if twoWay {
+		access = "read-write"
+	}
+	_, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: clientPath, Access: access, TokenFile: s.token()})
+	if err == nil && saved.Version != 0 && saved.Request.TwoWay != twoWay {
+		return os.Remove(s.recordPath())
+	}
 	return err
 }
 
@@ -208,8 +235,18 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 	req := saved.Request
 	engine := s.engine
 	engine.RegistryDir = saved.RegistryDir
+	if req.TwoWay {
+		if req.FolderIDs != nil {
+			return errors.New("two-way sync requires the entire chosen root")
+		}
+		token, err := auth.LoadRecord(s.token())
+		scope, _ := auth.Scope("read-write")
+		if err != nil || !slices.Contains(token.Scopes, scope) {
+			return errors.New("sign in with read-write access for two-way sync")
+		}
+	}
 	if !saved.Prepared {
-		if err := s.manager.Preflight(ctx, saved.ProfileDir, saved.RegistryDir); err != nil {
+		if err := s.manager.Preflight(ctx, saved.ProfileDir, saved.RegistryDir, saved.Request.mode()); err != nil {
 			return err
 		}
 		if err := privatefs.WriteJSON(s.recordPath(), saved); err != nil {
@@ -237,7 +274,16 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 	if summary.Binding.RemoteRoot != req.RootID || summary.Binding.LocalDir != req.Destination || summary.Binding.TokenFile != s.token() {
 		return errors.New("profile binding no longer matches setup")
 	}
-	if err := s.manager.Ensure(ctx, saved.ProfileDir, saved.RegistryDir, req.AtLogin); err != nil {
+	if req.TwoWay && !summary.PopulationComplete {
+		if _, err := engine.RunExisting(ctx, saved.ProfileDir, summary.Binding, false); err != nil {
+			return errors.New("initial download failed, retry setup: " + err.Error())
+		}
+		populated, err := engine.InspectProfile(ctx, saved.ProfileDir)
+		if err != nil || populated.Binding != summary.Binding || !populated.PopulationComplete {
+			return errors.New("initial download incomplete, retry setup before enabling uploads")
+		}
+	}
+	if err := s.manager.Ensure(ctx, saved.ProfileDir, saved.RegistryDir, saved.Request.mode(), req.AtLogin); err != nil {
 		return err
 	}
 	saved.Complete = true
@@ -260,10 +306,13 @@ func (s *Setup) Status(ctx context.Context) Status {
 		return view
 	}
 	if saved.Version == 0 {
-		_, err := auth.LoadRecord(s.token())
+		token, err := auth.LoadRecord(s.token())
 		view.SignedIn = err == nil
+		scope, _ := auth.Scope("read-write")
+		view.TwoWay = view.SignedIn && slices.Contains(token.Scopes, scope)
 		return view
 	}
+	view.TwoWay = saved.Request.TwoWay
 	view.Destination, view.AtLogin = saved.Request.Destination, saved.Request.AtLogin
 	view.Stage = "pending"
 	view.CanEdit = s.canEdit(saved)
@@ -276,7 +325,11 @@ func (s *Setup) Status(ctx context.Context) Status {
 		if err != nil {
 			view.Message = "Profile status unavailable. Check the user service and Grove recovery status."
 		}
-		view.Service, err = s.manager.State(ctx, saved.ProfileDir, saved.RegistryDir)
+		if profile := view.Sync.Profile; profile != nil {
+			view.RecoveryPath = profile.RecoveryPath
+			view.ConflictPaths = profile.ConflictPaths
+		}
+		view.Service, err = s.manager.State(ctx, saved.ProfileDir, saved.RegistryDir, saved.Request.mode())
 		if err != nil {
 			view.Message = "Could not read the Grove user service."
 		}
