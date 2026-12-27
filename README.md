@@ -437,10 +437,26 @@ Resume checks for changes immediately. Sync now queues one request, even
 with repeated clicks. The daemon checks for requests every second while idle
 and restarts the normal interval after an attempt finishes.
 
+From **Sync status → Google account**, check the connected email and
+destination before choosing **Disconnect** or **Switch account**. If Google
+cannot return an email, verify the local folder carefully. Resolve conflicts
+and finish pending downloads or recovery first. Wait for any active sync
+attempt to finish, or pause sync and retry after the attempt finishes.
+
+Confirmation stops the managed service, disables login startup and removes
+the desktop token and daemon configuration. Local and Drive files, the
+OAuth client JSON, prior profile history and destination registrations stay
+in place. This clears local credentials without revoking the Google grant.
+If cleanup is interrupted, use **Finish disconnecting** before signing in.
+
+Switching opens fresh setup. Choose a direction and client, grant Google
+consent and select a new empty destination outside previously registered
+folders. Canceling sign-in after disconnect leaves sync stopped.
+
 Setup stores its configuration and OAuth record under
 `$XDG_CONFIG_HOME/grove/desktop` (default `~/.config/grove/desktop`). The
-sync profile is under `$XDG_STATE_HOME/grove/profiles/desktop` (default
-`~/.local/state/grove/profiles/desktop`). Setup starts
+first sync profile is under `$XDG_STATE_HOME/grove/profiles/desktop` (default
+`~/.local/state/grove/profiles/desktop`). Each subsequent connection uses a separate token and profile with a unique suffix. Setup starts
 `groved@desktop.service` with that profile and the selected destination
 registry. This pre-alpha layout does not migrate older desktop profiles. Review the start-at-login checkbox before
 starting sync. Closing the window leaves the service running. Reopen Grove

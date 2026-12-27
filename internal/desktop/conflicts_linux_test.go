@@ -50,7 +50,7 @@ func TestDesktopConflictReview(t *testing.T) {
 	s.engine.OpenAPI = func(context.Context, string, string) (drive.API, func() error, error) {
 		return remote, func() error { return nil }, nil
 	}
-	opts := profileOptions(record{ProfileDir: profile, Request: req}, s.token())
+	opts := profileOptions(record{ProfileDir: profile, Request: req}, s.token(record{}))
 	ctx := t.Context()
 	if _, err := s.engine.Run(ctx, opts); err != nil {
 		t.Fatal(err)

@@ -12,7 +12,7 @@
   <main>
     <header><span class="mark" aria-hidden="true">G</span><strong>Grove</strong></header>
     <section id="signin" hidden>
-      <h1>Connect Google Drive</h1>
+      <h1 id="connect-title">Connect Google Drive</h1>
       <p>Choose your Google desktop OAuth client JSON to open sign-in in your browser.</p>
       <fieldset>
         <legend>Sync direction</legend>
@@ -58,6 +58,8 @@
         <button id="pause">Pause sync</button>
         <button id="settings-open">Settings</button>
       </div>
+      <button id="account-open" hidden>Google account</button>
+      <button id="finish-disconnect" hidden>Finish disconnecting</button>
       <button id="activity-open" hidden>Recent activity</button>
       <dl id="status-details"></dl>
       <p id="status-message" role="status"></p>
@@ -65,6 +67,22 @@
       <button id="restore" hidden>Resume download</button>
       <button id="retry" class="primary" hidden>Retry setup</button>
       <button id="edit" hidden>Edit setup choices</button>
+    </section>
+    <section id="account" hidden>
+      <h1>Google account</h1>
+      <dl id="account-details"></dl>
+      <p>Disconnecting stops background sync, turns off start at login and removes this desktop connection’s saved Google credentials. Your local files, sync history and Drive files stay in place.</p>
+      <p>To switch accounts, disconnect first. Then sign in with Google and choose a new empty folder. Canceling the new sign-in leaves Grove disconnected.</p>
+      <div class="row">
+        <button id="account-back">Back</button>
+        <button id="disconnect">Disconnect…</button>
+        <button id="switch">Switch account…</button>
+      </div>
+      <div class="card" id="account-confirm" hidden>
+        <p id="account-question"></p>
+        <button id="account-cancel">Cancel</button>
+        <button id="account-apply" class="primary">Confirm disconnect</button>
+      </div>
     </section>
     <section id="activity" hidden>
       <h1>Recent activity</h1>

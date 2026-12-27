@@ -31,7 +31,7 @@ func (s *Setup) Conflicts(ctx context.Context) ([]ConflictReview, error) {
 	if err != nil || !saved.Complete {
 		return nil, errors.New("complete desktop setup first")
 	}
-	conflicts, err := s.engine.ListConflicts(ctx, profileOptions(saved, s.token()))
+	conflicts, err := s.engine.ListConflicts(ctx, profileOptions(saved, s.token(saved)))
 	if err != nil {
 		return nil, err
 	}

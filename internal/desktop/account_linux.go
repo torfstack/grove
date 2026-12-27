@@ -1,0 +1,187 @@
+package desktop
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/torfstack/grove/internal/auth"
+	"github.com/torfstack/grove/internal/daemon"
+	"github.com/torfstack/grove/internal/drive"
+	"github.com/torfstack/grove/internal/privatefs"
+	"github.com/torfstack/grove/internal/syncengine"
+)
+
+type Account struct {
+	Email       string
+	Destination string
+	Generation  string
+}
+
+// Keep the token lease through confirmation. A revoked grant must still
+// allow the user to disconnect the explicitly identified local profile.
+func (s *Setup) openAccount(ctx context.Context, saved record) (Account, io.Closer, error) {
+	view := Account{Destination: saved.Request.Destination, Generation: saved.Generation}
+	path := s.token(saved)
+	session, err := auth.OpenSession(ctx, path, "read-only")
+	if err != nil {
+		lock, lockErr := privatefs.Acquire(path + ".lock")
+		if lockErr != nil {
+			return Account{}, nil, lockErr
+		}
+		return view, lock, nil
+	}
+	lookup, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	email, err := drive.NewClient(session.HTTPClient, drive.ClientOptions{}).AccountEmail(lookup)
+	if err == nil {
+		view.Email = email
+	}
+	return view, session, nil
+}
+
+func (s *Setup) Account(ctx context.Context) (Account, error) {
+	saved, err := s.readRecord()
+	if err != nil || !saved.Complete {
+		return Account{}, errors.New("complete desktop setup first")
+	}
+	view, lock, err := s.openAccount(ctx, saved)
+	if err != nil {
+		return Account{}, err
+	}
+	return view, errors.Join(ctx.Err(), lock.Close())
+}
+
+func (s *Setup) Disconnect(ctx context.Context, reviewed Account, confirmed bool) (err error) {
+	if !confirmed {
+		return errors.New("confirm disconnection first")
+	}
+	lock, err := privatefs.Acquire(filepath.Join(s.dir, "setup.lock"))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, lock.Close()) }()
+	saved, err := s.readRecord()
+	m, ok := s.manager.(*Systemd)
+	if err != nil || !ok || (!saved.Complete && !saved.Disconnecting) {
+		return errors.New("no configured desktop account")
+	}
+	guard, err := (daemon.Config{ProfileDir: saved.ProfileDir}).LockSettings()
+	if err != nil {
+		return errors.New("wait for the current sync to finish before disconnecting")
+	}
+	defer func() { err = errors.Join(err, guard.Close()) }()
+	path := s.token(saved)
+	binding := syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: path}
+	profile, err := s.engine.LockForDisconnect(ctx, saved.ProfileDir, binding)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, profile.Close()) }()
+	if saved.Disconnecting {
+		token, err := privatefs.Acquire(path + ".lock")
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, token.Close()) }()
+	} else {
+		current, token, err := s.openAccount(ctx, saved)
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, token.Close()) }()
+		if reviewed != current {
+			return errors.New("account changed, review before disconnecting")
+		}
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		if err = m.stopAccount(ctx, saved); err != nil {
+			return err
+		}
+	}
+	lease, err := privatefs.AcquireLease(filepath.Join(saved.ProfileDir, "daemon.lock"))
+	if err != nil {
+		return errors.New("background sync has not stopped")
+	}
+	defer func() { err = errors.Join(err, lease.Close()) }()
+	if err = m.verifyStopped(ctx); err != nil {
+		return err
+	}
+	if !saved.Disconnecting {
+		saved.Complete = false
+		saved.Disconnecting = true
+		if err = privatefs.WriteJSON(s.recordPath(), saved); err != nil {
+			return err
+		}
+	}
+	if _, err = os.Lstat(m.configPath); !errors.Is(err, os.ErrNotExist) {
+		cfg, loadErr := daemon.LoadConfig(m.configPath)
+		if loadErr != nil || !cfg.Desktop || cfg.ProfileDir != saved.ProfileDir || cfg.RegistryDir != saved.RegistryDir || !m.matchesFiles(saved.ProfileDir, saved.RegistryDir, cfg.Mode) {
+			return errors.New("cannot verify stopped service configuration")
+		}
+	}
+	if err = removeAccountFile(m.configPath); err != nil {
+		return err
+	}
+	if err = removeAccountFile(path); err != nil {
+		return err
+	}
+	var id [16]byte
+	if _, err = rand.Read(id[:]); err != nil {
+		return errors.New("cannot create new desktop connection")
+	}
+	return privatefs.WriteJSON(s.recordPath(), record{Generation: hex.EncodeToString(id[:]), RegistryDir: saved.RegistryDir})
+}
+
+func (m *Systemd) stopAccount(ctx context.Context, saved record) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cfg, login, err := m.settings(ctx, saved)
+	if err != nil {
+		return err
+	}
+	state, err := m.State(ctx, saved.ProfileDir, saved.RegistryDir, cfg.Mode)
+	if err != nil {
+		return err
+	}
+	switch state {
+	case "active":
+		if _, err = m.command(ctx, "stop", unitName); err != nil {
+			return err
+		}
+	case "inactive", "failed":
+	default:
+		return errors.New("wait for the service to finish changing state")
+	}
+	return m.setLogin(ctx, login, false)
+}
+
+func (m *Systemd) verifyStopped(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	unit, err := m.properties(ctx)
+	if err != nil || !m.matches(unit) || unit["UnitFileState"] != "disabled" || unit["MainPID"] != "0" || (unit["ActiveState"] != "inactive" && unit["ActiveState"] != "failed") {
+		return errors.New("cannot verify sync stopped and login disabled")
+	}
+	return nil
+}
+
+func removeAccountFile(path string) error {
+	info, err := os.Lstat(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		if err != nil || !info.Mode().IsRegular() || os.Remove(path) != nil {
+			return errors.New("could not clear desktop account, retry disconnect")
+		}
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return errors.New("cannot verify account directory")
+	}
+	return errors.Join(dir.Sync(), dir.Close())
+}

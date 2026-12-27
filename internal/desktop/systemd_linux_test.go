@@ -382,7 +382,7 @@ func desktopFixture(t *testing.T) (*Setup, *Systemd, string, Request) {
 func TestDesktopChanges(t *testing.T) {
 	s, manager, profile, req := desktopFixture(t)
 	dir := s.dir
-	state := syncengine.State{Version: 2, Binding: syncengine.Binding{RemoteRoot: req.RootID, LocalDir: req.Destination, TokenFile: s.token()}}
+	state := syncengine.State{Version: 2, Binding: syncengine.Binding{RemoteRoot: req.RootID, LocalDir: req.Destination, TokenFile: s.token(record{})}}
 	save := func() {
 		if err := privatefs.WriteJSON(filepath.Join(profile, "state.json"), state); err != nil {
 			t.Fatal(err)
@@ -412,7 +412,7 @@ func TestDesktopChanges(t *testing.T) {
 	save()
 	scope, _ := auth.Scope("read-write")
 	token := auth.Record{Version: 1, ClientID: "test", ClientSecretPath: filepath.Join(dir, "client"), Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "test", RefreshToken: "test"}}
-	if err := privatefs.WriteJSON(s.token(), token); err != nil {
+	if err := privatefs.WriteJSON(s.token(record{}), token); err != nil {
 		t.Fatal(err)
 	}
 	change(upload, true)
@@ -439,7 +439,7 @@ func TestDesktopChanges(t *testing.T) {
 func TestDesktopIgnore(t *testing.T) {
 	s, _, profile, req := desktopFixture(t)
 	ctx := t.Context()
-	state := syncengine.State{Version: 2, PopulationComplete: true, Binding: syncengine.Binding{RemoteRoot: req.RootID, LocalDir: req.Destination, TokenFile: s.token()}}
+	state := syncengine.State{Version: 2, PopulationComplete: true, Binding: syncengine.Binding{RemoteRoot: req.RootID, LocalDir: req.Destination, TokenFile: s.token(record{})}}
 	if err := privatefs.WriteJSON(filepath.Join(profile, "state.json"), state); err != nil {
 		t.Fatal(err)
 	}

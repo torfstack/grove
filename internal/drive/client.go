@@ -202,3 +202,19 @@ type privateError struct {
 
 func (e privateError) Error() string { return e.message }
 func (e privateError) Unwrap() error { return e.cause }
+
+func (c *Client) AccountEmail(ctx context.Context) (string, error) {
+	resp, err := c.request(ctx, http.MethodGet, c.base+"/about", url.Values{"fields": {"user(emailAddress)"}}, nil, "", true)
+	if err != nil {
+		return "", err
+	}
+	var about struct{ User struct{ EmailAddress string } }
+	if err = decode(resp, &about); err != nil {
+		return "", err
+	}
+	email := strings.TrimSpace(about.User.EmailAddress)
+	if !strings.Contains(email, "@") || strings.ContainsAny(email, "\r\n") {
+		return "", errors.New("missing Drive account email")
+	}
+	return email, nil
+}

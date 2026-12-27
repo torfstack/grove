@@ -1,5 +1,9 @@
 # Project status
 
+## Google account switching
+
+[GROV-13](https://torfstack.atlassian.net/browse/GROV-13) adds [confirmed disconnect and fresh setup](spec/000029-account-switch-design.md). [Decision 30](decisions/0030-account-switch.md) describes profile isolation and retryable credential cleanup. Offline tests cover account review, cancellation, service ownership, recovery guards, failed consent, interrupted cleanup and separate profile and token paths. A mock bridge exercised confirmation and reset. Real Google accounts, a graphical session and live systemd switching remain untested.
+
 ## Profile ignore patterns
 
 [GROV-15](https://torfstack.atlassian.net/browse/GROV-15) adds [ignore patterns](spec/000028-ignore-patterns-design.md) to desktop settings and both sync directions. [Decision 29](decisions/0029-ignore-patterns.md) covers preview, retained data and deletion safeguards. Offline tests cover selected and whole-root transfers, stale previews, invalid patterns, retained edits, file and directory collisions, and re-inclusion. A mock bridge exercised preview and save. The Codex review of `391194a` identified a collision check running outside the selection. A regression test reproduces it and verifies that unselected paths are skipped first. Live Drive and graphical desktop checks remain outstanding.
