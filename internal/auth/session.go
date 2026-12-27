@@ -15,8 +15,33 @@ type Session struct {
 }
 
 func OpenSession(ctx context.Context, path, access string) (*Session, error) {
-	return openSession(ctx, path, access, google.Endpoint, SaveRecord)
+	session, err := openSession(ctx, path, access, google.Endpoint, SaveRecord)
+	if err != nil && !errors.Is(err, privatefs.ErrLocked) {
+		return nil, sessionError{err}
+	}
+	return session, err
 }
+
+type sessionError struct{ error }
+
+func (e sessionError) Unwrap() error { return e.error }
+
+func AuthorizationProblem(err error) bool {
+	var session sessionError
+	var rejected *oauth2.RetrieveError
+	if errors.As(err, &session) {
+		return true
+	}
+	if !errors.As(err, &rejected) {
+		return false
+	}
+	switch rejected.ErrorCode {
+	case "invalid_grant", "invalid_client", "unauthorized_client", "access_denied", "invalid_scope":
+		return true
+	}
+	return rejected.Response != nil && rejected.Response.StatusCode == http.StatusUnauthorized
+}
+
 func openSession(ctx context.Context, path, access string, endpoint oauth2.Endpoint, save func(string, Record) error) (*Session, error) {
 	if err := checkDestination(path); err != nil {
 		return nil, err

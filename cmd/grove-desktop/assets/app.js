@@ -191,7 +191,8 @@ async function status() {
         ["Files downloaded", counts.downloaded],
         ["New files uploaded", counts.uploaded],
         ["Updates in either direction", counts.updated]);
-      if (last.outcome === "failed") messages.push("Sync failed. Check your connection, Drive access and available disk space.");
+      if (last.reason === "authentication_required") messages.push("Grove could not authorize access to Google Drive. Check the OAuth client file and renew authorization if it expired.");
+      else if (last.outcome === "failed") messages.push("Sync failed. Check your connection, Drive access and available disk space.");
       if (last.outcome === "busy") messages.push("Another operation held the profile lock. Grove will retry while the service is running.");
       if (active && !view.Paused && !view.Queued && last.next_attempt_at) rows.push(["Next scheduled check", new Date(last.next_attempt_at).toLocaleString()]);
     } else {
@@ -334,6 +335,7 @@ el("choose-folders").onclick = () => action("Loading folders…", async () => {
   el("folder-editor").hidden = false;
   if (ids.size) throw new Error("Some selected folders are unavailable. Saving replaces the previous selection.");
 });
+window.addEventListener("grove-status", () => { if (!busy) void action("Refreshing status…", status); });
 void action("Loading Grove…", status);
 setInterval(() => {
   if (!busy && !el("status").hidden) void status().catch(() => {});

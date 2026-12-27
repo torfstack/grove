@@ -37,6 +37,7 @@ func NewClient(client *http.Client, opts ClientOptions) *Client {
 
 const fields = "id,name,mimeType,parents,size,md5Checksum,version,modifiedTime,headRevisionId,driveId,ownedByMe,trashed,explicitlyTrashed,appProperties,capabilities(canDownload)"
 
+var ErrUnauthorized = errors.New("drive request rejected with HTTP 401")
 var ErrNotFound = errors.New("drive object is missing")
 var ErrMutationRejected = errors.New("drive mutation was rejected")
 
@@ -82,6 +83,9 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 			return nil, errors.New("drive request rejected with HTTP " + strconv.Itoa(resp.StatusCode))
 		}
 		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusUnauthorized {
+			return nil, ErrUnauthorized
+		}
 		if resp.StatusCode == 404 {
 			return nil, ErrNotFound
 		}

@@ -402,6 +402,17 @@ starting sync. Closing the window leaves the service running. Reopen Grove
 to check status or retry an incomplete setup. The status view works on
 desktops without a tray.
 
+While desktop sync runs, Grove sends Linux notifications for failures,
+Google authorization problems and unresolved conflicts, even after you
+quit the desktop app. Repeated alerts are grouped during a daemon session.
+A new conflict or a problem recurring after a successful check can alert
+again. Notifications omit paths, credentials and error details.
+
+On desktops with notification actions, **Open Grove** opens sync status.
+This needs a Freedesktop notification service and a systemd user manager
+with access to the graphical session. If the action is unavailable, launch
+`grove-desktop` normally. Sync continues without notifications.
+
 With Waybar's tray module enabled, Grove shows an icon after creating its
 desktop profile. Closing the window hides it while the icon is available.
 Use **Open Grove** to reopen the window or **Quit Grove** to exit the desktop
