@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"context"
 	"errors"
 	"github.com/torfstack/grove/internal/daemon"
 	"strings"
@@ -127,5 +128,21 @@ func TestTrayPresentationUsesGenericServiceInstance(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Fatalf("missing service actions: %v", want)
+	}
+}
+
+func TestDesktopPauseRows(t *testing.T) {
+	opts := Options{Control: func(context.Context, Action) error { return nil }}
+	for _, phase := range []string{"waiting", "paused", "syncing"} {
+		report := daemon.StatusReport{Owner: "active", ProfileState: "available", Profile: &daemon.ProfileView{}, LastRecorded: &daemon.Observation{Phase: phase, Outcome: "completed"}}
+		_, view := Reduce(Memory{}, Sample{Status: report}, ServiceState{}, opts)
+		enabled := map[Action]bool{}
+		for _, row := range view.Rows {
+			enabled[row.Action] = row.Enabled
+		}
+		paused := phase == "paused"
+		if enabled[ActionPause] == paused || enabled[ActionResume] != paused || enabled[ActionSync] == paused {
+			t.Fatalf("%s controls %+v", phase, enabled)
+		}
 	}
 }

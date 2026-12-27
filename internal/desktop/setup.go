@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/torfstack/grove/internal/auth"
 	"github.com/torfstack/grove/internal/daemon"
@@ -52,19 +53,24 @@ type Setup struct {
 	manager  Manager
 }
 
+type settingsReader interface {
+	settings(context.Context, record) (daemon.Config, bool, error)
+}
 type Status struct {
-	RecoveryPath  string
-	ConflictPaths []string
-	TwoWay        bool
-	SignedIn      bool
-	CanEdit       bool
-	Destination   string
-	AtLogin       bool
-	Draft         *Request
-	Stage         string
-	Service       string
-	Sync          daemon.StatusReport
-	Message       string
+	IntervalSeconds int64
+	Paused, Queued  bool
+	RecoveryPath    string
+	ConflictPaths   []string
+	TwoWay          bool
+	SignedIn        bool
+	CanEdit         bool
+	Destination     string
+	AtLogin         bool
+	Draft           *Request
+	Stage           string
+	Service         string
+	Sync            daemon.StatusReport
+	Message         string
 }
 
 func New(dir, stateDir string, authentication auth.Service, engine syncengine.Service, manager Manager) (*Setup, error) {
@@ -228,6 +234,15 @@ func (s *Setup) Retry(ctx context.Context) (err error) {
 	if saved.Version == 0 {
 		return errors.New("no recorded setup to retry")
 	}
+	if m, ok := s.manager.(settingsReader); ok && saved.Complete {
+		cfg, login, err := m.settings(ctx, saved)
+		if err != nil {
+			return err
+		}
+		saved.Request.TwoWay = cfg.Mode == daemon.ModeTwoWay
+		saved.Request.AtLogin = login
+		saved.Request.FolderIDs = nil
+	}
 	return s.finish(ctx, saved)
 }
 
@@ -311,6 +326,24 @@ func (s *Setup) Status(ctx context.Context) Status {
 		scope, _ := auth.Scope("read-write")
 		view.TwoWay = view.SignedIn && slices.Contains(token.Scopes, scope)
 		return view
+	}
+	if m, ok := s.manager.(settingsReader); ok && saved.Complete {
+		cfg, login, err := m.settings(ctx, saved)
+		if err != nil {
+			view.Stage = "error"
+			view.Destination = saved.Request.Destination
+			view.TwoWay = saved.Request.TwoWay
+			view.Sync, _ = daemon.Inspect(ctx, saved.ProfileDir, s.engine)
+			view.Message = err.Error()
+			return view
+		}
+		view.IntervalSeconds = int64(cfg.Interval / time.Second)
+		view.Paused = cfg.Paused
+		if last, err := daemon.LoadRecord(saved.ProfileDir); err == nil && last != nil {
+			view.Queued = last.RequestID != cfg.RequestID
+		}
+		saved.Request.TwoWay = cfg.Mode == daemon.ModeTwoWay
+		saved.Request.AtLogin = login
 	}
 	view.TwoWay = saved.Request.TwoWay
 	view.Destination, view.AtLogin = saved.Request.Destination, saved.Request.AtLogin

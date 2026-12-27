@@ -156,11 +156,19 @@ func (s Service) ReplaceSelection(ctx context.Context, profile string, ids []str
 		return err
 	}
 	defer closeResult(lease.Close, &err)
+	return s.ReplaceManagedSelection(ctx, profile, nil, ids)
+}
+
+// ReplaceManagedSelection requires the caller to exclude daemon attempts.
+func (s Service) ReplaceManagedSelection(ctx context.Context, profile string, expected *Binding, ids []string) (err error) {
 	opts, state, lock, err := existingProfile(ctx, profile)
 	if err != nil {
 		return err
 	}
 	defer closeResult(lock.Close, &err)
+	if expected != nil && state.Binding != *expected {
+		return errors.New("profile binding changed")
+	}
 	if !state.PopulationComplete || state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || len(state.Conflicts) != 0 {
 		return errors.New("complete population and resolve pending recovery or conflicts before changing selection")
 	}

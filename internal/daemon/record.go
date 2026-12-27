@@ -80,7 +80,7 @@ func validRecord(r Record) bool {
 		return r.AttemptStartedAt != nil && r.AttemptFinishedAt == nil && r.NextAttemptAt == nil && r.Outcome == "never"
 	case "waiting":
 		return r.AttemptStartedAt != nil && r.AttemptFinishedAt != nil && r.NextAttemptAt != nil && r.Outcome != "never"
-	case "stopping", "stopped":
+	case "paused", "stopping", "stopped":
 		return r.NextAttemptAt == nil && (r.AttemptStartedAt == nil || r.AttemptFinishedAt != nil)
 	default:
 		return false

@@ -343,12 +343,16 @@ func (s *Systemd) properties(ctx context.Context) (map[string]string, error) {
 }
 
 func (s *Systemd) ensureConfig(profile, registry string, mode daemon.Mode) error {
+	if cfg, err := daemon.LoadConfig(s.configPath); err == nil && cfg.Desktop && cfg.ProfileDir == profile && cfg.RegistryDir == registry && cfg.Mode == mode {
+		return nil
+	}
 	data, err := json.MarshalIndent(struct {
+		Desktop  bool        `json:"desktop"`
 		Version  int         `json:"version"`
 		Profile  string      `json:"profile_dir"`
 		Registry string      `json:"registry_dir"`
 		Mode     daemon.Mode `json:"mode"`
-	}{Version: 1, Profile: profile, Registry: registry, Mode: mode}, "", "  ")
+	}{Desktop: true, Version: 1, Profile: profile, Registry: registry, Mode: mode}, "", "  ")
 	if err != nil {
 		return errors.New("cannot encode desktop daemon configuration")
 	}

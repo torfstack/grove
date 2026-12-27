@@ -14,6 +14,8 @@ type Clock interface {
 }
 
 type Record struct {
+	RequestID          uint64                       `json:"request_id,omitempty"`
+	Manual             bool                         `json:"manual,omitempty"`
 	Pending            *syncengine.PendingTransfers `json:"pending,omitempty"`
 	RemotePollInterval time.Duration                `json:"remote_poll_interval"`
 	RemoteCheckedAt    *time.Time                   `json:"remote_checked_at"`

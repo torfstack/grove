@@ -11,6 +11,7 @@ import (
 )
 
 type ProfileSummary struct {
+	Selection          *Selection
 	RecoveryPath       string
 	ConflictPaths      []string
 	Binding            Binding
@@ -92,6 +93,7 @@ func (s Service) InspectProfile(ctx context.Context, profileDir string) (summary
 	for _, c := range state.Conflicts[:min(5, len(state.Conflicts))] {
 		summary.ConflictPaths = append(summary.ConflictPaths, c.Path)
 	}
+	summary.Selection = state.Selection
 	summary.Binding = state.Binding
 	summary.PopulationComplete = state.PopulationComplete
 	summary.ConflictCount = len(state.Conflicts)

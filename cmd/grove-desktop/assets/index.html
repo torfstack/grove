@@ -53,10 +53,36 @@
     </section>
     <section id="status" hidden>
       <h1>Sync status</h1>
+      <div class="row" id="controls" hidden>
+        <button id="now" class="primary">Sync now</button>
+        <button id="pause">Pause sync</button>
+        <button id="settings-open">Settings</button>
+      </div>
       <dl id="status-details"></dl>
       <p id="status-message" role="status"></p>
       <button id="retry" class="primary" hidden>Retry setup</button>
       <button id="edit" hidden>Edit setup choices</button>
+    </section>
+    <section id="settings" hidden>
+      <h1>Sync settings</h1>
+      <div class="card">
+        <label>Seconds between syncs <input id="seconds" type="number" min="1" required></label>
+        <button id="interval-save">Save interval</button>
+        <p><button id="login-toggle"></button></p>
+      </div>
+      <div class="card">
+        <strong id="current-mode"></strong>
+        <p id="mode-help"></p>
+        <button id="mode-toggle"></button>
+        <button id="choose-folders">Choose folders</button>
+      </div>
+      <div class="card" id="folder-editor" hidden>
+        <label><input id="whole" type="checkbox">Sync the entire root</label>
+        <ul id="choices"></ul>
+        <p>Unselected folders stay on disk. Selecting a parent includes its subfolders.</p>
+        <button id="folders-save">Save folders</button>
+      </div>
+      <button id="settings-back">Back to status</button>
     </section>
     <p id="progress" role="status"></p>
     <p id="error" role="alert"></p>

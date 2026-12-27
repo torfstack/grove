@@ -204,6 +204,20 @@ func Run(ctx context.Context, opts Options, deps Dependencies) (err error) {
 				}
 			case ActionRefresh:
 				requestRefresh()
+			case ActionPause, ActionResume, ActionSync:
+				if !controlActive && pending == ActionNone && opts.Control != nil && enabled(action) {
+					controlActive = true
+					controlError = ""
+					workers.Add(1)
+					go func() {
+						defer workers.Done()
+						err := opts.Control(life, action)
+						select {
+						case controlDone <- err:
+						case <-life.Done():
+						}
+					}()
+				}
 			case ActionStart, ActionStop:
 				if !controlActive && pending == ActionNone && controller != nil && enabled(action) {
 					pending = action

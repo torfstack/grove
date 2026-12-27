@@ -23,6 +23,9 @@ const (
 )
 
 type Config struct {
+	Desktop            bool
+	Paused             bool
+	RequestID          uint64
 	RemotePollInterval time.Duration
 	WatchLocal         bool
 	ConfigPath         string
@@ -135,7 +138,26 @@ func LoadConfig(path string) (Config, error) {
 			return Config{}, configError("remote_poll_interval")
 		}
 	}
-	return Config{RemotePollInterval: remoteInterval, WatchLocal: watch, ConfigPath: path, ProfileDir: profile, RegistryDir: registry, Mode: Mode(mode), Interval: interval}, nil
+	var desktop, paused bool
+	var id uint64
+	if raw, ok := fields["desktop"]; ok {
+		if string(raw) != "true" || watch || remoteInterval != 0 || registry == "" {
+			return Config{}, configError("desktop")
+		}
+		desktop = true
+	}
+	if raw, ok := fields["paused"]; ok {
+		if !desktop || (string(raw) != "true" && string(raw) != "false") {
+			return Config{}, configError("paused")
+		}
+		paused = string(raw) == "true"
+	}
+	if raw, ok := fields["request_id"]; ok {
+		if !desktop || string(raw) == "null" || json.Unmarshal(raw, &id) != nil {
+			return Config{}, configError("request_id")
+		}
+	}
+	return Config{Desktop: desktop, Paused: paused, RequestID: id, RemotePollInterval: remoteInterval, WatchLocal: watch, ConfigPath: path, ProfileDir: profile, RegistryDir: registry, Mode: Mode(mode), Interval: interval}, nil
 }
 
 func configFields(data []byte) (map[string]json.RawMessage, error) {
@@ -155,7 +177,7 @@ func configFields(data []byte) (map[string]json.RawMessage, error) {
 			return nil, configError("JSON")
 		}
 		switch key {
-		case "version", "profile_dir", "registry_dir", "mode", "interval", "watch_local", "remote_poll_interval":
+		case "desktop", "paused", "request_id", "version", "profile_dir", "registry_dir", "mode", "interval", "watch_local", "remote_poll_interval":
 		default:
 			return nil, configError("unknown field")
 		}
@@ -206,6 +228,9 @@ func ValidateProfileConfig(cfg Config, summary syncengine.ProfileSummary) error 
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return configError("cannot inspect reserved record")
 		}
+	}
+	if cfg.Desktop && cfg.Mode == ModeTwoWay && summary.Selection != nil && (summary.Selection.Mode != "all" || summary.Selection.RestoreAllPending) {
+		return configError("two-way requires complete root")
 	}
 	if cfg.Mode == ModeTwoWay && !summary.PopulationComplete {
 		return configError("two-way requires populated profile")
