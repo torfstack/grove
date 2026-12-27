@@ -668,6 +668,11 @@ func TestResolveConflictRejectsMissingMultiCandidateOrdinal(t *testing.T) {
 		opened = true
 		return nil, nil, nil
 	}}
+	for _, ordinal := range []int{-1, 0, 3} {
+		if err := service.ResolveReviewedConflict(t.Context(), opts, conflict.ID, SideCloud, ordinal); err == nil || opened {
+			t.Fatal("invalid reviewed candidate reached Drive")
+		}
+	}
 	err = service.ResolveConflict(context.Background(), opts, conflict.ID, SideCloud, 0)
 	if err == nil || opened {
 		t.Fatalf("missing ordinal was accepted: opened=%v err=%v", opened, err)
@@ -706,7 +711,7 @@ func TestResolveConflictUploadsSelectedMultiCandidate(t *testing.T) {
 	service := Service{RegistryDir: registry, OpenAPI: func(context.Context, string, string) (drive.API, func() error, error) {
 		return api, func() error { return nil }, nil
 	}}
-	if err = service.ResolveConflict(context.Background(), opts, conflict.ID, SideCloud, 1); err != nil {
+	if err = service.ResolveReviewedConflict(t.Context(), opts, conflict.ID, SideCloud, 1); err != nil {
 		t.Fatal(err)
 	}
 	if got, readErr := os.ReadFile(filepath.Join(opts.LocalDir, "a")); readErr != nil || string(got) != "old cloud" {

@@ -350,7 +350,8 @@ func TestSystemdRejectsUnsearchedUnitDirectory(t *testing.T) {
 	}
 }
 
-func TestDesktopChanges(t *testing.T) {
+func desktopFixture(t *testing.T) (*Setup, *Systemd, string, Request) {
+	t.Helper()
 	dir := t.TempDir()
 	manager, err := NewSystemd(dir, filepath.Join(dir, "groved"))
 	if err != nil {
@@ -375,6 +376,12 @@ func TestDesktopChanges(t *testing.T) {
 	if err := privatefs.WriteJSON(s.recordPath(), record{Version: 2, Complete: true, Prepared: true, ProfileDir: profile, RegistryDir: registry, Request: req}); err != nil {
 		t.Fatal(err)
 	}
+	return s, manager, profile, req
+}
+
+func TestDesktopChanges(t *testing.T) {
+	s, manager, profile, req := desktopFixture(t)
+	dir := s.dir
 	state := syncengine.State{Version: 2, Binding: syncengine.Binding{RemoteRoot: req.RootID, LocalDir: req.Destination, TokenFile: s.token()}}
 	save := func() {
 		if err := privatefs.WriteJSON(filepath.Join(profile, "state.json"), state); err != nil {

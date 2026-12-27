@@ -44,26 +44,40 @@ func (s Service) ConflictDetails(ctx context.Context, opts Options, id string) (
 		if conflict.ID != id {
 			continue
 		}
-		detail := ConflictDetail{ID: conflict.ID, Path: conflict.Path}
-		if conflict.Deletion {
-			detail.Candidates = []ConflictCandidateView{{Ordinal: 0, Side: SideLocal, Description: "deletion", Selected: conflict.SelectedSide == SideLocal}}
-			if conflict.SelectedSide == SideCloud {
-				detail.Candidates = append(detail.Candidates, ConflictCandidateView{Ordinal: 1, Side: SideCloud, Description: "remote tree", Selected: true})
-			} else {
-				detail.Candidates = append(detail.Candidates, ConflictCandidateView{Ordinal: 1, Side: SideCloud, Description: "remote tree"})
-			}
-			return detail, nil
-		}
-		detail.Candidates = append(detail.Candidates, ConflictCandidateView{Ordinal: 0, Side: SideLocal, Size: conflict.LocalSize, Selected: conflict.SelectedSide == SideLocal})
-		for i, candidate := range conflictCandidates(conflict) {
-			detail.Candidates = append(detail.Candidates, ConflictCandidateView{Ordinal: i + 1, Side: SideCloud, ModifiedTime: candidate.ModifiedTime, Size: candidate.Size, Selected: conflict.SelectedSide == SideCloud && conflict.SelectedCandidate == i+1})
-		}
-		return detail, nil
+		return conflict.Detail(), nil
 	}
 	return ConflictDetail{}, errors.New("pending conflict not found")
 }
 
+// Detail omits private staging paths and provider identifiers.
+func (c Conflict) Detail() ConflictDetail {
+	d := ConflictDetail{ID: c.ID, Path: c.Path}
+	local := ConflictCandidateView{Side: SideLocal, Size: c.LocalSize, Selected: c.SelectedSide == SideLocal}
+	if c.Deletion {
+		local.Description = "deletion"
+		d.Candidates = []ConflictCandidateView{local, {Side: SideCloud, Ordinal: 1, Description: "remote tree", Selected: c.SelectedSide == SideCloud}}
+		return d
+	}
+	d.Candidates = append(d.Candidates, local)
+	for i, candidate := range conflictCandidates(c) {
+		d.Candidates = append(d.Candidates, ConflictCandidateView{Ordinal: i + 1, Side: SideCloud, ModifiedTime: candidate.ModifiedTime, Size: candidate.Size, Selected: c.SelectedSide == SideCloud && c.SelectedCandidate == i+1})
+	}
+	return d
+}
+
 func (s Service) ResolveConflict(ctx context.Context, opts Options, id string, side ConflictSide, candidateOrdinal int) error {
+	return s.resolveConflict(ctx, opts, id, side, candidateOrdinal, false)
+}
+
+// ResolveReviewedConflict requires the exact ordinal displayed by Detail.
+func (s Service) ResolveReviewedConflict(ctx context.Context, opts Options, id string, side ConflictSide, ordinal int) error {
+	return s.resolveConflict(ctx, opts, id, side, ordinal, true)
+}
+
+func (s Service) resolveConflict(ctx context.Context, opts Options, id string, side ConflictSide, candidateOrdinal int, reviewed bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if id == "" || (side != SideLocal && side != SideCloud) || candidateOrdinal < 0 || (side == SideLocal && candidateOrdinal != 0) {
 		return errors.New("invalid conflict resolution")
 	}
@@ -75,6 +89,22 @@ func (s Service) ResolveConflict(ctx context.Context, opts Options, id string, s
 	if conflict == nil {
 		_ = lock.Close()
 		return errors.New("pending conflict not found")
+	}
+	if reviewed {
+		recovering := state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || !state.PopulationComplete
+		partial := state.Selection != nil && (state.Selection.Mode != "all" || state.Selection.RestoreAllPending)
+		if recovering || partial || conflict.SelectedSide != "" {
+			_ = lock.Close()
+			return errors.New("conflict unavailable during recovery or partial sync")
+		}
+		choices := conflict.Detail().Candidates
+		if candidateOrdinal >= len(choices) || choices[candidateOrdinal].Side != side {
+			_ = lock.Close()
+			return errors.New("choose an available conflict version")
+		}
+		if conflict.Deletion {
+			candidateOrdinal = 0
+		}
 	}
 	if !conflict.Deletion && conflict.Baseline.RemoteID == "" && side == SideLocal {
 		_ = lock.Close()
@@ -210,6 +240,10 @@ func (s Service) ResolveConflict(ctx context.Context, opts Options, id string, s
 			return errors.New("unrelated local changes prevent cloud restoration")
 		}
 		state = candidate
+	}
+	if err = ctx.Err(); err != nil {
+		_ = lock.Close()
+		return err
 	}
 	if err = saveState(canonical.ProfileDir, state); err != nil {
 		_ = lock.Close()
