@@ -252,9 +252,6 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 	engine := s.engine
 	engine.RegistryDir = saved.RegistryDir
 	if req.TwoWay {
-		if req.FolderIDs != nil {
-			return errors.New("two-way sync requires the entire chosen root")
-		}
 		token, err := auth.LoadRecord(s.token())
 		scope, _ := auth.Scope("read-write")
 		if err != nil || !slices.Contains(token.Scopes, scope) {

@@ -34,6 +34,9 @@ func (e *executor) recoverUpload(ctx context.Context) error {
 	if j.Phase == "committed" {
 		return e.cleanupRecoveredUpload(ctx, j)
 	}
+	if err := e.verifyWriteParent(ctx, j.Operation.Entry); err != nil {
+		return err
+	}
 	if j.StagePath != "" {
 		if err := verifyPrivateStageContext(ctx, e.profileDir, j.StagePath, j.StageIdentity, j.StageSHA256, j.StageMD5, j.StageSize); err != nil {
 			if ctx.Err() != nil {

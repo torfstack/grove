@@ -229,9 +229,6 @@ func ValidateProfileConfig(cfg Config, summary syncengine.ProfileSummary) error 
 			return configError("cannot inspect reserved record")
 		}
 	}
-	if cfg.Desktop && cfg.Mode == ModeTwoWay && summary.Selection != nil && (summary.Selection.Mode != "all" || summary.Selection.RestoreAllPending) {
-		return configError("two-way requires complete root")
-	}
 	if cfg.Mode == ModeTwoWay && !summary.PopulationComplete {
 		return configError("two-way requires populated profile")
 	}

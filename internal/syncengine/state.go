@@ -65,6 +65,9 @@ func validateState(s State, binding Binding) (State, error) {
 			if id == "" || ids[id] {
 				return State{}, errors.New("invalid selection identity")
 			}
+			if _, ok := s.Selection.Subtrees[id]; !ok {
+				return State{}, errors.New("missing selection subtree")
+			}
 			ids[id] = true
 		}
 		for id, subtree := range s.Selection.Subtrees {

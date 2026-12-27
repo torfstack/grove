@@ -194,7 +194,10 @@ func buildSelectionRestorationPlan(remote Snapshot, local []LocalEntry, state St
 
 func BuildDeletionResolutionPlan(remote Snapshot, local []LocalEntry, state State, id string) (Plan, error) {
 	c := findConflict(state.Conflicts, id)
-	if c == nil || !c.Deletion || c.SelectedSide != SideLocal {
+	if err := state.verifyRoots(remote, local); err != nil {
+		return Plan{}, err
+	}
+	if c == nil || !c.Deletion || c.SelectedSide != SideLocal || !state.writablePath(c.Path) {
 		return Plan{}, errors.New("selected deletion conflict is missing")
 	}
 	for _, entry := range local {
@@ -262,6 +265,9 @@ func BuildRestorationPlan(remote Snapshot, local []LocalEntry, state State) (Pla
 }
 
 func BuildTwoWayPlan(remote Snapshot, local []LocalEntry, state State) (Plan, error) {
+	if err := state.verifyRoots(remote, local); err != nil {
+		return Plan{}, err
+	}
 	if state.ConflictPolicy != "" {
 		if err := validateConflictPolicy(state.ConflictPolicy); err != nil {
 			return Plan{}, err
@@ -298,13 +304,16 @@ func BuildTwoWayPlan(remote Snapshot, local []LocalEntry, state State) (Plan, er
 	plan := Plan{Operations: append([]Operation(nil), cloudPlan.Operations...)}
 	deletionRoots := missingDeletionRoots(localByPath, state.Completed)
 	for _, root := range deletionRoots {
+		if !state.writablePath(root.Path) {
+			return Plan{}, errors.New("selected folder or ancestor missing locally")
+		}
 		subtree := baselineSubtree(state.Completed, root.Path)
 		entry, exists := remoteByID[root.RemoteID]
 		if !exists {
 			return Plan{}, errors.New("remote removal is unsupported")
 		}
 		liveSubtree := remoteDeletionSubtree(remote.Entries, entry.Path)
-		unchanged := remoteSubtreeMatches(remote.Entries, remoteByID, subtree, root, state)
+		unchanged := !state.partial() && remoteSubtreeMatches(remote.Entries, remoteByID, subtree, root, state)
 		plan.Operations = withoutSubtreeOperations(plan.Operations, subtree, root.Path, entry.Path)
 		if pending := deletionConflictForPath(state.Conflicts, root.Path); pending != nil {
 			if sameDeletionRemoteSubtree(pending.DeletionRemoteSubtree, liveSubtree) {

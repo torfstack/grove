@@ -19,6 +19,9 @@ func (e *executor) trash(ctx context.Context, op Operation) error {
 	if e.mutation == nil {
 		return errors.New("two-way sync requires a mutation-capable Drive API")
 	}
+	if e.state.partial() && (op.Conflict == nil || op.Conflict.SelectedSide != SideLocal || !op.Conflict.Deletion) {
+		return errors.New("selected deletion requires confirmation")
+	}
 	if len(op.Before) == 0 || op.Before[0].RemoteID != op.Entry.Remote.ID || len(op.RemoteSubtree) == 0 {
 		return errors.New("trash operation has no tracked baseline")
 	}
@@ -34,7 +37,7 @@ func (e *executor) trash(ctx context.Context, op Operation) error {
 	if err := e.journal(Journal{Operation: op, Phase: "intent"}); err != nil {
 		return err
 	}
-	snapshot, err := Scan(ctx, e.api, e.remoteRoot)
+	snapshot, err := e.state.scan(ctx, e.api, e.remoteRoot)
 	if err != nil {
 		return e.retireUnsentTrash(err)
 	}
@@ -45,6 +48,9 @@ func (e *executor) trash(ctx context.Context, op Operation) error {
 	root, ok := remoteByID[op.Entry.Remote.ID]
 	if !ok || root.Path != op.Entry.Path || !sameDeletionRemoteSubtree(op.RemoteSubtree, remoteDeletionSubtree(snapshot.Entries, op.Entry.Path)) {
 		return e.retireUnsentTrash(errPendingRemoteChanged)
+	}
+	if err := e.verifyWriteParent(ctx, op.Entry); err != nil {
+		return e.retireUnsentTrash(err)
 	}
 	if err := e.currentRemote(ctx, op.Entry); err != nil {
 		return e.retireUnsentTrash(err)

@@ -119,7 +119,7 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 	}
 	opts.recordActivity = s.RecordActivity
 	opts.progress = s.Progress
-	opts.TwoWay = twoWay
+	opts.TwoWay = twoWay && !state.Selection.NeedsDownload()
 	registry := s.RegistryDir
 	if registry == "" {
 		registry, err = registryPath()
@@ -132,7 +132,7 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 		open = defaultOpenAPI
 	}
 	access := "read-only"
-	if twoWay {
+	if opts.TwoWay {
 		access = "read-write"
 	}
 	return runLocked(ctx, opts, registry, state, false, false, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })

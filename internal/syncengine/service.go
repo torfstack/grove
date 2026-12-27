@@ -124,11 +124,11 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	}
 	partial := state.Selection != nil && state.Selection.Mode == "include"
 	if opts.TwoWay || opts.deletionResolutionID != "" {
-		if partial {
-			return result, errors.New("two-way sync is not yet available for partial selection")
+		if partial && ((!state.PopulationComplete && opts.deletionResolutionID == "") || state.Selection.Revision == 0) {
+			return result, errors.New("two-way sync requires a populated selection")
 		}
-		if state.Selection != nil && state.Selection.RestoreAllPending {
-			return result, errors.New("run download-only sync to reconcile the full selection before two-way sync")
+		if state.Selection.NeedsDownload() {
+			return result, errors.New("run download-only sync to reconcile the selection before two-way sync")
 		}
 	}
 	if err = ctx.Err(); err != nil {
@@ -163,12 +163,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, errors.New("two-way sync requires a mutation-capable Drive API")
 		}
 	}
-	var snapshot Snapshot
-	if partial {
-		snapshot, err = scanSelectedFolders(ctx, api, opts.RemoteRoot, state.Selection.FolderIDs)
-	} else {
-		snapshot, err = Scan(ctx, api, opts.RemoteRoot)
-	}
+	snapshot, err := state.scan(ctx, api, opts.RemoteRoot)
 	if err != nil {
 		return result, err
 	}
@@ -266,18 +261,18 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 		}
 	}
 	restoring := restorationScope(state.Selection, snapshot)
+	planningState := state
+	if partial {
+		planningState = scopedBaseline(state, snapshot, includes)
+	}
 	var plan Plan
 	if opts.deletionResolutionID != "" {
-		plan, err = BuildDeletionResolutionPlan(snapshot, local, state, opts.deletionResolutionID)
+		plan, err = BuildDeletionResolutionPlan(snapshot, local, planningState, opts.deletionResolutionID)
 	} else if opts.TwoWay {
-		plan, err = BuildTwoWayPlan(snapshot, local, state)
+		plan, err = BuildTwoWayPlan(snapshot, local, planningState)
 	} else if !state.PopulationComplete && len(state.Conflicts) > 0 {
-		plan, err = BuildRestorationPlan(snapshot, local, state)
+		plan, err = BuildRestorationPlan(snapshot, local, planningState)
 	} else {
-		planningState := state
-		if partial {
-			planningState = scopedBaseline(state, snapshot, includes)
-		}
 		if restoring != nil {
 			plan, err = buildSelectionRestorationPlan(snapshot, local, planningState, restoring)
 		} else {
@@ -315,7 +310,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 				return result, err
 			}
 		}
-		if err = probeDestination(root, probeSnapshot(snapshot, state.Completed), &state, save); err != nil {
+		if err = probeDestination(root, probeSnapshot(snapshot, planningState.Completed), &state, save); err != nil {
 			return result, err
 		}
 	}
@@ -334,15 +329,20 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			if partialLocalResolution {
 				result.Trashed += len(op.RemoteSubtree)
 			}
-			snapshot, err = Scan(ctx, api, opts.RemoteRoot)
+			snapshot, err = state.scan(ctx, api, opts.RemoteRoot)
 			if err != nil {
 				return result, err
 			}
-			local, err = scanLocal(ctx, root, nil)
+			planningState = state
+			if partial {
+				includes = selectedLocalScope(snapshot, state.Selection.FolderIDs)
+				planningState = scopedBaseline(state, snapshot, includes)
+			}
+			local, err = scanLocalScope(ctx, root, nil, includes)
 			if err != nil {
 				return result, err
 			}
-			plan, err = BuildRestorationPlan(snapshot, local, state)
+			plan, err = BuildRestorationPlan(snapshot, local, planningState)
 			if err != nil {
 				return result, err
 			}
@@ -354,7 +354,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 					break
 				}
 			}
-			if err = probeDestination(root, probeSnapshot(snapshot, state.Completed), &state, save); err != nil {
+			if err = probeDestination(root, probeSnapshot(snapshot, planningState.Completed), &state, save); err != nil {
 				return result, err
 			}
 			completed = trackTransfers(plan, state.Conflicts, opts.progress)

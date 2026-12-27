@@ -103,7 +103,7 @@ drives, symlinks, and incompatible names. After initial population, the same com
 and follows safe file/folder renames and moves. Local edits, unexpected local
 entries, remote removals, type changes, occupied move targets, and cyclic
 rearrangements stop preflight and preserve content. A missing tracked path still
-stops the default download-only path. On a populated profile, explicit
+stops the default download-only path. On a populated whole-root profile,
 `sync --two-way` treats missing tracked files and folders as deletion intent and
 moves unchanged remote items to Drive Trash. It verifies a deleted folder's full
 tracked subtree and trashes the topmost folder once. Changed or expanded remote
@@ -144,6 +144,19 @@ there is no reset command yet. Keep the profile and registry records together
 rather than deleting them to bypass a conflict.
 
 ## Two-way sync and conflict recovery
+
+Choose subfolders during the initial download with repeated `--include-folder`
+flags or change them with `grove select-folders`. After adding folders or
+returning to the entire root, run a download without `--two-way` first.
+The daemon does this automatically. Save local edits elsewhere if they
+block reconciliation. Excluded files stay on disk and keep their baseline.
+
+In selected-folder mode, only descendants of selected folders can upload.
+A local move into the selection counts as an addition. A missing tracked
+item may have moved out, so Grove requires explicit deletion review even
+when Drive is unchanged. Choose cloud to restore it or local to move the
+reviewed Drive item to Trash. Restore a missing selected folder or deselect
+it. Tracked Drive moves and removals block sync until reconciled.
 
 On a populated profile, `sync --two-way` explicitly enables local additions,
 content uploads, and safe local deletion propagation using read-write
@@ -355,10 +368,9 @@ mise run build-desktop
 Keep `grove-desktop` and `groved` in the same directory. To set up sync,
 choose download-only (default) or two-way sync, select a Google Desktop app OAuth client JSON, sign in through your browser,
 then choose a Drive root, a folder scope, and an empty local destination.
-Two-way requires read-write access and syncs the entire chosen root. Keep
+Two-way requires read-write access and supports either scope. Keep
 Grove open for the initial download. Retry setup after interruption. Only
-after population completes can the daemon upload local changes. For selected
-subfolders use download-only. Reconnect before setup to change direction.
+after population completes can the daemon upload local changes. Reconnect before setup to change direction.
 The status window shows pending file counts during planned daemon transfers,
 the last attempt and next scheduled check, and relative paths for recovery
 and up to five conflicts when the profile is available. Counts include the
@@ -382,8 +394,7 @@ finish restoring files before uploads continue.
 
 With a new desktop profile and the service running, open **Settings** to
 change the interval in seconds, start at login, direction or folder selection.
-Save each change separately. For uploads, select the entire root, finish a
-download and grant write access. Returning to download only keeps the Google
+Save each change separately. For uploads, finish a download and grant write access. Returning to download only keeps the Google
 grant. Deselected folders remain on disk.
 
 Use **Pause sync**, **Resume sync** or **Sync now** in the window or integrated

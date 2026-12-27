@@ -18,7 +18,7 @@
         <legend>Sync direction</legend>
         <label><input type="radio" name="direction" checked> Download only · read-only access</label>
         <label><input type="radio" name="direction" id="two-way"> Two-way · read and write access</label>
-        <p>Two-way sync downloads the entire chosen root first. Local changes can then modify files on Google Drive.</p>
+        <p>Two-way sync downloads your chosen folders first. Local changes can then modify files on Google Drive.</p>
       </fieldset>
       <button id="connect" class="primary">Choose client and sign in</button>
       <button id="cancel-signin" hidden>Cancel sign-in</button>
@@ -127,7 +127,7 @@
       <div class="card" id="folder-editor" hidden>
         <label><input id="whole" type="checkbox">Sync the entire root</label>
         <ul id="choices"></ul>
-        <p>Unselected folders stay on disk. Selecting a parent includes its subfolders.</p>
+        <p>Unselected folders stay on disk. Selecting a parent includes its subfolders. Newly selected folders must finish downloading before uploads resume.</p>
         <button id="folders-save">Save folders</button>
       </div>
       <button id="settings-back">Back to status</button>
