@@ -1,5 +1,9 @@
 # Project status
 
+## Desktop conflict review
+
+[GROV-5](https://torfstack.atlassian.net/browse/GROV-5) adds [conflict review](spec/000024-desktop-conflicts-design.md), explicit confirmation and download recovery after interrupted restoration. The desktop uses the [shared settings lease](decisions/0025-desktop-conflict-resolution.md). Fake Drive tests cover stale and canceled choices and interrupted restoration. The window flow was checked with a mock bridge. Live Google Drive and visual desktop verification remain outstanding.
+
 ## Linux desktop controls
 
 [GROV-4](https://torfstack.atlassian.net/browse/GROV-4), [GROV-10](https://torfstack.atlassian.net/browse/GROV-10) and [GROV-11](https://torfstack.atlassian.net/browse/GROV-11) add [settings and scheduling controls](spec/000023-desktop-controls-design.md). Use matching desktop and daemon builds with a newly provisioned desktop profile. The isolated Linux user-manager test covers settings and pause/resume with a fake Drive provider. Live Google reauthorization and visual tray testing remain unverified.

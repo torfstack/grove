@@ -37,3 +37,6 @@ dd:last-child { margin-bottom: 0; }
 #error { color: light-dark(#a32a25, #ffaeaa); }
 input[type="number"] { width: 7rem; font: inherit; padding: .4rem; }
 #choices label { overflow-wrap: anywhere; }
+#conflict-list article { overflow-wrap: anywhere; }
+#conflict-list h2 { font-size: 1.15rem; margin-top: 0; }
+#conflict-list button { display: block; width: 100%; text-align: left; margin: .55rem 0; }

@@ -29,9 +29,10 @@ func (m *Systemd) settings(ctx context.Context, saved record) (daemon.Config, bo
 }
 
 type Change struct {
-	Action    string
-	Seconds   int64
-	FolderIDs []string
+	Action     string
+	Resolution *Resolution
+	Seconds    int64
+	FolderIDs  []string
 }
 
 func (s *Setup) Change(ctx context.Context, c Change) (err error) {
@@ -75,6 +76,26 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 	summary, err := engine.InspectProfile(ctx, cfg.ProfileDir)
 	if err != nil || summary.Binding != (syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token()}) {
 		return errors.New("cannot verify the sync profile")
+	}
+	if c.Action == "restore" {
+		if cfg.Mode != daemon.ModeTwoWay || cfg.Paused || summary.PopulationComplete {
+			return errors.New("no active interrupted restoration")
+		}
+		_, err := engine.RunExisting(ctx, cfg.ProfileDir, summary.Binding, false)
+		return err
+	}
+	if c.Action == "resolve" {
+		if cfg.Mode != daemon.ModeTwoWay || cfg.Paused {
+			return errors.New("resolution requires active two-way sync")
+		}
+		if c.Resolution == nil || !c.Resolution.Confirmed {
+			return errors.New("confirm the selected version first")
+		}
+		choice := c.Resolution
+		if err := engine.ResolveReviewedConflict(ctx, profileOptions(saved, s.token()), choice.ID, choice.Side, choice.Ordinal); err != nil {
+			return errors.New("cannot verify resolution. Check sync status and review the current versions before retrying")
+		}
+		return nil
 	}
 	if summary.RecoveryPending || summary.ConflictCount != 0 || !summary.PopulationComplete {
 		return errors.New("finish the initial download and resolve recovery or conflicts first")

@@ -22,7 +22,7 @@ let needsRoot = false;
 let busy = false;
 
 function show(page) {
-  for (const id of ["signin", "setup", "review", "status", "settings"]) el(id).hidden = id !== page;
+  for (const id of ["signin", "setup", "review", "status", "settings", "conflicts", "confirm-resolution"]) el(id).hidden = id !== page;
 }
 const folders = () => tree?.Folders ?? [];
 const path = (id) => byID.get(id)?.Path ?? "";
@@ -198,14 +198,18 @@ async function status() {
     }
   }
   const profile = view.Sync.profile;
-  if (profile?.recovery_pending) {
+  const restoring = view.Stage === "ready" && view.TwoWay && profile?.population_complete === false;
+  el("restore").hidden = !restoring || !active || view.Paused;
+  el("conflicts-open").hidden = view.Stage !== "ready" || !profile?.conflict_count;
+  if (restoring) {
+    messages.push("An interrupted restore needs a download before uploads can continue. Resume sync and use Resume download.");
+  } else if (profile?.recovery_pending) {
     rows.push(["Recovery pending", view.RecoveryPath || "Profile operation"]);
     messages.push("Keep affected files in place. Grove will retry recovery on the next sync.");
   }
   if (profile?.conflict_count) {
     rows.push(["Unresolved conflicts", profile.conflict_count]);
     for (const path of view.ConflictPaths ?? []) rows.push(["Conflict", path]);
-    messages.push("Run grove conflicts list for this profile to review all conflicts.");
   }
   if (view.Stage !== "ready" && view.Stage !== "error") messages.push("Setup is incomplete.");
   details("status-details", rows);
@@ -333,3 +337,86 @@ void action("Loading Grove…", status);
 setInterval(() => {
   if (!busy && !el("status").hidden) void status().catch(() => {});
 }, 4000);
+
+el("restore").onclick = () => action("Resuming download…", async () => {
+  try {
+    await call("Change", {Action: "restore"});
+  } finally {
+    await status();
+  }
+});
+el("conflicts-back").onclick = () => action("", status);
+el("conflicts-open").onclick = () => action("Reading conflicts…", async () => {
+  ++revision;
+  const view = await call("Status");
+  const reviews = await call("Conflicts");
+  const list = el("conflict-list");
+  list.replaceChildren();
+  const profile = view.Sync.profile;
+  const ready = view.TwoWay && !view.Paused && view.Service === "active" &&
+    view.Sync.owner === "active" && profile?.population_complete && !profile.recovery_pending;
+  el("conflicts-help").textContent = !reviews.length ? "No conflicts remain." : ready
+    ? "Choose a version to review its effect before confirming."
+    : "Review only. Resume two-way sync and finish any pending recovery before choosing a version.";
+  for (const review of reviews) {
+    const card = document.createElement("article");
+    card.className = "card";
+    const heading = document.createElement("h2");
+    heading.textContent = review.Detail.path;
+    card.append(heading);
+    if (review.Deletion) {
+      const tree = document.createElement("ul");
+      for (const path of review.DrivePaths ?? []) {
+        const item = document.createElement("li");
+        item.textContent = path;
+        tree.append(item);
+      }
+      card.append("Affected Drive items", tree);
+    }
+    for (const candidate of review.Detail.candidates) {
+      const local = candidate.side === "local";
+      const choice = document.createElement("button");
+      const name = local ? "Local file" : "Drive version " + candidate.ordinal;
+      const label = review.Deletion
+        ? (local ? "Keep local deletion" : "Restore from Drive")
+        : [name, candidate.size.toLocaleString() + " bytes", candidate.modified_time].filter(Boolean).join(" · ");
+      choice.textContent = label + (candidate.selected ? " (selected)" : "");
+      choice.disabled = !ready || review.Pending || (local && !review.LocalAllowed);
+      choice.onclick = () => confirmResolution(review, candidate, label, choice);
+      card.append(choice);
+    }
+    if (!review.LocalAllowed) card.append("Both files were added independently. Only the Drive version can be kept here.");
+    if (review.Pending) card.append("A choice is already recorded. Check sync status before continuing.");
+    list.append(card);
+  }
+  show("conflicts");
+  el("conflicts-back").focus();
+});
+
+function confirmResolution(review, candidate, label, choice) {
+  const local = candidate.side === "local";
+  const rows = [["Path", review.Detail.path], ["Keep", label]];
+  for (const path of review.DrivePaths ?? []) rows.push(["Affected Drive item", path]);
+  details("resolution-details", rows);
+  el("resolution-effect").textContent = review.Deletion
+    ? (local ? "Move the listed Drive item and all its contents to Trash." : "Download the Drive version and restore the deleted items locally.")
+    : (local ? "Replace the Drive file with your local version." : "Replace your local file with this Drive version. Choosing an older version can also overwrite the current Drive file.");
+  el("resolution-cancel").onclick = () => {
+    if (busy) return;
+    show("conflicts");
+    choice.focus();
+  };
+  el("resolution-apply").onclick = () => action("Checking versions and syncing…", async () => {
+    try {
+      await call("Change", {Action: "resolve", Resolution: {
+        ID: review.Detail.id, Side: candidate.side, Ordinal: candidate.ordinal, Confirmed: true,
+      }});
+    } finally {
+      el("resolution-apply").onclick = null;
+      show("status");
+      await status();
+    }
+  });
+  show("confirm-resolution");
+  el("resolution-cancel").focus();
+}

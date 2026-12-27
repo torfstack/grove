@@ -60,8 +60,26 @@
       </div>
       <dl id="status-details"></dl>
       <p id="status-message" role="status"></p>
+      <button id="conflicts-open" hidden>Review conflicts</button>
+      <button id="restore" hidden>Resume download</button>
       <button id="retry" class="primary" hidden>Retry setup</button>
       <button id="edit" hidden>Edit setup choices</button>
+    </section>
+    <section id="conflicts" hidden>
+      <h1>Review conflicts</h1>
+      <button id="conflicts-back">Back to status</button>
+      <p id="conflicts-help"></p>
+      <div id="conflict-list"></div>
+    </section>
+    <section id="confirm-resolution" hidden>
+      <h1>Confirm resolution</h1>
+      <dl id="resolution-details"></dl>
+      <p id="resolution-effect"></p>
+      <p>Grove will run a sync, which may also apply other pending changes. This choice can’t be undone in Grove.</p>
+      <div class="row">
+        <button id="resolution-cancel">Cancel</button>
+        <button id="resolution-apply" class="primary">Confirm and sync</button>
+      </div>
     </section>
     <section id="settings" hidden>
       <h1>Sync settings</h1>

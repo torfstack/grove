@@ -365,6 +365,14 @@ and up to five conflicts when the profile is available. Counts include the
 current file. A file added after scanning may appear on the next check.
 Keep the OAuth client JSON in place so Grove can refresh access later.
 
+Open **Review conflicts** to see all affected paths and choose a local or
+Drive version. For local deletions, check every affected Drive item before
+confirming a move to Trash. Selecting an older Drive version can replace the
+current Drive file. **Cancel** leaves the choice unrecorded. **Confirm and
+sync** can also apply other pending changes. Resume two-way sync before
+confirming. If a cloud restore is interrupted, use **Resume download** to
+finish restoring files before uploads continue.
+
 With a new desktop profile and the service running, open **Settings** to
 change the interval in seconds, start at login, direction or folder selection.
 Save each change separately. For uploads, select the entire root, finish a

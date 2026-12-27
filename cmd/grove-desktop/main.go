@@ -70,6 +70,10 @@ func (d *Desktop) Folders(ctx context.Context) (desktop.FolderSettings, error) {
 	return d.setup.Folders(ctx)
 }
 
+func (d *Desktop) Conflicts(ctx context.Context) ([]desktop.ConflictReview, error) {
+	return d.setup.Conflicts(ctx)
+}
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
