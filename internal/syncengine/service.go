@@ -13,9 +13,10 @@ import (
 )
 
 type Service struct {
-	Progress    func(PendingTransfers)
-	RegistryDir string
-	OpenAPI     func(context.Context, string, string) (drive.API, func() error, error)
+	RecordActivity bool
+	Progress       func(PendingTransfers)
+	RegistryDir    string
+	OpenAPI        func(context.Context, string, string) (drive.API, func() error, error)
 }
 
 func Run(ctx context.Context, opts Options) (Result, error) { return (Service{}).Run(ctx, opts) }
@@ -48,6 +49,7 @@ func (s Service) run(ctx context.Context, opts Options, prepare bool) (Result, e
 	if opts.TwoWay {
 		access = "read-write"
 	}
+	opts.recordActivity = s.RecordActivity
 	return runProfile(ctx, opts, registry, prepare, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })
 }
 
@@ -221,7 +223,14 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 		copy := *state.Transaction
 		recoveringTrash = &copy
 	}
-	if err = ex.recover(ctx, snapshot); err != nil {
+	activity := openActivity(opts.ProfileDir, opts.recordActivity)
+	defer activity.flush()
+	recovery := activity.recovering(state)
+	err = ex.recover(ctx, snapshot)
+	if recovery != nil {
+		recovery(err, false)
+	}
+	if err != nil {
 		return result, err
 	}
 	if recoveringTrash != nil && state.Transaction == nil {
@@ -313,7 +322,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	completed := trackTransfers(plan, state.Conflicts, opts.progress)
 	for index := 0; index < len(plan.Operations); index++ {
 		op := plan.Operations[index]
-		if err = ex.execute(ctx, op); err != nil {
+		if err = activity.execute(ctx, &ex, op); err != nil {
 			return result, err
 		}
 		if completed != nil {

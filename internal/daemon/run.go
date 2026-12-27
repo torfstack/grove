@@ -56,7 +56,7 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 	if ctx.Err() != nil {
 		return nil
 	}
-	service := syncengine.Service{RegistryDir: cfg.RegistryDir}
+	service := syncengine.Service{RegistryDir: cfg.RegistryDir, RecordActivity: cfg.Desktop}
 	if deps.InspectProfile == nil {
 		deps.InspectProfile = service.InspectProfile
 	}

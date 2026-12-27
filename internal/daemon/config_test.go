@@ -154,7 +154,7 @@ func TestValidateDaemonProfileConfig(t *testing.T) {
 	if err := ValidateProfileConfig(cfg, summary); err == nil {
 		t.Fatal("config inside destination accepted")
 	}
-	for _, name := range []string{"state.json", "profile.lock", "daemon.lock", "daemon-status.json"} {
+	for _, name := range []string{"state.json", "profile.lock", "daemon.lock", "daemon-status.json", "activity.json"} {
 		cfg.ConfigPath = filepath.Join(profile, name)
 		if err := ValidateProfileConfig(cfg, summary); err == nil {
 			t.Fatalf("reserved config accepted: %s", name)

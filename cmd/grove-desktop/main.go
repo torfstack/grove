@@ -74,6 +74,8 @@ func (d *Desktop) Conflicts(ctx context.Context) ([]desktop.ConflictReview, erro
 	return d.setup.Conflicts(ctx)
 }
 
+func (d *Desktop) Activity() ([]syncengine.Activity, error) { return d.setup.Activity() }
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)

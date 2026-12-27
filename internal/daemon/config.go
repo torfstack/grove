@@ -212,7 +212,7 @@ func ValidateProfileConfig(cfg Config, summary syncengine.ProfileSummary) error 
 	if err != nil {
 		return configError("cannot inspect config")
 	}
-	for _, name := range []string{"state.json", "profile.lock", "daemon.lock", "daemon-status.json"} {
+	for _, name := range []string{"state.json", "profile.lock", "daemon.lock", "daemon-status.json", "activity.json"} {
 		reserved := filepath.Join(cfg.ProfileDir, name)
 		canonical, err := privatefs.Canonical(reserved)
 		if err != nil {

@@ -1,5 +1,9 @@
 # Project status
 
+## Recent file activity
+
+[GROV-12](https://torfstack.atlassian.net/browse/GROV-12) adds [filterable activity](spec/000025-desktop-activity-design.md) for desktop-managed profiles. [Decision 26](decisions/0026-desktop-activity.md) describes the private history and retention limits. Update both desktop and daemon to collect future activity. Fake provider checks cover transfer and recovery results. The window was exercised with a mock bridge. Live Drive and graphical desktop checks remain outstanding.
+
 ## Desktop conflict review
 
 [GROV-5](https://torfstack.atlassian.net/browse/GROV-5) adds [conflict review](spec/000024-desktop-conflicts-design.md), explicit confirmation and download recovery after interrupted restoration. The desktop uses the [shared settings lease](decisions/0025-desktop-conflict-resolution.md). Fake Drive tests cover stale and canceled choices and interrupted restoration. The window flow was checked with a mock bridge. Live Google Drive and visual desktop verification remain outstanding.

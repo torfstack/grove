@@ -365,6 +365,13 @@ and up to five conflicts when the profile is available. Counts include the
 current file. A file added after scanning may appear on the next check.
 Keep the OAuth client JSON in place so Grove can refresh access later.
 
+Open **Recent activity** to filter file operations by direction and outcome.
+Grove stores up to 160 operations and 40 recent unchanged-file checks in
+the desktop profile’s private `activity.json`. Recording starts with the
+updated desktop and daemon. Interrupted entries have no confirmed result.
+A successful recovery can mean cleanup alone. Check the main status view
+for errors that happened before any file operation began.
+
 Open **Review conflicts** to see all affected paths and choose a local or
 Drive version. For local deletions, check every affected Drive item before
 confirming a move to Trash. Selecting an older Drive version can replace the

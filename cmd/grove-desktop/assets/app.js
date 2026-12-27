@@ -22,7 +22,7 @@ let needsRoot = false;
 let busy = false;
 
 function show(page) {
-  for (const id of ["signin", "setup", "review", "status", "settings", "conflicts", "confirm-resolution"]) el(id).hidden = id !== page;
+  for (const id of ["signin", "setup", "review", "status", "settings", "conflicts", "confirm-resolution", "activity"]) el(id).hidden = id !== page;
 }
 const folders = () => tree?.Folders ?? [];
 const path = (id) => byID.get(id)?.Path ?? "";
@@ -141,6 +141,7 @@ async function status() {
     return;
   }
   show("status");
+  el("activity-open").hidden = !["ready", "service"].includes(view.Stage);
   const last = view.Sync.last_recorded;
   const rows = [
     ["Sync direction", modeLabel(view.TwoWay)],
@@ -336,6 +337,7 @@ el("choose-folders").onclick = () => action("Loading folders…", async () => {
 void action("Loading Grove…", status);
 setInterval(() => {
   if (!busy && !el("status").hidden) void status().catch(() => {});
+  if (!busy && !el("activity").hidden) void refreshActivity();
 }, 4000);
 
 el("restore").onclick = () => action("Resuming download…", async () => {
@@ -420,3 +422,73 @@ function confirmResolution(review, candidate, label, choice) {
   show("confirm-resolution");
   el("resolution-cancel").focus();
 }
+
+const activityReasons = {
+  checksum: "Downloaded size or checksum did not match Drive",
+  unchanged: "File unchanged",
+  metadata: "Only metadata changed",
+  conflict: "Conflicting versions need review",
+  "remote-changed": "The Drive version changed",
+  missing: "Drive could not find this item",
+  rejected: "Drive rejected the change",
+  permission: "Permission denied",
+  timeout: "The operation timed out",
+  unverified: "Grove could not verify the result. Check sync status before retrying.",
+  recovery: "Recovery needs attention",
+  interrupted: "No final result was recorded",
+};
+const directions = {upload: "Upload", download: "Download", sync: "Sync", move: "Local move", trash: "Drive trash", recovery: "Recovery"};
+let activityRows = [];
+let activityRequest = 0;
+
+function renderActivity() {
+  const outcome = el("outcome-filter").value;
+  const direction = el("direction-filter").value;
+  const matches = activityRows.filter(row =>
+    (!outcome || row.outcome === outcome) && (!direction || row.direction === direction));
+  el("activity-info").textContent = !activityRows.length ? "No recorded file activity yet."
+    : !matches.length ? "No matching activity."
+    : "Showing " + matches.length + " of " + activityRows.length + " recent entries, newest first.";
+  const list = el("activity-list");
+  list.replaceChildren();
+  for (const row of matches) {
+    const item = document.createElement("li");
+    const file = document.createElement("strong");
+    file.textContent = row.path;
+    const when = document.createElement("time");
+    when.dateTime = row.time;
+    when.textContent = new Date(row.time).toLocaleString();
+    const result = document.createElement("span");
+    result.className = row.outcome;
+    result.textContent = directions[row.direction] + " · " + row.outcome;
+    item.append(file, result, when);
+    if (row.reason) {
+      const note = document.createElement("span");
+      note.textContent = activityReasons[row.reason];
+      item.append(note);
+    }
+    list.append(item);
+  }
+}
+
+async function refreshActivity() {
+  const request = ++activityRequest;
+  try {
+    const rows = await call("Activity");
+    if (request !== activityRequest || el("activity").hidden) return;
+    activityRows = rows ?? [];
+    renderActivity();
+  } catch {
+    if (request === activityRequest) el("activity-info").textContent = "Could not refresh activity. Displayed entries may be outdated.";
+  }
+}
+el("outcome-filter").onchange = el("direction-filter").onchange = renderActivity;
+el("activity-open").onclick = () => {
+  if (busy) return;
+  ++revision;
+  show("activity");
+  el("error").textContent = "";
+  el("activity-back").focus();
+  return refreshActivity();
+};
+el("activity-back").onclick = () => action("", status);
