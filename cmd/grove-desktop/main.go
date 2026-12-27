@@ -83,6 +83,7 @@ func main() {
 }
 
 func run() error {
+	openStatus := flag.Bool("status", false, "show sync status")
 	trayOnly := flag.Bool("tray-only", false, "show the status icon without opening a window")
 	flag.Parse()
 	if flag.NArg() != 0 {
@@ -129,9 +130,12 @@ func run() error {
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:       "org.grove.Desktop.p" + tray.Identity(config),
-			AdditionalData: map[string]string{"tray-only": strconv.FormatBool(*trayOnly)},
+			AdditionalData: map[string]string{"tray-only": strconv.FormatBool(*trayOnly), "status": strconv.FormatBool(*openStatus)},
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
 				if data.AdditionalData["tray-only"] != "true" {
+					if data.AdditionalData["status"] == "true" {
+						session.statusRequested.Store(true)
+					}
 					session.requestOpen()
 				}
 			},

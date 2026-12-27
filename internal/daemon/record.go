@@ -60,7 +60,7 @@ func validRecord(r Record) bool {
 			return false
 		}
 	case "failed":
-		if r.Reason != "sync_failed" {
+		if r.Reason != "sync_failed" && r.Reason != "authentication_required" {
 			return false
 		}
 	case "cancelled":

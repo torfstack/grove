@@ -148,6 +148,7 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 		}
 		deps.RunExisting = service.RunExisting
 	}
+	var alerts problemTracker
 	if err := save("starting"); err != nil {
 		return err
 	}
@@ -190,6 +191,10 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 					return errors.Join(stopErr, failed("sync_failed", runErr))
 				}
 				return stopErr
+			}
+			if cfg.Desktop && deps.Notify != nil && r.Outcome != "busy" {
+				profile, inspectErr := deps.InspectProfile(ctx, cfg.ProfileDir)
+				deps.Notify(alerts.update(&r, runErr, profile, inspectErr))
 			}
 			next := r.AttemptFinishedAt.Add(cfg.Interval)
 			r.NextAttemptAt = &next

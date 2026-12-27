@@ -36,6 +36,7 @@ type Record struct {
 }
 
 type Dependencies struct {
+	Notify             func(Problems)
 	CheckRemoteChanges func(context.Context, string, syncengine.Binding, string) (syncengine.RemoteChangesResult, error)
 	OpenWatcher        func(context.Context, string, Clock) (Watcher, error)
 	InspectProfile     func(context.Context, string) (syncengine.ProfileSummary, error)

@@ -205,3 +205,33 @@ func (t cancelRefreshTransport) RoundTrip(*http.Request) (*http.Response, error)
 	t.cancel(t.cause)
 	return nil, t.cause
 }
+
+func TestRejectedRefreshClassified(t *testing.T) {
+	scope, _ := Scope("read-only")
+	path, r := sessionRecord(t, scope)
+	r.Token.Expiry = time.Now().Add(-time.Hour)
+	if err := SaveRecord(path, r); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"error":"invalid_grant","error_description":"private details"}`)
+	}))
+	defer server.Close()
+	session, err := openSession(t.Context(), path, "read-only", oauth2.Endpoint{TokenURL: server.URL}, SaveRecord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close() }()
+	resp, err := session.HTTPClient.Get(server.URL)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	if !AuthorizationProblem(err) || strings.Contains(err.Error(), "private details") {
+		t.Fatalf("refresh classification failed")
+	}
+	if AuthorizationProblem(refreshError{cause: context.DeadlineExceeded}) {
+		t.Fatal("network timeout classified as expired authorization")
+	}
+}

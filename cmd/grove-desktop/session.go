@@ -15,15 +15,16 @@ import (
 )
 
 type desktopSession struct {
-	ctx          context.Context
-	cancel       context.CancelFunc
-	setup        *desktop.Setup
-	app          *application.App
-	window       *application.WebviewWindow
-	visible      bool
-	openRequests chan struct{}
-	windowReady  chan struct{}
-	openPending  atomic.Bool
+	ctx             context.Context
+	cancel          context.CancelFunc
+	setup           *desktop.Setup
+	app             *application.App
+	window          *application.WebviewWindow
+	visible         bool
+	openRequests    chan struct{}
+	windowReady     chan struct{}
+	openPending     atomic.Bool
+	statusRequested atomic.Bool
 
 	host    atomic.Bool
 	mu      sync.Mutex
@@ -68,6 +69,9 @@ func (s *desktopSession) attach(app *application.App) {
 					s.visible = true
 					s.window.Show()
 					s.window.Focus()
+					if s.statusRequested.Swap(false) {
+						s.window.ExecJS("window.dispatchEvent(new Event('grove-status'))")
+					}
 					s.ensureTray()
 				})
 			})

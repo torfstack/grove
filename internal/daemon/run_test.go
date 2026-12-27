@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/torfstack/grove/internal/drive"
 	"github.com/torfstack/grove/internal/privatefs"
 	"github.com/torfstack/grove/internal/syncengine"
 )
@@ -380,5 +381,38 @@ func TestDesktopScheduling(t *testing.T) {
 	}})
 	if err != nil || calls != 3 {
 		t.Fatalf("calls=%d err=%v", calls, err)
+	}
+}
+
+func TestOnlyDesktopReportsProblems(t *testing.T) {
+	for _, desktop := range []bool{false, true} {
+		path, profile, _ := daemonFixture(t, "download")
+		if desktop {
+			cfg, err := LoadConfig(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.Desktop = true
+			cfg.RegistryDir = t.TempDir()
+			if err := cfg.SaveDesktop(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		clock := &controlledClock{now: time.Now().UTC()}
+		clock.wait = func(ctx context.Context, _ time.Duration) error { cancel(); return ctx.Err() }
+		var got Problems
+		err := Run(ctx, path, Dependencies{Clock: clock, Notify: func(p Problems) { got = p },
+			RunExisting: func(context.Context, string, syncengine.Binding, bool) (syncengine.Result, error) {
+				return syncengine.Result{}, drive.ErrUnauthorized
+			}})
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		last, err := LoadRecord(profile)
+		if err != nil || last == nil || got.Authorization != desktop || (last.Reason == "authentication_required") != desktop {
+			t.Fatalf("desktop %v: wrong notification or status", desktop)
+		}
 	}
 }

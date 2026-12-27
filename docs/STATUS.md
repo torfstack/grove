@@ -1,5 +1,9 @@
 # Project status
 
+## Linux sync notifications
+
+[GROV-16](https://torfstack.atlassian.net/browse/GROV-16) adds [problem notifications](spec/000026-linux-notifications-design.md) for desktop-managed sync. [Decision 27](decisions/0027-linux-notifications.md) covers delivery and session lifetime. A private D-Bus fixture verifies actions, alert grouping and unavailable services. OAuth rejection uses a local test endpoint. A graphical desktop and live Google account remain untested.
+
 ## Recent file activity
 
 [GROV-12](https://torfstack.atlassian.net/browse/GROV-12) adds [filterable activity](spec/000025-desktop-activity-design.md) for desktop-managed profiles. [Decision 26](decisions/0026-desktop-activity.md) describes the private history and retention limits. Update both desktop and daemon to collect future activity. Fake provider checks cover transfer and recovery results. The window was exercised with a mock bridge. Live Drive and graphical desktop checks remain outstanding.

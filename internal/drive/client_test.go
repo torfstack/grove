@@ -263,3 +263,12 @@ func TestCancellationIdentityIsPrivate(t *testing.T) {
 type cancelReader struct{}
 
 func (cancelReader) Read([]byte) (int, error) { return 0, context.Canceled }
+
+func TestUnauthorizedDriveError(t *testing.T) {
+	client := NewClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 401, Body: io.NopCloser(strings.NewReader("private response"))}, nil
+	})}, ClientOptions{})
+	if _, err := client.Get(t.Context(), "private-id"); !errors.Is(err, ErrUnauthorized) || strings.Contains(err.Error(), "private") {
+		t.Fatal("missing redacted unauthorized error")
+	}
+}
