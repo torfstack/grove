@@ -2,7 +2,7 @@
 
 ## Profile ignore patterns
 
-[GROV-15](https://torfstack.atlassian.net/browse/GROV-15) adds [ignore patterns](spec/000028-ignore-patterns-design.md) to desktop settings and both sync directions. [Decision 29](decisions/0029-ignore-patterns.md) covers preview, retained data and deletion safeguards. Offline tests cover selected and whole-root transfers, stale previews, invalid patterns, retained edits, file and directory collisions, and re-inclusion. A mock bridge exercised preview and save. Live Drive and graphical desktop checks remain outstanding.
+[GROV-15](https://torfstack.atlassian.net/browse/GROV-15) adds [ignore patterns](spec/000028-ignore-patterns-design.md) to desktop settings and both sync directions. [Decision 29](decisions/0029-ignore-patterns.md) covers preview, retained data and deletion safeguards. Offline tests cover selected and whole-root transfers, stale previews, invalid patterns, retained edits, file and directory collisions, and re-inclusion. A mock bridge exercised preview and save. The Codex review of `391194a` identified a collision check running outside the selection. A regression test reproduces it and verifies that unselected paths are skipped first. Live Drive and graphical desktop checks remain outstanding.
 
 ## Two-way sync for selected folders
 

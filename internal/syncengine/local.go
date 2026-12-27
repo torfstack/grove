@@ -29,10 +29,16 @@ func scanLocalFiltered(ctx context.Context, root *os.Root, ignored map[string]bo
 		if path == "." {
 			return nil
 		}
+		if includes != nil && !includes(path) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
 		if folder, ok := hidden[path]; ok && folder != d.IsDir() {
 			return errors.New("file and folder collide at an ignored path")
 		}
-		if (includes != nil && !includes(path)) || rules.matches(path, d.IsDir()) {
+		if rules.matches(path, d.IsDir()) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}

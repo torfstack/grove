@@ -183,3 +183,39 @@ func TestIgnoreDirectoryCollision(t *testing.T) {
 		t.Fatal("ignored directory interpreted as file deletion")
 	}
 }
+
+func TestIgnoreCollisionOutsideSelection(t *testing.T) {
+	s, o, r := httpService(t)
+	ctx := t.Context()
+	other := r.files["folder"]
+	other.ID, other.Name = "other", "selected"
+	r.files["other"] = other
+	if _, err := s.Run(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	applyIgnore(t, s, o, "old/")
+	if err := s.ReplaceSelection(ctx, o.ProfileDir, []string{"other"}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(o.LocalDir, "old")
+	if err := os.Rename(path, path+"-saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("retained"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.put("new", "new", "other", "selected")
+	if _, err := s.Run(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	o.TwoWay = true
+	if _, err := s.Run(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(o.LocalDir, "selected", "new")); err != nil || string(data) != "selected" {
+		t.Fatal("selected download blocked")
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "retained" || r.mutations != 0 {
+		t.Fatal("changed excluded file")
+	}
+}
