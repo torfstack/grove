@@ -11,6 +11,8 @@ import (
 	"os"
 )
 
+var errDownloadMismatch = errors.New("download checksum or size mismatch")
+
 func (e *executor) stageDownload(ctx context.Context, entry Entry, path string) (string, error) {
 	f, err := e.root.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -53,7 +55,7 @@ func (e *executor) stageDownload(ctx context.Context, entry Entry, path string) 
 		return "", err
 	}
 	if counter.count != entry.Remote.Size || hex.EncodeToString(md5hash.Sum(nil)) != entry.Remote.MD5 {
-		return "", errors.New("download checksum or size mismatch")
+		return "", errDownloadMismatch
 	}
 	fresh, err := e.api.Get(ctx, entry.Remote.ID)
 	if err != nil {

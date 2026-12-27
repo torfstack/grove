@@ -90,6 +90,7 @@ func New(dir, stateDir string, authentication auth.Service, engine syncengine.Se
 		}
 		*path = canonical
 	}
+	engine.RecordActivity = true
 	return &Setup{dir: dir, stateDir: stateDir, auth: authentication, engine: engine, manager: manager}, nil
 }
 
@@ -311,6 +312,14 @@ func (s *Setup) canEdit(saved record) bool {
 	}
 	_, err := os.Lstat(filepath.Join(saved.ProfileDir, "state.json"))
 	return errors.Is(err, os.ErrNotExist)
+}
+
+func (s *Setup) Activity() ([]syncengine.Activity, error) {
+	saved, err := s.readRecord()
+	if err != nil || !saved.Prepared {
+		return nil, errors.New("desktop profile unavailable")
+	}
+	return syncengine.RecentActivity(saved.ProfileDir)
 }
 
 func (s *Setup) Status(ctx context.Context) Status {

@@ -842,6 +842,7 @@ func TestServiceUploadsLaterLocalEditsAgainstNewBaseline(t *testing.T) {
 	if err != nil || len(plan.Operations) != 1 || plan.Operations[0].Kind != OpUpload {
 		t.Fatalf("test did not produce an upload plan: plan=%+v err=%v local=%+v remote=%+v", plan, err, localSnapshot, snapshot)
 	}
+	service.RecordActivity = true
 	firstResult, runErr := service.Run(context.Background(), opts)
 	if runErr != nil {
 		t.Fatal(runErr)
@@ -854,6 +855,10 @@ func TestServiceUploadsLaterLocalEditsAgainstNewBaseline(t *testing.T) {
 	}
 	if _, err = service.Run(context.Background(), opts); err != nil {
 		t.Fatal(err)
+	}
+	rows, err := RecentActivity(profileDir)
+	if err != nil || len(rows) != 2 || rows[0].Path != "a" || rows[0].Direction != "upload" || rows[0].Outcome != "completed" {
+		t.Fatalf("upload history %+v %v", rows, err)
 	}
 	if string(api.data) != "second local edit" || api.file.HeadRevisionID != "rev-3" {
 		t.Fatalf("later local edit did not upload: data=%q remote=%+v", api.data, api.file)

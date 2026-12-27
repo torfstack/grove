@@ -113,6 +113,7 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 	if twoWay && !state.PopulationComplete {
 		return result, errors.New("two-way sync requires a populated profile")
 	}
+	opts.recordActivity = s.RecordActivity
 	opts.progress = s.Progress
 	opts.TwoWay = twoWay
 	registry := s.RegistryDir

@@ -40,3 +40,12 @@ input[type="number"] { width: 7rem; font: inherit; padding: .4rem; }
 #conflict-list article { overflow-wrap: anywhere; }
 #conflict-list h2 { font-size: 1.15rem; margin-top: 0; }
 #conflict-list button { display: block; width: 100%; text-align: left; margin: .55rem 0; }
+#activity-open { margin-top: .75rem; }
+#activity select { font: inherit; color: inherit; background: var(--surface); padding: .4rem; border: 1px solid var(--line); border-radius: 7px; }
+#activity-list { padding: 0; }
+#activity-list li { display: grid; grid-template-columns: 1fr auto; padding: .85rem 0; gap: .3rem .6rem; font-size: .9rem; }
+#activity-list strong, #activity-list span:last-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
+#activity-list strong { font-size: 1rem; }
+#activity-list time { color: var(--muted); }
+#activity-list .completed { color: var(--accent); }
+#activity-list .failed, #activity-list .interrupted { color: light-dark(#a32a25, #ffaeaa); }
