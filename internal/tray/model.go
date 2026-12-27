@@ -11,6 +11,9 @@ const (
 	ActionStop
 	ActionQuit
 	ActionOpen
+	ActionPause
+	ActionResume
+	ActionSync
 )
 
 type Sample struct {

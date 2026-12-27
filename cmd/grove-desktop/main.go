@@ -65,6 +65,11 @@ func (d *Desktop) Retry(ctx context.Context) error {
 }
 func (d *Desktop) Status(ctx context.Context) desktop.Status { return d.setup.Status(ctx) }
 
+func (d *Desktop) Change(ctx context.Context, c desktop.Change) error { return d.setup.Change(ctx, c) }
+func (d *Desktop) Folders(ctx context.Context) (desktop.FolderSettings, error) {
+	return d.setup.Folders(ctx)
+}
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)

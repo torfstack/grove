@@ -29,6 +29,7 @@ type OperationCounts struct {
 }
 
 type Observation struct {
+	Manual             bool                         `json:"manual,omitempty"`
 	Pending            *syncengine.PendingTransfers `json:"pending,omitempty"`
 	RemotePollInterval string                       `json:"remote_poll_interval"`
 	RemoteCheckedAt    *time.Time                   `json:"remote_checked_at"`
@@ -83,7 +84,7 @@ func Inspect(ctx context.Context, profileDir string, service syncengine.Service)
 		if record.RemotePollInterval > 0 {
 			remoteInterval = record.RemotePollInterval.String()
 		}
-		r.LastRecorded = &Observation{Pending: record.Pending, RemotePollInterval: remoteInterval, RemoteCheckedAt: record.RemoteCheckedAt, RemoteOutcome: record.RemoteOutcome, WatchLocal: record.WatchLocal, Mode: record.Mode, Interval: record.Interval.String(), Phase: record.Phase, Outcome: record.Outcome, UpdatedAt: record.UpdatedAt, AttemptStartedAt: record.AttemptStartedAt, AttemptFinishedAt: record.AttemptFinishedAt, NextAttemptAt: record.NextAttemptAt, Reason: record.Reason, Counts: OperationCounts{Downloaded: c.Downloaded, Uploaded: c.Uploaded, CreatedDirectories: c.CreatedDirectories, Skipped: c.Skipped, Updated: c.Updated, Moved: c.Moved, Trashed: c.Trashed}}
+		r.LastRecorded = &Observation{Manual: record.Manual, Pending: record.Pending, RemotePollInterval: remoteInterval, RemoteCheckedAt: record.RemoteCheckedAt, RemoteOutcome: record.RemoteOutcome, WatchLocal: record.WatchLocal, Mode: record.Mode, Interval: record.Interval.String(), Phase: record.Phase, Outcome: record.Outcome, UpdatedAt: record.UpdatedAt, AttemptStartedAt: record.AttemptStartedAt, AttemptFinishedAt: record.AttemptFinishedAt, NextAttemptAt: record.NextAttemptAt, Reason: record.Reason, Counts: OperationCounts{Downloaded: c.Downloaded, Uploaded: c.Uploaded, CreatedDirectories: c.CreatedDirectories, Skipped: c.Skipped, Updated: c.Updated, Moved: c.Moved, Trashed: c.Trashed}}
 	}
 	summary, err := service.InspectProfile(ctx, profile)
 	if errors.Is(err, privatefs.ErrLocked) {

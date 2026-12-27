@@ -312,3 +312,73 @@ func TestDaemonCancellationCause(t *testing.T) {
 		t.Fatalf("requested cancellation failed: %v", err)
 	}
 }
+
+func TestDesktopScheduling(t *testing.T) {
+	path, profile, _ := daemonFixture(t, "download")
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Desktop = true
+	cfg.RegistryDir = t.TempDir()
+	cfg.Paused = true
+	write := func() {
+		if err := cfg.SaveDesktop(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	clock := &controlledClock{now: time.Now().UTC()}
+	calls, waits := 0, 0
+	clock.wait = func(ctx context.Context, d time.Duration) error {
+		waits++
+		r, err := LoadRecord(profile)
+		if err != nil || r == nil {
+			t.Fatal("missing record")
+		}
+		switch waits {
+		case 1, 2:
+			if calls != waits-1 || r.Phase != "paused" || r.NextAttemptAt != nil {
+				t.Fatalf("pause failed %+v", r)
+			}
+			cfg.Paused = false
+			cfg.RequestID++
+			cfg.Mode = ModeTwoWay
+			cfg.Interval = 2 * time.Second
+			write()
+		case 3, 4:
+			if calls != 2 || r.Phase != "waiting" || r.RequestID != 2 {
+				t.Fatalf("unexpected schedule %+v", r)
+			}
+		case 5:
+			if calls != 3 || r.Manual {
+				t.Fatal("periodic scheduling did not resume")
+			}
+			cancel()
+			return ctx.Err()
+		default:
+			t.Fatal("unexpected wait")
+		}
+		clock.now = clock.now.Add(d)
+		return nil
+	}
+	err = Run(ctx, path, Dependencies{Clock: clock, RunExisting: func(_ context.Context, _ string, _ syncengine.Binding, twoWay bool) (syncengine.Result, error) {
+		calls++
+		if !twoWay || calls > 3 {
+			t.Fatal("unexpected attempt")
+		}
+		if _, err := cfg.LockSettings(); !errors.Is(err, privatefs.ErrLocked) {
+			t.Fatal("settings not locked during attempt")
+		}
+		if calls == 1 {
+			cfg.Paused = true
+			write()
+		}
+		return syncengine.Result{}, nil
+	}})
+	if err != nil || calls != 3 {
+		t.Fatalf("calls=%d err=%v", calls, err)
+	}
+}

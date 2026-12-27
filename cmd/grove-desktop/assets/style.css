@@ -35,3 +35,5 @@ dt { font-size: .9rem; }
 dd { margin: .25rem 0 .85rem; overflow-wrap: anywhere; }
 dd:last-child { margin-bottom: 0; }
 #error { color: light-dark(#a32a25, #ffaeaa); }
+input[type="number"] { width: 7rem; font: inherit; padding: .4rem; }
+#choices label { overflow-wrap: anywhere; }

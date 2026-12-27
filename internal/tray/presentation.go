@@ -44,6 +44,9 @@ func Reduce(previous Memory, sample Sample, service ServiceState, opts Options) 
 			mode = string(observed.Mode)
 		}
 		lines = append(lines, "Mode: "+mode)
+		if owner == "active" && phase == "paused" {
+			headline = "Paused"
+		}
 		if owner == "active" && phase == "syncing" {
 			headline = "Syncing (last recorded)"
 			v.IconName = "grove-syncing"
@@ -106,6 +109,14 @@ func Reduce(previous Memory, sample Sample, service ServiceState, opts Options) 
 	for i, line := range lines[1:] {
 		v.Rows = append(v.Rows, Row{ID: int32(10 + i), Label: line})
 	}
+	if opts.Control != nil && observed != nil && owner == "active" && sample.Err == nil {
+		paused := observed.Phase == "paused"
+		toggle := Row{ID: 112, Label: "Pause sync", Enabled: true, Action: ActionPause}
+		if paused {
+			toggle = Row{ID: 113, Label: "Resume sync", Enabled: true, Action: ActionResume}
+		}
+		v.Rows = append(v.Rows, toggle, Row{ID: 114, Label: "Sync now", Enabled: !paused, Action: ActionSync})
+	}
 	quitLabel := "Quit tray"
 	if opts.OpenWindow != nil {
 		v.Rows = append(v.Rows, Row{ID: 104, Label: "Open Grove", Enabled: true, Action: ActionOpen})
@@ -124,7 +135,7 @@ func Reduce(previous Memory, sample Sample, service ServiceState, opts Options) 
 }
 func safePhase(phase string) string {
 	switch phase {
-	case "starting", "syncing", "waiting", "stopping", "stopped":
+	case "starting", "syncing", "waiting", "paused", "stopping", "stopped":
 		return phase
 	default:
 		return "unknown"

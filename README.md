@@ -339,7 +339,7 @@ reconciliation keeps its existing deadline. The daemon
 does not resolve conflicts implicitly. Ownership/record/cleanup failures stop
 it with a nonzero exit. A [systemd user-service template and installation
 guide](contrib/systemd/README.md) supports background operation of existing
-profiles on Linux. Hot reload and macOS background installation remain future work.
+profiles on Linux. General CLI configuration reload and macOS background installation remain future work.
 
 
 ## Linux desktop setup and status
@@ -364,6 +364,18 @@ the last attempt and next scheduled check, and relative paths for recovery
 and up to five conflicts when the profile is available. Counts include the
 current file. A file added after scanning may appear on the next check.
 Keep the OAuth client JSON in place so Grove can refresh access later.
+
+With a new desktop profile and the service running, open **Settings** to
+change the interval in seconds, start at login, direction or folder selection.
+Save each change separately. For uploads, select the entire root, finish a
+download and grant write access. Returning to download only keeps the Google
+grant. Deselected folders remain on disk.
+
+Use **Pause sync**, **Resume sync** or **Sync now** in the window or integrated
+tray. Pausing lets the current attempt finish and persists across restarts.
+Resume checks for changes immediately. Sync now queues one request, even
+with repeated clicks. The daemon checks for requests every second while idle
+and restarts the normal interval after an attempt finishes.
 
 Setup stores its configuration and OAuth record under
 `$XDG_CONFIG_HOME/grove/desktop` (default `~/.config/grove/desktop`). The

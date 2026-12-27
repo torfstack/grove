@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -13,6 +14,7 @@ import (
 )
 
 type Options struct {
+	Control                           func(context.Context, Action) error
 	ProfileDir, Name, ServiceInstance string
 	OpenWindow, QuitWindow            func()
 	HostChanged                       func(bool)

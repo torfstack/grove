@@ -1,5 +1,9 @@
 # Project status
 
+## Linux desktop controls
+
+[GROV-4](https://torfstack.atlassian.net/browse/GROV-4), [GROV-10](https://torfstack.atlassian.net/browse/GROV-10) and [GROV-11](https://torfstack.atlassian.net/browse/GROV-11) add [settings and scheduling controls](spec/000023-desktop-controls-design.md). Use matching desktop and daemon builds with a newly provisioned desktop profile. The isolated Linux user-manager test covers settings and pause/resume with a fake Drive provider. Live Google reauthorization and visual tray testing remain unverified.
+
 ## Hosted CI
 
 [GROV-9](https://torfstack.atlassian.net/browse/GROV-9) removes hosted macOS jobs from PRs and main pushes. [Decision 23](decisions/0023-linux-hosted-ci.md) records Linux coverage and manual native checks.

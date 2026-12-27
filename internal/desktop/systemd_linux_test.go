@@ -13,10 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/torfstack/grove/internal/auth"
 	"github.com/torfstack/grove/internal/daemon"
 	"github.com/torfstack/grove/internal/drive"
 	"github.com/torfstack/grove/internal/privatefs"
 	"github.com/torfstack/grove/internal/syncengine"
+	"golang.org/x/oauth2"
 )
 
 func TestSystemdSetupRetryAndLogin(t *testing.T) {
@@ -213,6 +215,38 @@ func TestSystemdDesktopUserManager(t *testing.T) {
 		}
 	}
 	first := completedAttempt(t, profile, time.Time{})
+	setup := &Setup{dir: dir, engine: engine, manager: manager}
+	saved := record{Version: 2, Complete: true, Prepared: true, ProfileDir: profile, RegistryDir: engine.RegistryDir, Request: Request{RootID: "empty", Destination: filepath.Join(dir, "local")}}
+	if err := privatefs.WriteJSON(setup.recordPath(), saved); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []Change{{Action: "interval", Seconds: 60}, {Action: "login-on"}, {Action: "pause"}} {
+		if err := setup.Change(ctx, change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v := setup.Status(ctx); !v.Paused || !v.AtLogin || v.IntervalSeconds != 60 {
+		t.Fatalf("unexpected settings %+v", v)
+	}
+	if setup.Change(ctx, Change{Action: "sync"}) == nil {
+		t.Fatal("manual sync while paused")
+	}
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		r, err := daemon.LoadRecord(profile)
+		if err == nil && r != nil && r.Phase == "paused" && r.Interval == time.Minute {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("daemon did not acknowledge pause")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	for _, action := range []string{"login-off", "resume", "sync", "sync"} {
+		if err := setup.Change(ctx, Change{Action: action}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	second := completedAttempt(t, profile, *first.AttemptFinishedAt)
 	if first.SessionID != second.SessionID {
 		t.Fatal("daemon restarted between background attempts")
@@ -313,5 +347,84 @@ func TestSystemdRejectsUnsearchedUnitDirectory(t *testing.T) {
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("wrote %s in an unsearched unit directory: %v", path, err)
 		}
+	}
+}
+
+func TestDesktopChanges(t *testing.T) {
+	dir := t.TempDir()
+	manager, err := NewSystemd(dir, filepath.Join(dir, "groved"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.verify = func(int, string, string, string) bool { return true }
+	manager.command = func(_ context.Context, _ string, _ ...string) ([]byte, error) {
+		return fmt.Appendf(nil, "Id=%s\nLoadState=loaded\nFragmentPath=%s\nNeedDaemonReload=no\nUnitFileState=enabled\nActiveState=active\nMainPID=1\n", unitName, manager.unitPath), nil
+	}
+	if err := installFile(manager.unitPath, manager.unitContent()); err != nil {
+		t.Fatal(err)
+	}
+	profile := filepath.Join(dir, "profile")
+	registry := filepath.Join(dir, "registry")
+	if err := manager.ensureConfig(profile, registry, daemon.ModeDownload); err != nil {
+		t.Fatal(err)
+	}
+	s := &Setup{dir: dir, manager: manager, engine: syncengine.Service{RegistryDir: registry, OpenAPI: func(context.Context, string, string) (drive.API, func() error, error) {
+		return &setupDrive{}, func() error { return nil }, nil
+	}}}
+	req := Request{RootID: "my-drive", Destination: filepath.Join(dir, "local")}
+	if err := privatefs.WriteJSON(s.recordPath(), record{Version: 2, Complete: true, Prepared: true, ProfileDir: profile, RegistryDir: registry, Request: req}); err != nil {
+		t.Fatal(err)
+	}
+	state := syncengine.State{Version: 2, Binding: syncengine.Binding{RemoteRoot: req.RootID, LocalDir: req.Destination, TokenFile: s.token()}}
+	save := func() {
+		if err := privatefs.WriteJSON(filepath.Join(profile, "state.json"), state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save()
+	change := func(c Change, success bool) {
+		t.Helper()
+		if err := s.Change(t.Context(), c); (err == nil) != success {
+			t.Fatalf("%v unexpected result %v", c, err)
+		}
+	}
+	upload := Change{Action: "two-way"}
+	change(upload, false)
+	state.PopulationComplete = true
+	save()
+	change(upload, false)
+	change(Change{Action: "interval", Seconds: -1}, false)
+	change(Change{Action: "folders", FolderIDs: []string{"A"}}, true)
+	view, err := s.Folders(t.Context())
+	if err != nil || view.All || !slices.Equal(view.Selected, []string{"A"}) {
+		t.Fatalf("folder selection %+v %v", view, err)
+	}
+	change(upload, false)
+	change(Change{Action: "folders"}, true)
+	change(upload, false)
+	save()
+	scope, _ := auth.Scope("read-write")
+	token := auth.Record{Version: 1, ClientID: "test", ClientSecretPath: filepath.Join(dir, "client"), Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "test", RefreshToken: "test"}}
+	if err := privatefs.WriteJSON(s.token(), token); err != nil {
+		t.Fatal(err)
+	}
+	change(upload, true)
+	if !s.Status(t.Context()).TwoWay {
+		t.Fatal("saved direction missing")
+	}
+	change(Change{Action: "folders", FolderIDs: []string{"A"}}, false)
+	change(Change{Action: "download"}, true)
+	stamp := time.Now().UTC()
+	next := stamp.Add(time.Minute)
+	r := daemon.Record{Version: 1, SessionID: "test", Interval: time.Minute, Mode: daemon.ModeDownload, Phase: "waiting", UpdatedAt: stamp, AttemptStartedAt: &stamp, AttemptFinishedAt: &stamp, NextAttemptAt: &next, Outcome: "completed"}
+	if err := daemon.SaveRecord(profile, r); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		change(Change{Action: "sync"}, true)
+	}
+	cfg, err := daemon.LoadConfig(manager.configPath)
+	if err != nil || cfg.RequestID != 1 || cfg.Mode != daemon.ModeDownload || cfg.Interval != 5*time.Minute {
+		t.Fatalf("settings %+v %v", cfg, err)
 	}
 }

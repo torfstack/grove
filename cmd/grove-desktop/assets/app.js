@@ -22,7 +22,7 @@ let needsRoot = false;
 let busy = false;
 
 function show(page) {
-  for (const id of ["signin", "setup", "review", "status"]) el(id).hidden = id !== page;
+  for (const id of ["signin", "setup", "review", "status", "settings"]) el(id).hidden = id !== page;
 }
 const folders = () => tree?.Folders ?? [];
 const path = (id) => byID.get(id)?.Path ?? "";
@@ -128,8 +128,11 @@ function details(id, values) {
     node.append(title, content);
   }
 }
+let revision = 0;
 async function status() {
+  const request = ++revision;
   const view = await call("Status");
+  if (request !== revision) return;
   if (view.Stage === "setup") {
     setDirection(view.TwoWay);
     el("back-to-folders").hidden = !view.SignedIn;
@@ -147,6 +150,32 @@ async function status() {
   ];
   const messages = [view.Message];
   const active = view.Service === "active" && view.Sync.owner === "active";
+  el("controls").hidden = !active || !view.IntervalSeconds;
+  el("now").disabled = view.Paused || view.Queued || (last?.manual && last.phase === "syncing");
+  el("now").textContent = view.Queued && !view.Paused ? "Sync queued" : "Sync now";
+  el("pause").textContent = view.Paused ? "Resume sync" : "Pause sync";
+  el("pause").onclick = () => change(view.Paused ? "resume" : "pause");
+  el("settings-open").onclick = () => {
+    if (busy) return;
+    revision++;
+    show("settings");
+    el("error").textContent = "";
+    el("seconds").value = view.IntervalSeconds;
+    el("login-toggle").textContent = view.AtLogin ? "Turn off start at login" : "Turn on start at login";
+    el("login-toggle").onclick = () => change(view.AtLogin ? "login-off" : "login-on");
+    el("current-mode").textContent = modeLabel(view.TwoWay);
+    el("mode-help").textContent = view.TwoWay
+      ? "Download only stops uploads and keeps the existing Google authorization."
+      : "Two-way sync can upload changes and move deleted files to trash. Download the entire root first. Google may ask for write access.";
+    el("mode-toggle").textContent = view.TwoWay ? "Switch to download only" : "Enable two-way sync";
+    el("mode-toggle").onclick = () => change(view.TwoWay ? "download" : "two-way");
+    el("choose-folders").hidden = view.TwoWay;
+    el("folder-editor").hidden = true;
+  };
+  if (view.IntervalSeconds) rows.push(["Sync interval", view.IntervalSeconds + " seconds"]);
+  if (view.Paused) messages.push(last?.phase === "syncing" && active ? "Pausing after the current sync." : "Sync paused.");
+  else if (view.Queued && active) messages.push("Sync queued.");
+  if (active && last?.manual && last.phase === "syncing" && !view.Paused) messages.push("Requested sync started.");
   if (last) {
     rows.push(["Last recorded activity", new Date(last.updated_at).toLocaleString()]);
     if (last.phase === "syncing" && active) {
@@ -163,7 +192,7 @@ async function status() {
         ["Updates in either direction", counts.updated]);
       if (last.outcome === "failed") messages.push("Sync failed. Check your connection, Drive access and available disk space.");
       if (last.outcome === "busy") messages.push("Another operation held the profile lock. Grove will retry while the service is running.");
-      if (active && last.next_attempt_at) rows.push(["Next scheduled check", new Date(last.next_attempt_at).toLocaleString()]);
+      if (active && !view.Paused && !view.Queued && last.next_attempt_at) rows.push(["Next scheduled check", new Date(last.next_attempt_at).toLocaleString()]);
     } else {
       rows.push(["Last recorded phase", last.phase]);
     }
@@ -261,6 +290,45 @@ el("edit").onclick = () => action("Loading folders…", async () => {
   await loadFolders();
 });
 el("retry").onclick = () => action("Starting sync…", async () => { await call("Retry"); await status(); });
+function change(Action, fields = {}) {
+  return action(Action === "two-way" ? "Checking access… Complete any Google sign-in prompt." : "Applying change…", async () => {
+    await call("Change", {Action, ...fields});
+    await status();
+  });
+}
+el("now").onclick = () => change("sync");
+el("settings-back").onclick = () => action("", status);
+el("interval-save").onclick = () => {
+  if (el("seconds").reportValidity()) change("interval", {Seconds: el("seconds").valueAsNumber});
+};
+el("choose-folders").onclick = () => action("Loading folders…", async () => {
+  el("folder-editor").hidden = true;
+  const {Folders, Selected, All} = await call("Folders");
+  const choices = el("choices");
+  choices.replaceChildren();
+  const ids = new Set(Selected ?? []);
+  const boxes = (Folders ?? []).map(({ID, Path}) => {
+    const item = document.createElement("li");
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = ids.delete(ID);
+    box.value = ID;
+    label.append(box, Path);
+    item.append(label);
+    choices.append(item);
+    return box;
+  });
+  const whole = el("whole");
+  whole.checked = All;
+  whole.onchange = () => { choices.hidden = whole.checked; };
+  whole.onchange();
+  el("folders-save").onclick = () => change("folders", {
+    FolderIDs: whole.checked ? null : boxes.filter(box => box.checked).map(box => box.value),
+  });
+  el("folder-editor").hidden = false;
+  if (ids.size) throw new Error("Some selected folders are unavailable. Saving replaces the previous selection.");
+});
 void action("Loading Grove…", status);
 setInterval(() => {
   if (!busy && !el("status").hidden) void status().catch(() => {});

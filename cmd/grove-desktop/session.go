@@ -124,6 +124,10 @@ func (s *desktopSession) ensureTray() {
 	s.workers.Go(func() {
 		err := tray.Run(s.ctx, tray.Options{
 			ProfileDir: profile, ServiceInstance: "desktop",
+			Control: func(ctx context.Context, a tray.Action) error {
+				action := map[tray.Action]string{tray.ActionPause: "pause", tray.ActionResume: "resume", tray.ActionSync: "sync"}[a]
+				return s.setup.Change(ctx, desktop.Change{Action: action})
+			},
 			OpenWindow:  s.requestOpen,
 			QuitWindow:  func() { application.InvokeAsync(s.app.Quit) },
 			HostChanged: s.host.Store,

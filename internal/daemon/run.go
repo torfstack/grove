@@ -155,32 +155,57 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 		if ctx.Err() != nil {
 			return stop()
 		}
-		r.AttemptStartedAt = now()
-		r.AttemptFinishedAt = nil
-		r.NextAttemptAt = nil
-		r.Counts = syncengine.Result{}
-		r.Outcome = "never"
-		r.Reason = ""
-		if err := save("syncing"); err != nil {
-			return err
-		}
-		if ctx.Err() != nil {
-			return stop()
-		}
-		result, runErr := deps.RunExisting(ctx, cfg.ProfileDir, summary.Binding, cfg.Mode == ModeTwoWay)
-		r.AttemptFinishedAt = now()
-		recordAttempt(&r, result, runErr, context.Cause(ctx))
-		if ctx.Err() != nil {
-			stopErr := stop()
-			if runErr != nil && !cancellationOnly(runErr, context.Cause(ctx)) && !errors.Is(runErr, privatefs.ErrLocked) {
-				return errors.Join(stopErr, failed("sync_failed", runErr))
+		var guard io.Closer
+		if cfg.Desktop {
+			guard, err = awaitDesktop(ctx, &cfg, &r, deps.Clock, save)
+			if err != nil {
+				if ctx.Err() != nil && cancellationOnly(err, context.Cause(ctx)) {
+					return stop()
+				}
+				return err
 			}
-			return stopErr
 		}
-		next := r.AttemptFinishedAt.Add(cfg.Interval)
-		r.NextAttemptAt = &next
-		if err := save("waiting"); err != nil {
+		attempt := func() (attemptErr error) {
+			if guard != nil {
+				defer func() { attemptErr = errors.Join(attemptErr, guard.Close()) }()
+			}
+			r.AttemptStartedAt = now()
+			r.AttemptFinishedAt = nil
+			r.NextAttemptAt = nil
+			r.Counts = syncengine.Result{}
+			r.Outcome = "never"
+			r.Reason = ""
+			if err := save("syncing"); err != nil {
+				return err
+			}
+			if ctx.Err() != nil {
+				return stop()
+			}
+			result, runErr := deps.RunExisting(ctx, cfg.ProfileDir, summary.Binding, cfg.Mode == ModeTwoWay)
+			r.AttemptFinishedAt = now()
+			recordAttempt(&r, result, runErr, context.Cause(ctx))
+			if ctx.Err() != nil {
+				stopErr := stop()
+				if runErr != nil && !cancellationOnly(runErr, context.Cause(ctx)) && !errors.Is(runErr, privatefs.ErrLocked) {
+					return errors.Join(stopErr, failed("sync_failed", runErr))
+				}
+				return stopErr
+			}
+			next := r.AttemptFinishedAt.Add(cfg.Interval)
+			r.NextAttemptAt = &next
+			if err := save("waiting"); err != nil {
+				return err
+			}
+			return nil
+		}
+		if err := attempt(); err != nil {
 			return err
+		}
+		if r.Phase == "stopped" {
+			return nil
+		}
+		if cfg.Desktop {
+			continue
 		}
 		if err := deps.Clock.Wait(ctx, cfg.Interval); err != nil {
 			if ctx.Err() != nil && cancellationOnly(err, context.Cause(ctx)) {
