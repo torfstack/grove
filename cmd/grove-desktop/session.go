@@ -26,10 +26,12 @@ type desktopSession struct {
 	openPending     atomic.Bool
 	statusRequested atomic.Bool
 
-	host    atomic.Bool
-	mu      sync.Mutex
-	running bool
-	workers sync.WaitGroup
+	host       atomic.Bool
+	mu         sync.Mutex
+	running    bool
+	trayCancel context.CancelFunc
+	trayDone   chan struct{}
+	workers    sync.WaitGroup
 }
 
 func newDesktopSession(setup *desktop.Setup, visible bool) *desktopSession {
@@ -125,8 +127,14 @@ func (s *desktopSession) ensureTray() {
 		return
 	}
 	s.running = true
+	trayCtx, cancel := context.WithCancel(s.ctx)
+	done := make(chan struct{})
+	s.trayCancel = cancel
+	s.trayDone = done
 	s.workers.Go(func() {
-		err := tray.Run(s.ctx, tray.Options{
+		defer close(done)
+		defer cancel()
+		err := tray.Run(trayCtx, tray.Options{
 			ProfileDir: profile, ServiceInstance: "desktop",
 			Control: func(ctx context.Context, a tray.Action) error {
 				action := map[tray.Action]string{tray.ActionPause: "pause", tray.ActionResume: "resume", tray.ActionSync: "sync"}[a]
@@ -138,8 +146,10 @@ func (s *desktopSession) ensureTray() {
 		}, tray.Dependencies{})
 		s.mu.Lock()
 		s.running = false
+		s.trayCancel = nil
+		s.host.Store(false)
 		s.mu.Unlock()
-		if err != nil && s.ctx.Err() == nil {
+		if err != nil && trayCtx.Err() == nil {
 			log.Printf("Grove tray: %v", err)
 			application.InvokeAsync(func() {
 				if !s.visible && !s.openPending.Load() && s.ctx.Err() == nil {
@@ -148,6 +158,16 @@ func (s *desktopSession) ensureTray() {
 			})
 		}
 	})
+}
+
+func (s *desktopSession) stopTray() {
+	s.mu.Lock()
+	cancel, done := s.trayCancel, s.trayDone
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
 }
 
 func (s *desktopSession) stop() {

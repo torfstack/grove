@@ -271,17 +271,17 @@ func checkTwoWaySetup(t *testing.T, root string, folders []string) {
 	}
 	scope, _ := auth.Scope("read-only")
 	token := auth.Record{Version: 1, ClientID: "test", ClientSecretPath: filepath.Join(dir, "client"), Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "test", RefreshToken: "test"}}
-	if err := privatefs.WriteJSON(setup.token(), token); err != nil {
+	if err := privatefs.WriteJSON(setup.token(record{}), token); err != nil {
 		t.Fatal(err)
 	}
 	if err := setup.Start(ctx, req); err == nil || err.Error() != denied || setup.Status(ctx).Stage != "setup" || manager.calls != 0 {
 		t.Fatalf("read-only authorization: %v", err)
 	}
 	token.Scopes[0], _ = auth.Scope("read-write")
-	if err := privatefs.WriteJSON(setup.token(), token); err != nil {
+	if err := privatefs.WriteJSON(setup.token(record{}), token); err != nil {
 		t.Fatal(err)
 	}
-	draft := record{Version: 2, ProfileDir: setup.defaultProfile(), RegistryDir: setup.engine.RegistryDir, Request: Request{RootID: "B", Destination: req.Destination}}
+	draft := record{Version: 2, ProfileDir: setup.defaultProfile(record{}), RegistryDir: setup.engine.RegistryDir, Request: Request{RootID: "B", Destination: req.Destination}}
 	if err := privatefs.WriteJSON(setup.recordPath(), draft); err != nil {
 		t.Fatal(err)
 	}

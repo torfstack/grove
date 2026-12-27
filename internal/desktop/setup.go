@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -30,12 +31,14 @@ type Request struct {
 }
 
 type record struct {
-	Version     int
-	ProfileDir  string
-	RegistryDir string
-	Request     Request
-	Prepared    bool
-	Complete    bool
+	Generation    string
+	Disconnecting bool
+	Version       int
+	ProfileDir    string
+	RegistryDir   string
+	Request       Request
+	Prepared      bool
+	Complete      bool
 }
 
 type Manager interface {
@@ -94,9 +97,22 @@ func New(dir, stateDir string, authentication auth.Service, engine syncengine.Se
 	return &Setup{dir: dir, stateDir: stateDir, auth: authentication, engine: engine, manager: manager}, nil
 }
 
-func (s *Setup) token() string          { return filepath.Join(s.dir, "token.json") }
-func (s *Setup) defaultProfile() string { return filepath.Join(s.stateDir, "profiles", "desktop") }
-func (s *Setup) recordPath() string     { return filepath.Join(s.dir, "setup.json") }
+func (s *Setup) token(saved record) string {
+	return filepath.Join(s.dir, "token"+saved.suffix()+".json")
+}
+func (saved record) suffix() string {
+	if saved.Generation == "" {
+		return ""
+	}
+	return "-" + saved.Generation
+}
+func (saved record) blank() record {
+	return record{Generation: saved.Generation, RegistryDir: saved.RegistryDir}
+}
+func (s *Setup) defaultProfile(saved record) string {
+	return filepath.Join(s.stateDir, "profiles", "desktop"+saved.suffix())
+}
+func (s *Setup) recordPath() string { return filepath.Join(s.dir, "setup.json") }
 
 func (s *Setup) readRecord() (record, error) {
 	var saved record
@@ -109,6 +125,16 @@ func (s *Setup) readRecord() (record, error) {
 	if err := privatefs.ReadJSON(s.recordPath(), &saved); err != nil {
 		return saved, err
 	}
+	id, idErr := hex.DecodeString(saved.Generation)
+	if saved.Generation != "" && (idErr != nil || len(id) != 16 || !filepath.IsAbs(saved.RegistryDir)) {
+		return record{}, errors.New("invalid desktop connection")
+	}
+	if saved.Version == 0 && saved.Generation != "" && !saved.Prepared && !saved.Complete && !saved.Disconnecting && saved.ProfileDir == "" {
+		return saved, nil
+	}
+	if saved.Disconnecting && (!saved.Prepared || saved.Complete) {
+		return record{}, errors.New("invalid pending disconnect")
+	}
 	if saved.Version == 1 {
 		return record{}, errors.New("legacy desktop setup requires operator action")
 	}
@@ -117,10 +143,10 @@ func (s *Setup) readRecord() (record, error) {
 	}
 	// A reconnect can commit new credentials before the editable draft is cleared.
 	if s.canEdit(saved) {
-		if token, err := auth.LoadRecord(s.token()); err == nil {
+		if token, err := auth.LoadRecord(s.token(saved)); err == nil {
 			scope, _ := auth.Scope("read-write")
 			if saved.Request.TwoWay != slices.Contains(token.Scopes, scope) {
-				return record{}, nil
+				return saved.blank(), nil
 			}
 		}
 	}
@@ -129,7 +155,7 @@ func (s *Setup) readRecord() (record, error) {
 
 func (s *Setup) TrayProfile() (string, error) {
 	saved, err := s.readRecord()
-	if err != nil || !saved.Prepared {
+	if err != nil || !saved.Prepared || saved.Disconnecting {
 		return "", err
 	}
 	return saved.ProfileDir, nil
@@ -148,22 +174,29 @@ func (s *Setup) SignIn(ctx context.Context, clientPath string, twoWay bool) (err
 	if saved.Version != 0 && !s.canEdit(saved) {
 		return errors.New("a profile is already configured")
 	}
-	if _, err := os.Lstat(s.defaultProfile()); saved.Version == 0 && !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(s.defaultProfile(saved)); saved.Version == 0 && !errors.Is(err, os.ErrNotExist) {
 		return errors.New("desktop profile directory already exists")
 	}
 	access := "read-only"
 	if twoWay {
 		access = "read-write"
 	}
-	_, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: clientPath, Access: access, TokenFile: s.token()})
-	if err == nil && saved.Version != 0 && saved.Request.TwoWay != twoWay {
+	_, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: clientPath, Access: access, TokenFile: s.token(saved)})
+	if err == nil && saved.Version != 0 {
+		if saved.Generation != "" {
+			return privatefs.WriteJSON(s.recordPath(), saved.blank())
+		}
 		return os.Remove(s.recordPath())
 	}
 	return err
 }
 
 func (s *Setup) Browse(ctx context.Context) (syncengine.FolderTree, error) {
-	return s.engine.BrowseMyDrive(ctx, s.token())
+	saved, err := s.readRecord()
+	if err != nil || saved.Disconnecting {
+		return syncengine.FolderTree{}, errors.New("desktop setup unavailable")
+	}
+	return s.engine.BrowseMyDrive(ctx, s.token(saved))
 }
 
 func (s *Setup) Start(ctx context.Context, req Request) (err error) {
@@ -179,6 +212,11 @@ func (s *Setup) Start(ctx context.Context, req Request) (err error) {
 	if saved.Version != 0 && !s.canEdit(saved) {
 		return errors.New("setup already exists; continue it from status")
 	}
+	if saved.Generation != "" {
+		if _, err := auth.LoadRecord(s.token(saved)); err != nil {
+			return errors.New("sign in again before setting up the new account")
+		}
+	}
 	if !filepath.IsAbs(req.Destination) {
 		return errors.New("choose an absolute local destination")
 	}
@@ -192,7 +230,7 @@ func (s *Setup) Start(ctx context.Context, req Request) (err error) {
 	if err := s.manager.ValidateDestination(req.Destination); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(s.defaultProfile()); saved.Version == 0 && !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(s.defaultProfile(saved)); saved.Version == 0 && !errors.Is(err, os.ErrNotExist) {
 		return errors.New("desktop profile directory already exists")
 	}
 	tree, err := s.Browse(ctx)
@@ -204,14 +242,18 @@ func (s *Setup) Start(ctx context.Context, req Request) (err error) {
 		return err
 	}
 	if saved.Version == 0 {
-		profile, err := privatefs.Canonical(s.defaultProfile())
+		profile, err := privatefs.Canonical(s.defaultProfile(saved))
 		if err != nil {
 			return err
 		}
 		if err := privatefs.OutsideGit(profile); err != nil {
 			return err
 		}
-		saved = record{Version: 2, ProfileDir: profile, RegistryDir: s.engine.RegistryDir}
+		saved.Version = 2
+		saved.ProfileDir = profile
+		if saved.RegistryDir == "" {
+			saved.RegistryDir = s.engine.RegistryDir
+		}
 	}
 	for _, directory := range []string{s.dir, saved.ProfileDir, saved.RegistryDir} {
 		if overlaps(directory, req.Destination) {
@@ -231,6 +273,9 @@ func (s *Setup) Retry(ctx context.Context) (err error) {
 	saved, err := s.readRecord()
 	if err != nil {
 		return err
+	}
+	if saved.Disconnecting {
+		return errors.New("finish disconnecting this account first")
 	}
 	if saved.Version == 0 {
 		return errors.New("no recorded setup to retry")
@@ -252,7 +297,7 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 	engine := s.engine
 	engine.RegistryDir = saved.RegistryDir
 	if req.TwoWay {
-		token, err := auth.LoadRecord(s.token())
+		token, err := auth.LoadRecord(s.token(saved))
 		scope, _ := auth.Scope("read-write")
 		if err != nil || !slices.Contains(token.Scopes, scope) {
 			return errors.New("sign in with read-write access for two-way sync")
@@ -266,7 +311,7 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 			return err
 		}
 		err := engine.PrepareDownload(ctx, syncengine.Options{
-			ProfileDir: saved.ProfileDir, TokenFile: s.token(), RemoteRoot: req.RootID,
+			ProfileDir: saved.ProfileDir, TokenFile: s.token(saved), RemoteRoot: req.RootID,
 			LocalDir: req.Destination, InitialFolderIDs: req.FolderIDs,
 		})
 		if err != nil {
@@ -284,7 +329,7 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 	if err != nil {
 		return errors.New("profile verification failed")
 	}
-	if summary.Binding.RemoteRoot != req.RootID || summary.Binding.LocalDir != req.Destination || summary.Binding.TokenFile != s.token() {
+	if summary.Binding.RemoteRoot != req.RootID || summary.Binding.LocalDir != req.Destination || summary.Binding.TokenFile != s.token(saved) {
 		return errors.New("profile binding no longer matches setup")
 	}
 	if req.TwoWay && !summary.PopulationComplete {
@@ -326,8 +371,13 @@ func (s *Setup) Status(ctx context.Context) Status {
 		view.Stage, view.Message = "error", err.Error()
 		return view
 	}
+	if saved.Disconnecting {
+		view.Stage = "disconnect"
+		view.Message = "Sync stopped. Finish disconnecting before signing in again."
+		return view
+	}
 	if saved.Version == 0 {
-		token, err := auth.LoadRecord(s.token())
+		token, err := auth.LoadRecord(s.token(saved))
 		view.SignedIn = err == nil
 		scope, _ := auth.Scope("read-write")
 		view.TwoWay = view.SignedIn && slices.Contains(token.Scopes, scope)

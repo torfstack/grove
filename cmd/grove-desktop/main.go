@@ -65,6 +65,14 @@ func (d *Desktop) Retry(ctx context.Context) error {
 }
 func (d *Desktop) Status(ctx context.Context) desktop.Status { return d.setup.Status(ctx) }
 
+func (d *Desktop) Account(ctx context.Context) (desktop.Account, error) { return d.setup.Account(ctx) }
+func (d *Desktop) Disconnect(ctx context.Context, reviewed desktop.Account, confirmed bool) error {
+	err := d.setup.Disconnect(ctx, reviewed, confirmed)
+	if profile, readErr := d.setup.TrayProfile(); readErr == nil && profile == "" {
+		d.session.stopTray()
+	}
+	return err
+}
 func (d *Desktop) Change(ctx context.Context, c desktop.Change) error { return d.setup.Change(ctx, c) }
 func (d *Desktop) Ignore(ctx context.Context, draft *string) (syncengine.IgnorePreview, error) {
 	return d.setup.Ignore(ctx, draft)

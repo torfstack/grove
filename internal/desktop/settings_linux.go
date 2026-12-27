@@ -75,7 +75,7 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 	engine := s.engine
 	engine.RegistryDir = cfg.RegistryDir
 	summary, err := engine.InspectProfile(ctx, cfg.ProfileDir)
-	if err != nil || summary.Binding != (syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token()}) {
+	if err != nil || summary.Binding != (syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token(saved)}) {
 		return errors.New("cannot verify the sync profile")
 	}
 	if c.Action == "restore" {
@@ -93,7 +93,7 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 			return errors.New("confirm the selected version first")
 		}
 		choice := c.Resolution
-		if err := engine.ResolveReviewedConflict(ctx, profileOptions(saved, s.token()), choice.ID, choice.Side, choice.Ordinal); err != nil {
+		if err := engine.ResolveReviewedConflict(ctx, profileOptions(saved, s.token(saved)), choice.ID, choice.Side, choice.Ordinal); err != nil {
 			return errors.New("cannot verify resolution. Check sync status and review the current versions before retrying")
 		}
 		return nil
@@ -120,7 +120,7 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 			return errors.New("finish downloading the selected folders before enabling uploads")
 		}
 		cfg.Mode = daemon.ModeTwoWay
-		return s.enableUploads(ctx, cfg, saved.Request.RootID)
+		return s.enableUploads(ctx, cfg, saved)
 	default:
 		return errors.New("unknown desktop action")
 	}
@@ -178,8 +178,8 @@ func (m *Systemd) setLogin(ctx context.Context, old, next bool) error {
 	return nil
 }
 
-func (s *Setup) enableUploads(ctx context.Context, cfg daemon.Config, root string) (err error) {
-	old, err := auth.LoadRecord(s.token())
+func (s *Setup) enableUploads(ctx context.Context, cfg daemon.Config, saved record) (err error) {
+	old, err := auth.LoadRecord(s.token(saved))
 	if err != nil {
 		return err
 	}
@@ -196,27 +196,27 @@ func (s *Setup) enableUploads(ctx context.Context, cfg daemon.Config, root strin
 	if _, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: old.ClientSecretPath, TokenFile: staged, Access: "read-write"}); err != nil {
 		return err
 	}
-	if _, err = s.engine.DiscoverFolders(ctx, root, staged); err != nil {
+	if _, err = s.engine.DiscoverFolders(ctx, saved.Request.RootID, staged); err != nil {
 		return errors.New("sign in with the account that owns the sync root")
 	}
 	granted, err := auth.LoadRecord(staged)
 	if err != nil || !slices.Contains(granted.Scopes, scope) || granted.ClientID != old.ClientID {
 		return errors.New("write consent could not be verified")
 	}
-	lock, err := privatefs.Acquire(s.token() + ".lock")
+	lock, err := privatefs.Acquire(s.token(saved) + ".lock")
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, lock.Close()) }()
-	previous, err := auth.LoadRecord(s.token())
+	previous, err := auth.LoadRecord(s.token(saved))
 	if err != nil {
 		return err
 	}
-	if err = auth.SaveRecord(s.token(), granted); err != nil {
+	if err = auth.SaveRecord(s.token(saved), granted); err != nil {
 		return err
 	}
 	if err = cfg.SaveDesktop(); err != nil {
-		return errors.Join(err, auth.SaveRecord(s.token(), previous))
+		return errors.Join(err, auth.SaveRecord(s.token(saved), previous))
 	}
 	return nil
 }
@@ -226,7 +226,7 @@ func (s *Setup) Ignore(ctx context.Context, draft *string) (syncengine.IgnorePre
 	if err != nil || !saved.Complete {
 		return syncengine.IgnorePreview{}, errors.New("complete desktop setup first")
 	}
-	binding := syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token()}
+	binding := syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token(saved)}
 	return s.engine.PreviewIgnore(ctx, saved.ProfileDir, binding, draft)
 }
 
@@ -250,6 +250,6 @@ func (s *Setup) Folders(ctx context.Context) (FolderSettings, error) {
 	if !view.All {
 		view.Selected = summary.Selection.FolderIDs
 	}
-	view.Folders, err = s.engine.DiscoverFolders(ctx, saved.Request.RootID, s.token())
+	view.Folders, err = s.engine.DiscoverFolders(ctx, saved.Request.RootID, s.token(saved))
 	return view, err
 }

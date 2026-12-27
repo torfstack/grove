@@ -137,3 +137,22 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 	}
 	return runLocked(ctx, opts, registry, state, false, false, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })
 }
+
+// LockForDisconnect keeps the verified profile idle until its credentials are detached.
+func (s Service) LockForDisconnect(ctx context.Context, dir string, expected Binding) (*privatefs.Lock, error) {
+	_, state, lock, err := existingProfile(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case state.Binding != expected:
+		err = errors.New("desktop profile binding changed")
+	case len(state.Conflicts) > 0:
+		err = errors.New("review and resolve sync conflicts before disconnecting")
+	case !state.PopulationComplete || state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || state.Selection.NeedsDownload():
+		err = errors.New("finish the current download or sync recovery before disconnecting")
+	default:
+		return lock, nil
+	}
+	return nil, errors.Join(err, lock.Close())
+}

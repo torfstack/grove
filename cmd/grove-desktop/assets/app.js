@@ -20,7 +20,7 @@ let needsRoot = false;
 let busy = false;
 
 function show(page) {
-  for (const id of ["signin", "setup", "review", "status", "settings", "conflicts", "confirm-resolution", "activity"]) el(id).hidden = id !== page;
+  for (const id of ["signin", "setup", "account", "review", "status", "settings", "conflicts", "confirm-resolution", "activity"]) el(id).hidden = id !== page;
 }
 const folders = () => tree?.Folders ?? [];
 const path = (id) => byID.get(id)?.Path ?? "";
@@ -139,6 +139,8 @@ async function status() {
     return;
   }
   show("status");
+  el("account-open").hidden = view.Stage !== "ready";
+  el("finish-disconnect").hidden = view.Stage !== "disconnect";
   el("activity-open").hidden = !["ready", "service"].includes(view.Stage);
   const last = view.Sync.last_recorded;
   const rows = [
@@ -211,12 +213,74 @@ async function status() {
     rows.push(["Unresolved conflicts", profile.conflict_count]);
     for (const path of view.ConflictPaths ?? []) rows.push(["Conflict", path]);
   }
-  if (view.Stage !== "ready" && view.Stage !== "error") messages.push("Setup is incomplete.");
+  if (["pending", "service"].includes(view.Stage)) messages.push("Setup is incomplete.");
   details("status-details", rows);
   el("status-message").textContent = messages.filter(Boolean).join(" ");
   el("edit").hidden = !view.CanEdit;
-  el("retry").hidden = view.Stage === "error" || (view.Stage === "ready" && view.Service === "active");
+  el("retry").hidden = view.Stage === "disconnect" || view.Stage === "error" || (view.Stage === "ready" && view.Service === "active");
 }
+function resetSetup() {
+  tree = undefined;
+  byID.clear();
+  root = current = destination = "";
+  selected.clear();
+  needsRoot = fresh = false;
+  activityRequest++;
+  activityRows = [];
+  el("activity-list").replaceChildren();
+  el("ignore-rules").value = "";
+  el("ignore-rules").oninput();
+  el("account-details").replaceChildren();
+  el("connect-title").textContent = "Connect Google Drive";
+  el("destination-path").textContent = "Choose an empty folder.";
+  document.querySelector('input[value="all"]').checked = true;
+  document.querySelector('input[name="direction"]').checked = true;
+  el("login").checked = true;
+  setDirection(false);
+}
+
+function disconnect(account, switching) {
+  return action("Disconnecting Google account…", async () => {
+    try {
+      await call("Disconnect", account, true);
+    } catch (error) {
+      await status();
+      throw error;
+    }
+    resetSetup();
+    await status();
+    if (switching) {
+      el("connect-title").textContent = "Connect another Google account";
+      el("connect").focus();
+    }
+  });
+}
+
+el("finish-disconnect").onclick = () => disconnect({}, false);
+el("account-open").onclick = () => action("Checking Google account…", async () => {
+  const account = await call("Account");
+  revision++;
+  details("account-details", [
+    ["Connected account", account.Email || "Google account unavailable. Verify the local folder before disconnecting."],
+    ["Local destination", account.Destination],
+  ]);
+  show("account");
+  const confirm = el("account-confirm");
+  confirm.hidden = true;
+  const ask = (switching) => {
+    confirm.hidden = false;
+    el("account-question").textContent = switching
+      ? "Disconnect this account and set up another one?"
+      : "Disconnect this account from Grove?";
+    el("account-apply").onclick = () => disconnect(account, switching);
+    el("account-apply").textContent = switching ? "Disconnect and continue" : "Confirm disconnect";
+    el("account-cancel").focus();
+  };
+  el("disconnect").onclick = () => ask(false);
+  el("switch").onclick = () => ask(true);
+  el("account-cancel").onclick = () => { confirm.hidden = true; };
+});
+el("account-back").onclick = () => action("", status);
 el("connect").onclick = () => action("Waiting for sign-in…", async () => {
   const requested = el("two-way").checked;
   el("two-way").closest("fieldset").disabled = true;
@@ -226,12 +290,8 @@ el("connect").onclick = () => action("Waiting for sign-in…", async () => {
   cancel.onclick = () => request.cancel();
   try {
     if (await request) {
+      resetSetup();
       setDirection(requested);
-      tree = undefined;
-      byID.clear();
-      root = current = "";
-      selected.clear();
-      needsRoot = false;
     }
     await status();
   } finally {
