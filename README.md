@@ -143,6 +143,40 @@ registered in `$XDG_STATE_HOME/grove/destinations` (default
 there is no reset command yet. Keep the profile and registry records together
 rather than deleting them to bypass a conflict.
 
+## Ignore patterns
+
+After setup, open **Settings → Ignore patterns**. Enter one pattern per
+line, select **Preview matches**, check the relative paths found locally
+and on Drive, then **Save patterns**. Each matching directory represents
+its entire subtree. The preview only covers the current folder selection.
+Edit and preview again to change rules. Clear the editor to remove them.
+
+Grove stores rules per profile and applies them to downloads and uploads.
+It uses this case-sensitive subset of Git ignore syntax.
+
+| Pattern | What it skips |
+| --- | --- |
+| `*.tmp` | Names ending in .tmp at any depth |
+| `cache/` | Directories named cache and their contents |
+| `/build/` | The build directory directly under the sync root |
+| `src/file?.log` | One character between file and .log under src |
+| `src/**/out/` | Output directories named out anywhere under src |
+
+A leading slash or a slash between components anchors a rule at the
+profile root. A single star stays within a component. Use a double star
+as a whole component to cross directories. Blank lines, surrounding
+whitespace and lines starting with # are ignored. Negation, bracket
+expressions, escaping, empty components and dot or parent components are
+unsupported. Use up to 128 patterns of 512 bytes each and 16 KiB total.
+A rule cannot hide a selected folder or its ancestors.
+
+Saving rules preserves existing files on both sides. With active rules,
+missing tracked files require deletion review. Restore missing folders
+before syncing to protect ignored descendants. Removing a rule requires a
+download-only check before uploads resume. The daemon does this automatically.
+If local edits or additions block reconciliation, preserve them elsewhere
+and resolve the differences before retrying.
+
 ## Two-way sync and conflict recovery
 
 Choose subfolders during the initial download with repeated `--include-folder`

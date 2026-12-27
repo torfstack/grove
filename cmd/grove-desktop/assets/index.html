@@ -130,6 +130,21 @@
         <p>Unselected folders stay on disk. Selecting a parent includes its subfolders. Newly selected folders must finish downloading before uploads resume.</p>
         <button id="folders-save">Save folders</button>
       </div>
+      <div class="card">
+        <button id="ignore-open">Ignore patterns</button>
+        <div id="ignore-editor" hidden>
+          <p>Skip matching files and folders in both directions. Existing copies stay in place.</p>
+          <label>One pattern per line
+            <textarea id="ignore-rules" rows="5" spellcheck="false" placeholder="*.tmp&#10;node_modules/&#10;/build/"></textarea>
+          </label>
+          <p>Use * for text, ? for one character and ** for multiple folders. Start with / for the sync root or end with / for folders only. Lines starting with # are comments.</p>
+          <button id="ignore-preview">Preview matches</button>
+          <p id="ignore-count" role="status"></p>
+          <ul id="ignore-paths"></ul>
+          <p>Removing rules checks local changes before uploads resume. While rules apply, review file deletions and restore missing folders.</p>
+          <button id="ignore-save" disabled>Save patterns</button>
+        </div>
+      </div>
       <button id="settings-back">Back to status</button>
     </section>
     <p id="progress" role="status"></p>

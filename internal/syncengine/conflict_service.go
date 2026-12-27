@@ -144,7 +144,7 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 		return errors.New("cannot open sync destination")
 	}
 	includes := state.localScope()
-	local, scanErr := scanLocalScope(ctx, root, nil, includes)
+	local, scanErr := scanLocalFiltered(ctx, root, nil, includes, state.rules(), nil)
 	closeRootErr := root.Close()
 	localMatches := matchesLocalConflict(local, *conflict)
 	if conflict.Deletion {
@@ -237,14 +237,14 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 			_ = lock.Close()
 			return errors.New("cannot open sync destination")
 		}
-		local, scanErr = scanLocalScope(ctx, root, ignored, includes)
+		local, scanErr = scanLocalFiltered(ctx, root, ignored, includes, state.rules(), snapshot.ignorePathKinds)
 		closeRootErr = root.Close()
 		if scanErr != nil || closeRootErr != nil {
 			_ = lock.Close()
 			return errors.New("cannot inspect local restoration destination")
 		}
 		planning := candidate
-		if state.partial() {
+		if state.filtered() {
 			planning = scopedBaseline(candidate, snapshot, includes)
 		}
 		if _, err = BuildRestorationPlan(snapshot, local, planning); err != nil {

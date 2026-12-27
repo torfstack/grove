@@ -304,6 +304,9 @@ func BuildTwoWayPlan(remote Snapshot, local []LocalEntry, state State) (Plan, er
 	plan := Plan{Operations: append([]Operation(nil), cloudPlan.Operations...)}
 	deletionRoots := missingDeletionRoots(localByPath, state.Completed)
 	for _, root := range deletionRoots {
+		if root.Kind == "folder" && len(state.rules()) != 0 {
+			return Plan{}, errors.New("restore the local folder before syncing with ignore rules")
+		}
 		if !state.writablePath(root.Path) {
 			return Plan{}, errors.New("selected folder or ancestor missing locally")
 		}
@@ -313,7 +316,7 @@ func BuildTwoWayPlan(remote Snapshot, local []LocalEntry, state State) (Plan, er
 			return Plan{}, errors.New("remote removal is unsupported")
 		}
 		liveSubtree := remoteDeletionSubtree(remote.Entries, entry.Path)
-		unchanged := !state.partial() && remoteSubtreeMatches(remote.Entries, remoteByID, subtree, root, state)
+		unchanged := !state.filtered() && remoteSubtreeMatches(remote.Entries, remoteByID, subtree, root, state)
 		plan.Operations = withoutSubtreeOperations(plan.Operations, subtree, root.Path, entry.Path)
 		if pending := deletionConflictForPath(state.Conflicts, root.Path); pending != nil {
 			if sameDeletionRemoteSubtree(pending.DeletionRemoteSubtree, liveSubtree) {

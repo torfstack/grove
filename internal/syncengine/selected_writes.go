@@ -15,7 +15,7 @@ func (s *Selection) NeedsDownload() bool {
 	if s == nil {
 		return false
 	}
-	if s.RestoreAllPending {
+	if s.RestoreAllPending || s.IgnorePending {
 		return true
 	}
 	for _, id := range s.FolderIDs {
@@ -28,20 +28,37 @@ func (s *Selection) NeedsDownload() bool {
 }
 
 func (s State) scan(ctx context.Context, api drive.API, root string) (Snapshot, error) {
-	if !s.partial() {
+	if !s.filtered() {
 		return Scan(ctx, api, root)
 	}
-	snapshot, err := scanSelectedFolders(ctx, api, root, s.Selection.FolderIDs)
+	rules := s.rules()
+	snapshot, err := s.scanWithFilter(ctx, api, root, rules.matches)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	// A retained identity at a new path must not turn into a local move or
 	// grant permission to upload from the previous location.
 	paths := make(map[string]string, len(s.Completed))
+
 	for _, c := range s.Completed {
 		paths[c.RemoteID] = c.Path
+		if c.Kind == "folder" && rules.matches(c.Path, true) {
+			if snapshot.ignorePathKinds == nil {
+				snapshot.ignorePathKinds = map[string]bool{}
+			}
+			snapshot.ignorePathKinds[c.Path] = true
+		}
 	}
 	for _, entry := range snapshot.Entries {
+		if entryKind(entry) == "file" && rules.matches(entry.Path, true) {
+			if snapshot.ignorePathKinds[entry.Path] {
+				return Snapshot{}, errors.New("remote file overlaps a retained folder")
+			}
+			if snapshot.ignorePathKinds == nil {
+				snapshot.ignorePathKinds = map[string]bool{}
+			}
+			snapshot.ignorePathKinds[entry.Path] = false
+		}
 		if old, ok := paths[entry.Remote.ID]; ok && old != entry.Path {
 			return Snapshot{}, errors.New("selected sync blocked by a moved Drive item")
 		}
@@ -49,6 +66,18 @@ func (s State) scan(ctx context.Context, api drive.API, root string) (Snapshot, 
 	return snapshot, nil
 }
 
+func (s State) scanWithFilter(ctx context.Context, api drive.API, root string, match ignoreMatch) (Snapshot, error) {
+	if !s.partial() {
+		return scanRemote(ctx, api, root, nil, match)
+	}
+	return scanFolders(ctx, api, root, s.Selection.FolderIDs, match)
+}
+func (s State) folderScope(snapshot Snapshot) func(string) bool {
+	if !s.partial() {
+		return nil
+	}
+	return selectedLocalScope(snapshot, s.Selection.FolderIDs)
+}
 func (s State) localScope() func(string) bool {
 	if !s.partial() {
 		return nil
@@ -116,10 +145,10 @@ func (s State) verifyRoots(snapshot Snapshot, local []LocalEntry) error {
 // Recheck the parent chain before sending writes. The direct parent of a
 // file can keep its identity while moving outside the selected tree.
 func (e *executor) verifyWriteParent(ctx context.Context, entry Entry) error {
-	if !e.state.partial() {
+	if !e.state.filtered() {
 		return nil
 	}
-	if !e.state.writablePath(entry.Path) || e.state.Selection.NeedsDownload() || len(entry.Remote.Parents) != 1 {
+	if e.state.rules().matches(entry.Path, entryKind(entry) == "folder") || !e.state.writablePath(entry.Path) || e.state.Selection.NeedsDownload() || len(entry.Remote.Parents) != 1 {
 		return errors.New("write outside active selection")
 	}
 	expected := entry.Remote.Parents[0]

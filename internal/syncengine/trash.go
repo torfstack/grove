@@ -19,7 +19,10 @@ func (e *executor) trash(ctx context.Context, op Operation) error {
 	if e.mutation == nil {
 		return errors.New("two-way sync requires a mutation-capable Drive API")
 	}
-	if e.state.partial() && (op.Conflict == nil || op.Conflict.SelectedSide != SideLocal || !op.Conflict.Deletion) {
+	if entryKind(op.Entry) == "folder" && len(e.state.rules()) != 0 {
+		return errors.New("cannot trash folders with ignore rules")
+	}
+	if e.state.filtered() && (op.Conflict == nil || op.Conflict.SelectedSide != SideLocal || !op.Conflict.Deletion) {
 		return errors.New("selected deletion requires confirmation")
 	}
 	if len(op.Before) == 0 || op.Before[0].RemoteID != op.Entry.Remote.ID || len(op.RemoteSubtree) == 0 {

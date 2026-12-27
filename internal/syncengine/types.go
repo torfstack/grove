@@ -11,7 +11,10 @@ type Entry struct {
 	Path   string     `json:"path"`
 	Remote drive.File `json:"remote"`
 }
-type Snapshot struct{ Entries []Entry }
+type Snapshot struct {
+	Entries         []Entry
+	ignorePathKinds map[string]bool
+}
 type Completed struct {
 	Path           string `json:"path"`
 	RemoteID       string `json:"remote_id"`
@@ -110,6 +113,8 @@ type SelectionSubtree struct {
 }
 
 type Selection struct {
+	Ignore            string                      `json:"ignore,omitempty"`
+	IgnorePending     bool                        `json:"ignore_pending,omitempty"`
 	RestorePaths      []string                    `json:"restore_paths,omitempty"`
 	RestoreAllPending bool                        `json:"restore_all_pending,omitempty"`
 	Subtrees          map[string]SelectionSubtree `json:"subtrees,omitempty"`

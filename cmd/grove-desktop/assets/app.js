@@ -169,6 +169,7 @@ async function status() {
     el("mode-toggle").textContent = view.TwoWay ? "Switch to download only" : "Enable two-way sync";
     el("mode-toggle").onclick = () => change(view.TwoWay ? "download" : "two-way");
     el("folder-editor").hidden = true;
+    el("ignore-editor").hidden = true;
   };
   if (view.IntervalSeconds) rows.push(["Sync interval", view.IntervalSeconds + " seconds"]);
   if (view.Paused) messages.push(last?.phase === "syncing" && active ? "Pausing after the current sync." : "Sync paused.");
@@ -304,6 +305,37 @@ el("settings-back").onclick = () => action("", status);
 el("interval-save").onclick = () => {
   if (el("seconds").reportValidity()) change("interval", {Seconds: el("seconds").valueAsNumber});
 };
+const rules = el("ignore-rules");
+const saveRules = el("ignore-save");
+rules.oninput = () => {
+  saveRules.disabled = true;
+  saveRules.onclick = null;
+  el("ignore-count").textContent = "";
+  el("ignore-paths").replaceChildren();
+};
+el("ignore-open").onclick = () => action("Loading ignore patterns…", async () => {
+  const view = await call("Ignore", null);
+  rules.value = view.Rules;
+  rules.oninput();
+  el("ignore-editor").hidden = false;
+  rules.focus();
+});
+el("ignore-preview").onclick = () => action("Checking local and Drive paths…", async () => {
+  rules.oninput();
+  const view = await call("Ignore", rules.value);
+  if (view.Rules !== rules.value) return;
+  const paths = view.Paths ?? [];
+  el("ignore-count").textContent = paths.length
+    ? paths.length + " matching paths. Matching folders include all contents."
+    : "No matching paths in the current selection.";
+  for (const path of paths) {
+    const item = document.createElement("li");
+    item.textContent = path;
+    el("ignore-paths").append(item);
+  }
+  saveRules.disabled = false;
+  saveRules.onclick = () => change("ignore", {Ignore: view});
+});
 el("choose-folders").onclick = () => action("Loading folders…", async () => {
   el("folder-editor").hidden = true;
   const {Folders, Selected, All} = await call("Folders");
