@@ -157,8 +157,16 @@ func (e *executor) upload(ctx context.Context, op Operation) error {
 			return err
 		}
 	}
+	if err := e.verifyWriteParent(ctx, op.Entry); err != nil {
+		return err
+	}
 	if err := e.prepareUpload(ctx, op); err != nil {
 		return err
+	}
+	if op.Kind == OpCreate {
+		if err := e.verifyWriteParent(ctx, op.Entry); err != nil {
+			return err
+		}
 	}
 	j := *e.state.Transaction
 	var input drive.Create
@@ -204,6 +212,16 @@ func (e *executor) upload(ctx context.Context, op Operation) error {
 				_ = stage.Close()
 				_ = stageRoot.Close()
 				return err
+			}
+			if e.state.partial() {
+				if err = e.verifyWriteParent(ctx, op.Entry); err == nil {
+					err = e.currentUploadRemote(ctx, op.Entry)
+				}
+				if err != nil {
+					_ = stage.Close()
+					_ = stageRoot.Close()
+					return err
+				}
 			}
 			j.Phase = "upload-intent"
 			if err = e.journal(j); err != nil {
@@ -618,7 +636,7 @@ func (e *executor) resolveConflictOperation(ctx context.Context, operation Opera
 	if baseline == nil || baseline.Kind != "file" {
 		return errors.New("cloud conflict resolution lost its remote baseline")
 	}
-	local, err := scanLocal(ctx, e.root, nil)
+	local, err := scanLocalScope(ctx, e.root, nil, e.state.localScope())
 	if err != nil {
 		return err
 	}

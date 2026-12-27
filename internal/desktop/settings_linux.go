@@ -102,9 +102,6 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 	}
 	switch c.Action {
 	case "folders":
-		if cfg.Mode != daemon.ModeDownload {
-			return errors.New("switch to download only before selecting folders")
-		}
 		if c.FolderIDs != nil && len(c.FolderIDs) == 0 {
 			return errors.New("choose at least one folder or the entire root")
 		}
@@ -113,8 +110,8 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 		cfg.Mode = daemon.ModeDownload
 		return cfg.SaveDesktop()
 	case "two-way":
-		if sel := summary.Selection; sel != nil && (sel.Mode != "all" || sel.RestoreAllPending) {
-			return errors.New("select the entire root and finish a download before enabling uploads")
+		if summary.Selection.NeedsDownload() {
+			return errors.New("finish downloading the selected folders before enabling uploads")
 		}
 		cfg.Mode = daemon.ModeTwoWay
 		return s.enableUploads(ctx, cfg, saved.Request.RootID)

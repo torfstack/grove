@@ -4,12 +4,10 @@ const call = (method, ...args) =>
   Call.ByName("main.Desktop." + method, ...args);
 const el = (id) => document.getElementById(id);
 let twoWay = false;
-const modeLabel = (enabled) => enabled ? "Two-way · entire root" : "Download only";
+const modeLabel = (enabled) => enabled ? "Two-way" : "Download only";
 function setDirection(enabled) {
   twoWay = enabled;
   el("direction").textContent = modeLabel(enabled);
-  el("selective").hidden = enabled;
-  if (enabled) document.querySelector('input[value="all"]').checked = true;
 }
 let tree;
 let byID = new Map();
@@ -166,11 +164,10 @@ async function status() {
     el("login-toggle").onclick = () => change(view.AtLogin ? "login-off" : "login-on");
     el("current-mode").textContent = modeLabel(view.TwoWay);
     el("mode-help").textContent = view.TwoWay
-      ? "Download only stops uploads and keeps the existing Google authorization."
-      : "Two-way sync can upload changes and move deleted files to trash. Download the entire root first. Google may ask for write access.";
+      ? "With selected folders, review local deletions before moving items to Drive Trash. Switching to download only keeps your Google authorization."
+      : "Two-way sync can upload changes and move deleted files to trash. Download your chosen folders first. Google may ask for write access.";
     el("mode-toggle").textContent = view.TwoWay ? "Switch to download only" : "Enable two-way sync";
     el("mode-toggle").onclick = () => change(view.TwoWay ? "download" : "two-way");
-    el("choose-folders").hidden = view.TwoWay;
     el("folder-editor").hidden = true;
   };
   if (view.IntervalSeconds) rows.push(["Sync interval", view.IntervalSeconds + " seconds"]);

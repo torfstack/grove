@@ -240,6 +240,11 @@ func TestInterruptedSetupUsesRecordedStatePaths(t *testing.T) {
 }
 
 func TestTwoWaySetup(t *testing.T) {
+	t.Run("entire root", func(t *testing.T) { checkTwoWaySetup(t, "B", nil) })
+	t.Run("selected", func(t *testing.T) { checkTwoWaySetup(t, "my-drive", []string{"A"}) })
+}
+
+func checkTwoWaySetup(t *testing.T, root string, folders []string) {
 	dir := t.TempDir()
 	ctx := context.Background()
 	opens := 0
@@ -259,7 +264,7 @@ func TestTwoWaySetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := Request{RootID: "B", Destination: filepath.Join(dir, "local"), TwoWay: true}
+	req := Request{RootID: root, FolderIDs: folders, Destination: filepath.Join(dir, "local"), TwoWay: true}
 	const denied = "sign in with read-write access for two-way sync"
 	if err := setup.Start(ctx, req); err == nil || err.Error() != denied || setup.Status(ctx).Stage != "setup" || manager.calls != 0 {
 		t.Fatalf("missing authorization: %v", err)
@@ -285,9 +290,6 @@ func TestTwoWaySetup(t *testing.T) {
 	}
 	if err := setup.Retry(ctx); err == nil || err.Error() != "no recorded setup to retry" {
 		t.Fatalf("stale retry: %v", err)
-	}
-	if err := setup.Start(ctx, Request{RootID: "my-drive", Destination: req.Destination, FolderIDs: []string{"A"}, TwoWay: true}); err == nil || err.Error() != "two-way sync requires the entire chosen root" {
-		t.Fatalf("partial selection: %v", err)
 	}
 	opens = 0
 	interrupt = true

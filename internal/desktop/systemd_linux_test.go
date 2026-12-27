@@ -419,7 +419,7 @@ func TestDesktopChanges(t *testing.T) {
 	if !s.Status(t.Context()).TwoWay {
 		t.Fatal("saved direction missing")
 	}
-	change(Change{Action: "folders", FolderIDs: []string{"A"}}, false)
+	change(Change{Action: "folders", FolderIDs: []string{"A"}}, true)
 	change(Change{Action: "download"}, true)
 	stamp := time.Now().UTC()
 	next := stamp.Add(time.Minute)

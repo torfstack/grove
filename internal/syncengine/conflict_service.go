@@ -90,10 +90,14 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 		_ = lock.Close()
 		return errors.New("pending conflict not found")
 	}
+	if state.partial() && (!state.writablePath(conflict.Path) || state.Selection.NeedsDownload()) {
+		_ = lock.Close()
+		return errors.New("conflict is outside the active selection")
+	}
 	if reviewed {
 		recovering := state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || !state.PopulationComplete
-		partial := state.Selection != nil && (state.Selection.Mode != "all" || state.Selection.RestoreAllPending)
-		if recovering || partial || conflict.SelectedSide != "" {
+		pendingSelection := state.Selection.NeedsDownload()
+		if recovering || pendingSelection || conflict.SelectedSide != "" {
 			_ = lock.Close()
 			return errors.New("conflict unavailable during recovery or partial sync")
 		}
@@ -139,7 +143,8 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 		_ = lock.Close()
 		return errors.New("cannot open sync destination")
 	}
-	local, scanErr := scanLocal(ctx, root, nil)
+	includes := state.localScope()
+	local, scanErr := scanLocalScope(ctx, root, nil, includes)
 	closeRootErr := root.Close()
 	localMatches := matchesLocalConflict(local, *conflict)
 	if conflict.Deletion {
@@ -170,7 +175,10 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 			_ = closeAPI()
 		}
 	}()
-	snapshot, scanErr := Scan(ctx, api, canonical.RemoteRoot)
+	snapshot, scanErr := state.scan(ctx, api, canonical.RemoteRoot)
+	if scanErr == nil {
+		scanErr = state.verifyRoots(snapshot, local)
+	}
 	remoteMatches := matchesRemoteConflict(snapshot, *conflict)
 	if conflict.Deletion {
 		remoteMatches = matchesDeletionRemoteConflict(snapshot, *conflict)
@@ -229,13 +237,17 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 			_ = lock.Close()
 			return errors.New("cannot open sync destination")
 		}
-		local, scanErr = scanLocal(ctx, root, ignored)
+		local, scanErr = scanLocalScope(ctx, root, ignored, includes)
 		closeRootErr = root.Close()
 		if scanErr != nil || closeRootErr != nil {
 			_ = lock.Close()
 			return errors.New("cannot inspect local restoration destination")
 		}
-		if _, err = BuildRestorationPlan(snapshot, local, candidate); err != nil {
+		planning := candidate
+		if state.partial() {
+			planning = scopedBaseline(candidate, snapshot, includes)
+		}
+		if _, err = BuildRestorationPlan(snapshot, local, planning); err != nil {
 			_ = lock.Close()
 			return errors.New("unrelated local changes prevent cloud restoration")
 		}

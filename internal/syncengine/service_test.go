@@ -27,7 +27,7 @@ type remoteHTTP struct {
 	failTrashVerificationID string
 }
 
-func TestPartialTwoWaySelectionFailsClosedBeforeOpeningDrive(t *testing.T) {
+func TestUnpopulatedSelectionFailsClosedBeforeOpeningDrive(t *testing.T) {
 	opened := false
 	dir := t.TempDir()
 	opts := Options{TwoWay: true, ProfileDir: filepath.Join(dir, "profile"), LocalDir: filepath.Join(dir, "destination")}

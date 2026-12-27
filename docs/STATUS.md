@@ -1,5 +1,9 @@
 # Project status
 
+## Two-way sync for selected folders
+
+[GROV-6](https://torfstack.atlassian.net/browse/GROV-6) enables [selected-folder uploads](spec/000027-selected-writes-design.md) in the shared engine, desktop setup and settings. [Decision 28](decisions/0028-selected-writes.md) covers deletion review and re-selection. Offline tests exercise transfers, conflicts, interrupted recovery, retained siblings, incomplete listings, moved parents and profile locking. Live Drive and graphical desktop verification remain outstanding.
+
 ## Linux sync notifications
 
 [GROV-16](https://torfstack.atlassian.net/browse/GROV-16) adds [problem notifications](spec/000026-linux-notifications-design.md) for desktop-managed sync. [Decision 27](decisions/0027-linux-notifications.md) covers delivery and session lifetime. A private D-Bus fixture verifies actions, alert grouping and unavailable services. OAuth rejection uses a local test endpoint. A graphical desktop and live Google account remain untested.
@@ -152,8 +156,7 @@ become active after successful population and a durable state save.
 Retained local edits, new local files, occupied paths, remote removals and
 missing tracked directories block download reconciliation without changing
 either copy. Selective profiles still need durable conflict records and
-explicit resolution commands for these cases. Partial-scope two-way sync,
-structural moves and live acceptance remain open. See [spec 000016](spec/000016-selective-folder-sync-design.md) and its
+explicit resolution commands for these cases. Automatic structural moves in selected folders and live acceptance remain open. See [spec 000016](spec/000016-selective-folder-sync-design.md) and its
 [implementation plan](implementation-plans/000016-selective-folder-sync-plan.md).
 
 Formatting, lint, and the full offline and race suites pass with dedicated
