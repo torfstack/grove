@@ -15,6 +15,9 @@ func scanLocal(ctx context.Context, root *os.Root, ignored map[string]bool) ([]L
 }
 
 func scanLocalScope(ctx context.Context, root *os.Root, ignored map[string]bool, includes func(string) bool) ([]LocalEntry, error) {
+	return scanLocalFiltered(ctx, root, ignored, includes, nil, nil)
+}
+func scanLocalFiltered(ctx context.Context, root *os.Root, ignored map[string]bool, includes func(string) bool, rules ignoreRules, hidden map[string]bool) ([]LocalEntry, error) {
 	var entries []LocalEntry
 	err := fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -27,6 +30,15 @@ func scanLocalScope(ctx context.Context, root *os.Root, ignored map[string]bool,
 			return nil
 		}
 		if includes != nil && !includes(path) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if folder, ok := hidden[path]; ok && folder != d.IsDir() {
+			return errors.New("file and folder collide at an ignored path")
+		}
+		if rules.matches(path, d.IsDir()) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}

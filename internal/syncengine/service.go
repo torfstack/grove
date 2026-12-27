@@ -237,11 +237,9 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			result.Trashed += len(recoveringTrash.Operation.RemoteSubtree)
 		}
 	}
-	var includes func(string) bool
-	if partial {
-		includes = selectedLocalScope(snapshot, state.Selection.FolderIDs)
-	}
-	local, err := scanLocalScope(ctx, root, nil, includes)
+	includes := state.folderScope(snapshot)
+	rules := state.rules()
+	local, err := scanLocalFiltered(ctx, root, nil, includes, rules, snapshot.ignorePathKinds)
 	if err != nil {
 		return result, err
 	}
@@ -262,7 +260,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	}
 	restoring := restorationScope(state.Selection, snapshot)
 	planningState := state
-	if partial {
+	if state.filtered() {
 		planningState = scopedBaseline(state, snapshot, includes)
 	}
 	var plan Plan
@@ -298,7 +296,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	if work {
 		needsMove := false
 		for _, op := range plan.Operations {
-			if (partial || restoring != nil) && op.Kind == OpMove {
+			if (state.filtered() || restoring != nil) && op.Kind == OpMove {
 				return result, errors.New("selective sync needs reconciliation before moving local entries")
 			}
 			if op.Kind == OpMove || op.Kind == OpReplace {
@@ -334,11 +332,11 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 				return result, err
 			}
 			planningState = state
-			if partial {
-				includes = selectedLocalScope(snapshot, state.Selection.FolderIDs)
+			if state.filtered() {
+				includes = state.folderScope(snapshot)
 				planningState = scopedBaseline(state, snapshot, includes)
 			}
-			local, err = scanLocalScope(ctx, root, nil, includes)
+			local, err = scanLocalFiltered(ctx, root, nil, includes, rules, snapshot.ignorePathKinds)
 			if err != nil {
 				return result, err
 			}

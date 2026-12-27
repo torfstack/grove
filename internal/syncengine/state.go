@@ -49,6 +49,9 @@ func validateState(s State, binding Binding) (State, error) {
 		return State{}, errors.New("unsupported state or changed profile binding")
 	}
 	if s.Selection != nil {
+		if _, err := compileIgnore(s.Selection.Ignore); err != nil {
+			return State{}, err
+		}
 		if s.Selection.Revision == 0 || (s.Selection.Mode != "all" && s.Selection.Mode != "include") || (s.Selection.Mode == "all" && len(s.Selection.FolderIDs) != 0) {
 			return State{}, errors.New("invalid selection state")
 		}

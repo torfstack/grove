@@ -49,3 +49,5 @@ input[type="number"] { width: 7rem; font: inherit; padding: .4rem; }
 #activity-list time { color: var(--muted); }
 #activity-list .completed { color: var(--accent); }
 #activity-list .failed, #activity-list .interrupted { color: light-dark(#a32a25, #ffaeaa); }
+#ignore-rules { display: block; width: 100%; margin: .5rem 0; padding: .6rem; font: 1rem monospace; resize: vertical; }
+#ignore-paths { max-height: 14rem; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }

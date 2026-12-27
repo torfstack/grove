@@ -180,7 +180,7 @@ func (s Service) ReplaceManagedSelection(ctx context.Context, profile string, ex
 		return err
 	}
 	if len(ids) != 0 {
-		if err := s.verifySelection(ctx, opts, ids); err != nil {
+		if err := s.verifySelection(ctx, opts, ids, state.rules()); err != nil {
 			return err
 		}
 	}
@@ -190,7 +190,7 @@ func (s Service) ReplaceManagedSelection(ctx context.Context, profile string, ex
 	return saveState(profile, state)
 }
 
-func (s Service) verifySelection(ctx context.Context, opts Options, ids []string) (err error) {
+func (s Service) verifySelection(ctx context.Context, opts Options, ids []string, rules ignoreRules) (err error) {
 	open := s.OpenAPI
 	if open == nil {
 		open = defaultOpenAPI
@@ -200,7 +200,7 @@ func (s Service) verifySelection(ctx context.Context, opts Options, ids []string
 		return err
 	}
 	defer closeResult(closeSession, &err)
-	_, err = scanSelectedFolders(ctx, api, opts.RemoteRoot, ids)
+	_, err = scanFolders(ctx, api, opts.RemoteRoot, ids, rules.matches)
 	return err
 }
 
@@ -209,9 +209,10 @@ func scopedBaseline(state State, snapshot Snapshot, includes func(string) bool) 
 	for _, entry := range snapshot.Entries {
 		visible[entry.Remote.ID] = true
 	}
+	rules := state.rules()
 	var completed []Completed
 	for _, entry := range state.Completed {
-		if visible[entry.RemoteID] || includes(entry.Path) {
+		if visible[entry.RemoteID] || ((includes == nil || includes(entry.Path)) && !rules.matches(entry.Path, entry.Kind == "folder")) {
 			completed = append(completed, entry)
 		}
 	}
@@ -231,6 +232,10 @@ func nextSelection(state State, ids []string) *Selection {
 	previous := state.Selection
 	revision := state.selectionRevision() + 1
 	selection := &Selection{Mode: "all", Revision: revision, RestorePaths: retainedRestorePaths(state)}
+	if previous != nil {
+		selection.Ignore = previous.Ignore
+		selection.IgnorePending = previous.IgnorePending
+	}
 	if ids == nil {
 		selection.RestoreAllPending = previous != nil && (previous.Mode == "include" || previous.RestoreAllPending)
 		return selection
@@ -300,7 +305,7 @@ func restorationScope(selection *Selection, snapshot Snapshot) func(string) bool
 		return nil
 	}
 	paths := restorePathSet(selection)
-	if selection.RestoreAllPending {
+	if selection.RestoreAllPending || selection.IgnorePending {
 		return func(path string) bool { return paths[path] }
 	}
 	var pending []string
@@ -319,6 +324,7 @@ func restorationScope(selection *Selection, snapshot Snapshot) func(string) bool
 func completeSelection(selection *Selection) *Selection {
 	next := *selection
 	next.RestoreAllPending = false
+	next.IgnorePending = false
 	next.RestorePaths = nil
 	next.Subtrees = maps.Clone(selection.Subtrees)
 	for id, subtree := range next.Subtrees {

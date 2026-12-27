@@ -30,6 +30,7 @@ func (m *Systemd) settings(ctx context.Context, saved record) (daemon.Config, bo
 
 type Change struct {
 	Action     string
+	Ignore     *syncengine.IgnorePreview
 	Resolution *Resolution
 	Seconds    int64
 	FolderIDs  []string
@@ -101,6 +102,11 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 		return errors.New("finish the initial download and resolve recovery or conflicts first")
 	}
 	switch c.Action {
+	case "ignore":
+		if c.Ignore == nil {
+			return errors.New("preview ignore rules first")
+		}
+		return engine.ReplaceManagedIgnore(ctx, cfg.ProfileDir, summary.Binding, *c.Ignore)
 	case "folders":
 		if c.FolderIDs != nil && len(c.FolderIDs) == 0 {
 			return errors.New("choose at least one folder or the entire root")
@@ -213,6 +219,15 @@ func (s *Setup) enableUploads(ctx context.Context, cfg daemon.Config, root strin
 		return errors.Join(err, auth.SaveRecord(s.token(), previous))
 	}
 	return nil
+}
+
+func (s *Setup) Ignore(ctx context.Context, draft *string) (syncengine.IgnorePreview, error) {
+	saved, err := s.readRecord()
+	if err != nil || !saved.Complete {
+		return syncengine.IgnorePreview{}, errors.New("complete desktop setup first")
+	}
+	binding := syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token()}
+	return s.engine.PreviewIgnore(ctx, saved.ProfileDir, binding, draft)
 }
 
 type FolderSettings struct {

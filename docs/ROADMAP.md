@@ -47,7 +47,7 @@ remains unverified. PR #21 has since merged. The user approved the separate
 macOS foreground-daemon slice in [spec 000013](spec/000013-macos-daemon-design.md);
 implementation merged in PR #23. The optional macOS LaunchAgent and menu-bar companion is implemented in PR #25 under [spec 000015](spec/000015-macos-desktop-design.md) and its [plan](implementation-plans/000015-macos-desktop-plan.md). The closed PR #22 was used as a reference. [Native macOS checks](TESTBED.md#manual-macos-checks) run locally. Interactive desktop and login acceptance remain outstanding.
 
-[Two-way sync for selected folders](spec/000027-selected-writes-design.md) extends editable selection to uploads and explicit deletion review. Pattern exclusions remain separate.
+[Two-way sync for selected folders](spec/000027-selected-writes-design.md) extends editable selection to uploads and explicit deletion review. [Profile ignore patterns](spec/000028-ignore-patterns-design.md) refine that selection for both directions.
 
 1. **Development foundation and testbed**: establish project records, design
    authentication and fixture interfaces, and implement authenticated access plus

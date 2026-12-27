@@ -213,7 +213,7 @@ func (e *executor) upload(ctx context.Context, op Operation) error {
 				_ = stageRoot.Close()
 				return err
 			}
-			if e.state.partial() {
+			if e.state.filtered() {
 				if err = e.verifyWriteParent(ctx, op.Entry); err == nil {
 					err = e.currentUploadRemote(ctx, op.Entry)
 				}
@@ -636,7 +636,7 @@ func (e *executor) resolveConflictOperation(ctx context.Context, operation Opera
 	if baseline == nil || baseline.Kind != "file" {
 		return errors.New("cloud conflict resolution lost its remote baseline")
 	}
-	local, err := scanLocalScope(ctx, e.root, nil, e.state.localScope())
+	local, err := scanLocalFiltered(ctx, e.root, nil, e.state.localScope(), e.state.rules(), nil)
 	if err != nil {
 		return err
 	}

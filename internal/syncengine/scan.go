@@ -12,13 +12,19 @@ import (
 )
 
 func Scan(ctx context.Context, api drive.API, rootID string) (Snapshot, error) {
-	return scanRemote(ctx, api, rootID, nil)
+	return scanRemote(ctx, api, rootID, nil, nil)
 }
 
 func scanSelectedFolders(ctx context.Context, api drive.API, rootID string, ids []string) (Snapshot, error) {
+	return scanFolders(ctx, api, rootID, ids, nil)
+}
+
+type ignoreMatch func(string, bool) bool
+
+func scanFolders(ctx context.Context, api drive.API, rootID string, ids []string, ignore ignoreMatch) (Snapshot, error) {
 	scope := make(map[string]SelectionFolder)
 	if len(ids) == 0 {
-		return scanRemote(ctx, api, rootID, scope)
+		return scanRemote(ctx, api, rootID, scope, ignore)
 	}
 	folders, err := discoverSelectionFolders(ctx, api, rootID)
 	if err != nil {
@@ -44,10 +50,10 @@ func scanSelectedFolders(ctx context.Context, api drive.API, rootID string, ids 
 			}
 		}
 	}
-	return scanRemote(ctx, api, rootID, scope)
+	return scanRemote(ctx, api, rootID, scope, ignore)
 }
 
-func scanRemote(ctx context.Context, api drive.API, rootID string, scope map[string]SelectionFolder) (Snapshot, error) {
+func scanRemote(ctx context.Context, api drive.API, rootID string, scope map[string]SelectionFolder, ignore ignoreMatch) (Snapshot, error) {
 	root, err := api.Get(ctx, rootID)
 	if err != nil {
 		return Snapshot{}, err
@@ -79,13 +85,25 @@ func scanRemote(ctx context.Context, api drive.API, rootID string, scope map[str
 			if !full && !needed {
 				continue
 			}
+			if ignore != nil && privatefs.SafeName(f.Name) && ignore(child, f.MIMEType == drive.FolderMIME) {
+				if needed {
+					return errors.New("ignore rule would hide a selected folder or its parent")
+				}
+				if f.MIMEType == drive.FolderMIME {
+					if out.ignorePathKinds == nil {
+						out.ignorePathKinds = map[string]bool{}
+					}
+					out.ignorePathKinds[child] = true
+				}
+				continue
+			}
 			if needed {
 				if target.ID != f.ID || f.MIMEType != drive.FolderMIME || counts[f.Name] != 1 {
 					return errors.New("selected folder ancestry changed during scan")
 				}
 				verified[child] = true
 			}
-			if !privatefs.SafeName(f.Name) || names[f.Name] || seen[f.ID] || f.ID == "" {
+			if !privatefs.SafeName(f.Name) || names[f.Name] || counts[f.Name] != 1 || seen[f.ID] || f.ID == "" {
 				return errors.New("unsafe or duplicate remote name or identity")
 			}
 			names[f.Name] = true

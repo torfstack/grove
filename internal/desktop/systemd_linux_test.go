@@ -435,3 +435,30 @@ func TestDesktopChanges(t *testing.T) {
 		t.Fatalf("settings %+v %v", cfg, err)
 	}
 }
+
+func TestDesktopIgnore(t *testing.T) {
+	s, _, profile, req := desktopFixture(t)
+	ctx := t.Context()
+	state := syncengine.State{Version: 2, PopulationComplete: true, Binding: syncengine.Binding{RemoteRoot: req.RootID, LocalDir: req.Destination, TokenFile: s.token()}}
+	if err := privatefs.WriteJSON(filepath.Join(profile, "state.json"), state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(req.Destination, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(req.Destination, "a.tmp"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	rules := "*.tmp"
+	view, err := s.Ignore(ctx, &rules)
+	if err != nil || !slices.Equal(view.Paths, []string{"a.tmp"}) {
+		t.Fatalf("%v %v", view, err)
+	}
+	if err = s.Change(ctx, Change{Action: "ignore", Ignore: &view}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := s.Ignore(ctx, nil)
+	if err != nil || saved.Rules != rules || saved.Revision != 1 {
+		t.Fatalf("%v %v", saved, err)
+	}
+}
