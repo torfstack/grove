@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 test -f /.dockerenv
-test -f /fixture/drive.test
+test -f /fixture/drive.test || test -f /fixture/pkg/usr/bin/groved
 cd /guest
 chroot . useradd -m -s /bin/bash grovefixture
 test "$(chroot . id -u grovefixture)" = 1000
@@ -9,7 +9,12 @@ test "$(chroot . id -u grovefixture)" = 1000
 echo grove-guest > etc/hostname
 echo '127.0.0.1 localhost grove-guest' > etc/hosts
 echo '/dev/vda / ext4 defaults 0 1' > etc/fstab
-cp /fixture/{groved,grove-desktop,drive.test,watcher.test} usr/bin/
+if test -d /fixture/pkg; then
+    cp -a /fixture/pkg/usr/. usr/
+    cp /fixture/drive.py usr/local/bin/
+else
+    cp /fixture/{groved,grove-desktop,drive.test,watcher.test} usr/bin/
+fi
 cp /fixture/{check.sh,session.sh} usr/local/bin/
 chmod 755 usr/local/bin/{check.sh,session.sh}
 cat > etc/X11/xorg.conf <<'END'
@@ -76,6 +81,9 @@ ln -sf /usr/lib/systemd/system/graphical.target etc/systemd/system/default.targe
 mkdir -p etc/systemd/system/{multi-user,graphical}.target.wants
 ln -s ../fixture.service etc/systemd/system/multi-user.target.wants/
 ln -s ../check.service etc/systemd/system/graphical.target.wants/
+if test -d /fixture/pkg; then
+    sed -i 's|^ExecStart=.*|ExecStart=/usr/bin/python3 /usr/local/bin/drive.py|' etc/systemd/system/fixture.service
+else
 c=home/grovefixture/.config
 mkdir -p "$c"/{autostart,grove/desktop,grove/daemons,systemd/user/default.target.wants}
 cat > "$c/autostart/grove.desktop" <<'END'
@@ -91,6 +99,7 @@ sed 's|^ExecStart=.*|ExecStart=:"/usr/bin/groved" --config "/home/grovefixture/.
 ln -s ../groved@desktop.service "$c/systemd/user/default.target.wants/"
 chown -R 1000:1000 "$c"
 chmod -R go-rwx "$c"
+fi
 truncate -s 3G /disk
 mkfs.ext4 -q -F -d /guest /disk
 exec timeout 750 qemu-system-x86_64 -accel tcg -cpu max -smp 2 -m 2048 \
