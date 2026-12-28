@@ -967,3 +967,25 @@ Request counts matched across versions. Idle times ranged from 787 to
 per engine cannot separate the effects of local changes, run order and
 network latency. The 101-file tree exercises pagination with small files.
 It does not measure large-file throughput or daemon polling.
+
+## Linux storage and crash recovery
+
+Run the [storage acceptance cases](spec/000043-storage-recovery-design.md)
+with the offline suite or select them directly.
+
+```sh
+mise exec -- go test -count=1 -run '^Test(DiskFullMidDownload|CorruptProfilePreservesEdits|PublicationCrash)$' ./internal/syncengine
+```
+
+The media fixture injects ENOSPC after four bytes. A child exits without
+cleanup after saving verified intent or immediately before committing
+the published file. These checks cover process loss and a simulated
+write failure. They do not simulate device failure or power loss.
+
+For a full volume, stop the affected service and free space outside
+the sync tree and profile. Retry normal sync with the same profile.
+Keep temporary files and journals in place. If a local file conflicts,
+preserve a separate copy before deciding which version to keep.
+For malformed state, keep sync stopped, preserve the profile and local
+files privately, and investigate the damage. Do not delete the state
+record or initialize a new profile over the existing files.

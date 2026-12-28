@@ -13,6 +13,10 @@ daemon recovery, and both console logins passed. Package checks use
 temporary output and the committed source. Live performance gate and
 argument checks used a stand-in for Go. No Drive requests were made.
 
+## Linux storage recovery
+
+[GROV-37](https://torfstack.atlassian.net/browse/GROV-37) adds [storage recovery tests](TESTBED.md#linux-storage-and-crash-recovery). A partial download retried successfully after simulated ENOSPC. Corrupt state blocked provider access. Child exits before and after publication recovered without overwriting a same-size edit.
+
 ## Graphical login and reboot
 
 [GROV-31](https://torfstack.atlassian.net/browse/GROV-31) adds
