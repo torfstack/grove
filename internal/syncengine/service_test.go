@@ -136,12 +136,14 @@ func advanceMetadataOnDownload(t *testing.T, service Service, remote *remoteHTTP
 	t.Helper()
 	advanced := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		remote.mu.Lock()
 		if !advanced && r.Method == http.MethodGet && r.URL.Path == "/drive/v3/files/"+id && r.URL.Query().Get("alt") == "media" {
 			f := remote.files[id]
 			f.Version = "10"
 			remote.files[id] = f
 			advanced = true
 		}
+		remote.mu.Unlock()
 		remote.serve(w, r)
 	}))
 	t.Cleanup(server.Close)

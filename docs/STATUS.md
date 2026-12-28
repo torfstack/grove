@@ -55,6 +55,10 @@ cover mixed changes, later commits, renames, deletions, large diffs and
 unavailable history. Local act runs skipped expensive jobs for Markdown
 PRs and main pushes and detected a later code commit. Scheduled scans and release triggers are unchanged.
 
+## Packaged two-way acceptance
+
+[GROV-38](https://torfstack.atlassian.net/browse/GROV-38) passed [two-way UI acceptance](TESTBED.md#packaged-two-way-desktop). The initial fake server omitted newly uploaded objects from listings. Returning their metadata and bytes enabled conflict and restart checks to complete. The test uses an instrumented package and synthetic credentials.
+
 ## Packaged Linux desktop acceptance
 
 [GROV-27](https://torfstack.atlassian.net/browse/GROV-27) passed the
@@ -106,6 +110,10 @@ that opening another window could share a transient service lifetime.
 The launcher now requests an independent user service. Two live Google
 accounts remain unverified.
 
+## Desktop account recovery
+
+[GROV-39](https://torfstack.atlassian.net/browse/GROV-39) adds [in-place reauthorization](spec/000045-account-recovery-design.md) for newly configured accounts. Isolated OAuth checks cover both directions, canceled and denied access, different identities and insufficient scope. The browser fixture checks the action at both widths. No live credentials were used.
+
 ## Desktop sync diagnostics
 
 [GROV-21](https://torfstack.atlassian.net/browse/GROV-21) adds [failure guidance](spec/000034-sync-diagnostics-design.md) for the latest desktop attempt. Account checks, scheduled retries, interrupted downloads and conflict review use existing safeguards. Offline tests cover redaction and single-attempt upload failures. Browser fixtures exercise recovery and clearing stale guidance. Live Drive failures and in-place reauthorization are outside these checks.
@@ -136,6 +144,10 @@ stage unsigned drafts. The release-writing step remains untested.
 ## Linux live acceptance
 
 [GROV-17](https://torfstack.atlassian.net/browse/GROV-17) passed on `11ff50b` with the dedicated Drive account. The [acceptance record](TESTBED.md#live-linux-sync-acceptance-on-2026-12-28) covers selected two-way sync, ignore rules and re-inclusion, bandwidth limits, cancellation and retry, daemon sync, conflict notification and resolution, and fresh setup after disconnect. All remote fixtures went to Trash and the temporary local runs were removed. The isolated window check covered the initial connection screen only.
+
+## Private diagnostics
+
+[GROV-42](https://torfstack.atlassian.net/browse/GROV-42) adds [local JSON reports](spec/000048-diagnostic-export-design.md) from the status page. Tests cover private permissions, fresh names, rejected directory redirects, unknown values and both UI widths.
 
 ## Desktop bandwidth limits
 

@@ -32,6 +32,7 @@ type Request struct {
 }
 
 type record struct {
+	MyDriveID     string
 	Generation    string
 	Disconnecting bool
 	Version       int
@@ -269,6 +270,7 @@ func (s *Setup) Start(ctx context.Context, req Request) (err error) {
 			return errors.New("destination overlaps desktop configuration or state")
 		}
 	}
+	saved.MyDriveID = tree.RootID
 	saved.Request = req
 	return s.finish(ctx, saved)
 }

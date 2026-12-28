@@ -113,10 +113,18 @@
       </div>
       <h2>Sync details</h2>
       <dl id="status-details"></dl>
+      <button id="export-diagnostics">Save diagnostics locally</button>
+      <p class="muted" id="diagnostics-result" role="status">Saves service status, recovery flags and sync counts. No file names or account details. Nothing is sent.</p>
     </section>
     <section id="account" hidden>
       <h1 tabindex="-1">Google account</h1>
       <dl id="account-details"></dl>
+      <p>To restore Google access, sign in with the same account. Your sync settings and files stay in place.</p>
+      <div class="row">
+        <button id="reauthorize">Sign in again</button>
+        <button id="cancel-reauthorize" hidden>Cancel sign-in</button>
+      </div>
+      <p id="reauthorize-result" role="status"></p>
       <p>Disconnecting stops background sync, turns off start at login and removes this desktop connection’s saved Google credentials. Your local files, sync history and Drive files stay in place.</p>
       <p>To switch accounts, disconnect first. Then sign in with Google and choose a new empty folder. Canceling the new sign-in leaves Grove disconnected.</p>
       <div class="row">

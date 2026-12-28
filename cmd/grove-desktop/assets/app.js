@@ -369,6 +369,7 @@ el("check-account").onclick = el("account-open").onclick = () => action("Checkin
     ["Connected account", account.Email || "Google account unavailable. Verify the local folder before disconnecting."],
     ["Local destination", account.Destination],
   ]);
+  el("reauthorize-result").textContent = "";
   show("account");
   const confirm = el("account-confirm");
   confirm.hidden = true;
@@ -387,6 +388,24 @@ el("check-account").onclick = el("account-open").onclick = () => action("Checkin
     confirm.hidden = true;
     el("disconnect").focus();
   };
+});
+el("reauthorize").onclick = () => action("Waiting for Google sign-in…", async () => {
+  el("account-confirm").hidden = true;
+  el("reauthorize-result").textContent = "";
+  const request = call("Change", {Action: "reauthorize"});
+  const cancel = el("cancel-reauthorize");
+  let cancelled = false;
+  cancel.hidden = false;
+  cancel.onclick = () => { cancelled = true; request.cancel(); };
+  try {
+    await request;
+    el("reauthorize-result").textContent = "Google access restored. Use Sync now or wait for the next scheduled sync.";
+  } catch (error) {
+    if (!cancelled) throw error;
+  } finally {
+    cancel.onclick = null;
+    cancel.hidden = true;
+  }
 });
 el("choose-client").onclick = () => signIn(true);
 const signIn = chooseFile => action("Waiting for sign-in…", async () => {
@@ -716,3 +735,8 @@ el("activity-open").onclick = () => {
   el("error").textContent = "";
   return refreshActivity();
 };
+
+el("export-diagnostics").onclick = () => action("Saving diagnostics…", async () => {
+  const path = await call("ExportDiagnostics");
+  el("diagnostics-result").textContent = "Saved locally to " + path;
+});
