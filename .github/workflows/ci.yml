@@ -41,9 +41,14 @@ jobs:
       - name: Linux desktop build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev desktop-file-utils dpkg-dev
       - name: Build Linux desktop
         run: mise run build-desktop
+      - name: Verify Linux package layout
+        run: |
+          mise run package-linux deb 0.0.1
+          dpkg-deb --extract dist/grove_0.0.1-1_*.deb "$RUNNER_TEMP/grove-root"
+          sh contrib/linux/check-layout.sh "$RUNNER_TEMP/grove-root"
       - name: Build portable CLI and daemon
         env:
           CGO_ENABLED: "0"

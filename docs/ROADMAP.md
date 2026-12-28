@@ -2,7 +2,7 @@
 
 Milestones are ordered proposals; detailed implementation plans come before code.
 
-Linux desktop setup and tray support have landed. [Two-way setup](spec/000021-desktop-direction-design.md) precedes [improved sync visibility](spec/000022-desktop-visibility-design.md). [Desktop controls](spec/000023-desktop-controls-design.md), [conflict review](spec/000024-desktop-conflicts-design.md) and [recent activity](spec/000025-desktop-activity-design.md) are followed by [Linux sync notifications](spec/000026-linux-notifications-design.md), [safe account switching](spec/000029-account-switch-design.md) and [bandwidth limits](spec/000030-bandwidth-design.md) before distribution packaging.
+Linux desktop setup and tray support have landed. [Two-way setup](spec/000021-desktop-direction-design.md) precedes [improved sync visibility](spec/000022-desktop-visibility-design.md). [Desktop controls](spec/000023-desktop-controls-design.md), [conflict review](spec/000024-desktop-conflicts-design.md) and [recent activity](spec/000025-desktop-activity-design.md) are followed by [Linux sync notifications](spec/000026-linux-notifications-design.md), [safe account switching](spec/000029-account-switch-design.md) [bandwidth limits](spec/000030-bandwidth-design.md) and [local Linux packages](spec/000031-linux-install-design.md). Public repository distribution remains separate.
 
 PR #30 merged initial download-only [selective folder sync](spec/000016-selective-folder-sync-design.md). It was followed by [Linux desktop setup and status](spec/000017-linux-desktop-design.md), a Wails app backed by the shared engine and systemd user service. Next came [Linux window and tray integration](spec/000018-linux-desktop-tray-design.md).
 

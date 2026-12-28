@@ -27,7 +27,9 @@ go build -trimpath -tags grove_desktop -o "$root/usr/bin/grove-desktop" ./cmd/gr
 install -Dm644 contrib/systemd/groved@.service "$root/usr/lib/systemd/user/groved@.service"
 install -Dm644 contrib/linux/org.grove.Desktop.desktop "$root/usr/share/applications/org.grove.Desktop.desktop"
 install -Dm644 contrib/linux/org.grove.Desktop.svg "$root/usr/share/icons/hicolor/scalable/apps/org.grove.Desktop.svg"
-install -Dm644 THIRD_PARTY_NOTICES.md "$root/usr/share/doc/grove/THIRD_PARTY_NOTICES.md"
+notices=licenses/grove/THIRD_PARTY_NOTICES.md
+if [ "$1" = deb ]; then notices=doc/grove/copyright; fi
+install -Dm644 THIRD_PARTY_NOTICES.md "$root/usr/share/$notices"
 
 case "$1" in
     deb)

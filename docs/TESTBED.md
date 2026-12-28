@@ -563,3 +563,32 @@ before local cleanup. The disposable service instances and virtual display
 directories were removed. This run did not test a second Google identity,
 new browser consent, service switching on the real desktop unit, interactive
 settings or the host notification panel.
+
+## Native Linux packages
+
+[GROV-3](https://torfstack.atlassian.net/browse/GROV-3) used disposable
+x86-64 containers for Debian 13, Ubuntu 24.04, Fedora 45 and Arch. Build
+two [local packages](../contrib/linux/README.md) from the same source
+with versions `0.0.1` and `0.0.2`. Install the first, upgrade to the
+second and remove it with dpkg, DNF or pacman. Run
+`sh contrib/linux/check-layout.sh /` after each installation from the
+source root with desktop-file-utils and diffutils available. Check that
+the four commands launch with `--help`, the menu entry points to the
+desktop and icon, notices are present and the vendor template matches
+the source. Linux CI extracts the Debian package for the layout check.
+
+Each native test passed. Disposable config and profile files, destination
+content, a private unit and its enablement link survived upgrade and
+removal. Minimal container images omitted ordinary documentation, so
+the packages now put notices under `/usr/share/licenses/grove` or in
+`/usr/share/doc/grove/copyright` on Debian and Ubuntu.
+
+A temporary harness used the two extracted Arch packages with the host
+user manager and a unique instance. It stopped the first daemon, replaced
+the executable at the same path, reloaded the manager, checked login
+enablement and started the second daemon. It verified active ownership
+and disabled login before cleanup. Both desktop versions registered
+with a test StatusNotifierWatcher under Xvfb on private session buses
+using prepared fixture state. These checks cover replacement and tray
+registration separately from package transactions. They did not exercise
+a full logout, a live Drive account or interactive menus on every distro.
