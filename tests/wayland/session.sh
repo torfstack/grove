@@ -31,6 +31,7 @@ if [[ $1 == KDE ]]; then
     kded6 >>/tmp/shell.log 2>&1 &
     wait_for busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems
     QT_QUICK_BACKEND=software plasmashell >>/tmp/shell.log 2>&1 &
+    wait_for busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications GetCapabilities
 fi
 GROVE_GUEST_TEST=1 /fixture/drive.test -test.run=^TestBootDrive$ -test.timeout=0 &
 wait_for test -f /run/grove-fixture/ready
@@ -60,7 +61,6 @@ registered() {
 if [[ $1 == KDE ]]; then
     wait_for registered
     echo "Plasma registered Grove"
-    wait_for busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications GetCapabilities
 else
     if busctl --user list | grep -Fq org.kde.StatusNotifierWatcher; then exit 1; fi
     wait_for grep -q "waiting for a tray host" /tmp/window.log
@@ -70,10 +70,10 @@ GROVE_GUEST_TEST=1 /fixture/drive.test -test.run=^TestWaylandGuestNotice$ -test.
 kill -TERM "$window"
 wait "$window" || true
 finished() {
-    python3 -c 'import json; d=json.load(open("run/profile/daemon-status.json")); assert d["outcome"]=="completed" and d["phase"]=="waiting"; print(d["attempt_finished_at"])'
+    python3 -c 'import json; d=json.load(open("run/profile/daemon-status.json")); assert d["outcome"]=="completed" and d["phase"]=="waiting"; assert d["attempt_finished_at"]; print(d["attempt_finished_at"])'
 }
-wait_for finished
-before=$(finished)
+capture_finished() { before=$(finished); }
+wait_for capture_finished
 sleep 6
 kill -0 "$daemon"
 advanced() { local now; now=$(finished) && test "$before" != "$now"; }
