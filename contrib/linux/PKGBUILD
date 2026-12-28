@@ -1,0 +1,13 @@
+pkgname=grove
+pkgver=${GROVE_VERSION:?run contrib/linux/package.sh}
+pkgrel=1
+pkgdesc='Google Drive sync client with desktop, tray and user daemon'
+arch=('x86_64' 'aarch64')
+url='https://github.com/torfstack/grove'
+license=('LicenseRef-Grove')
+depends=('glibc' 'gtk4' 'webkitgtk-6.0' 'xdg-utils')
+options=('!debug' '!strip')
+
+package() {
+    cp -a "$startdir/root/usr" "$pkgdir/"
+}
