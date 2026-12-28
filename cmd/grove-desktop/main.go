@@ -196,3 +196,7 @@ func run() error {
 	session.attach(service.app)
 	return service.app.Run()
 }
+
+func (d *Desktop) ExportDiagnostics(ctx context.Context) (string, error) {
+	return d.setup.ExportDiagnostics(ctx)
+}

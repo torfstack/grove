@@ -586,3 +586,11 @@ and private config to match the selected profile. Starting the indicator never
 starts a service automatically. See the [desktop guide](contrib/desktop/README.md)
 for installation, service linkage, icons, and opt-in session autostart.
 Waybar 0.15.0 is verified; another independent tray host remains untested.
+
+## Save desktop diagnostics
+
+Choose **Save diagnostics locally** on the status page. Grove shows the
+path to a new owner-only JSON report in that account’s configuration
+directory. Review the report before sharing. Send only the report, never
+the surrounding directory. Remove the report when you finish. Source
+builds without a numeric package version display `development`.

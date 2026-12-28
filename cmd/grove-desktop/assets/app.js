@@ -716,3 +716,8 @@ el("activity-open").onclick = () => {
   el("error").textContent = "";
   return refreshActivity();
 };
+
+el("export-diagnostics").onclick = () => action("Saving diagnostics…", async () => {
+  const path = await call("ExportDiagnostics");
+  el("diagnostics-result").textContent = "Saved locally to " + path;
+});
