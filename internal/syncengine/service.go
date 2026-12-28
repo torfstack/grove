@@ -309,7 +309,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 				return result, err
 			}
 		}
-		if err = probeDestination(root, probeSnapshot(snapshot, planningState.Completed), &state, save); err != nil {
+		if err = probeDestination(root, probeSnapshot(snapshot, planningState.Completed, local), &state, save); err != nil {
 			return result, err
 		}
 	}
@@ -353,7 +353,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 					break
 				}
 			}
-			if err = probeDestination(root, probeSnapshot(snapshot, planningState.Completed), &state, save); err != nil {
+			if err = probeDestination(root, probeSnapshot(snapshot, planningState.Completed, local), &state, save); err != nil {
 				return result, err
 			}
 			completed = trackTransfers(plan, state.Conflicts, opts.progress)

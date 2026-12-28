@@ -8,6 +8,7 @@ import (
 	"github.com/torfstack/grove/internal/privatefs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 )
@@ -255,19 +256,7 @@ func probeDestinationWithLink(root *os.Root, snapshot Snapshot, state *State, sa
 	}
 	entries := append([]Entry(nil), snapshot.Entries...)
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
-	var probeErr error
-	for _, e := range entries {
-		if !safeRelative(e.Path) {
-			probeErr = errors.New("unsafe mapped path")
-			break
-		}
-		p := filepath.Join(state.ProbePath, e.Path)
-		probeErr = createProbe(root, state, p, entryKind(e), save)
-		if probeErr != nil {
-			probeErr = errors.New("destination has incompatible names or path limits")
-			break
-		}
-	}
+	probeErr := probeNames(root, state, entries, save, link)
 	if probeErr == nil {
 		sourcePath := filepath.Join(state.ProbePath, source)
 		err := createProbe(root, state, sourcePath, "file", save)
@@ -287,6 +276,49 @@ func probeDestinationWithLink(root *os.Root, snapshot Snapshot, state *State, sa
 		return err
 	}
 	return probeErr
+}
+
+func probeNames(root *os.Root, state *State, entries []Entry, save func() error, link func(string, string) error) error {
+	var files []string
+	for _, e := range entries {
+		if !safeRelative(e.Path) {
+			return errors.New("unsafe mapped path")
+		}
+		path := filepath.Join(state.ProbePath, e.Path)
+		if entryKind(e) == "file" {
+			files = append(files, path)
+			continue
+		}
+		if err := createProbe(root, state, path, "folder", save); err != nil {
+			return errors.New("destination has incompatible names or path limits")
+		}
+	}
+	// Journal one known inode for a bounded group of empty file names before
+	// linking any of them. Interrupted groups can be cleaned by identity.
+	for group := range slices.Chunk(files, 64) {
+		source := group[0]
+		if err := createProbe(root, state, source, "file", save); err != nil {
+			return errors.New("destination has incompatible names or path limits")
+		}
+		if len(group) == 1 {
+			continue
+		}
+		for _, path := range group[1:] {
+			state.ProbeIdentities[path] = state.ProbeIdentities[source]
+		}
+		if err := save(); err != nil {
+			return err
+		}
+		for _, path := range group[1:] {
+			if err := link(source, path); err != nil {
+				// A filesystem can support publication but have a low link limit.
+				if err := createProbe(root, state, path, "file", save); err != nil {
+					return errors.New("destination has incompatible names or path limits")
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func probeMove(root *os.Root, state *State, save func() error) error {
@@ -334,7 +366,7 @@ func probeMoveWith(root *os.Root, state *State, save func() error, move func(str
 	return nil
 }
 
-func probeSnapshot(remote Snapshot, baseline []Completed) Snapshot {
+func probeSnapshot(remote Snapshot, baseline []Completed, local []LocalEntry) Snapshot {
 	out := Snapshot{Entries: append([]Entry(nil), remote.Entries...)}
 	paths := map[string]bool{}
 	for _, e := range out.Entries {
@@ -350,5 +382,17 @@ func probeSnapshot(remote Snapshot, baseline []Completed) Snapshot {
 		}
 		out.Entries = append(out.Entries, entry)
 	}
-	return out
+	// An exact local listing already demonstrates that these names coexist.
+	// Any missing or changed path requires the entire collision set.
+	kinds := make(map[string]string, len(local))
+	for _, entry := range local {
+		kinds[entry.Path] = entry.Kind
+	}
+	for _, entry := range out.Entries {
+		if kinds[entry.Path] != entryKind(entry) {
+			return out
+		}
+		delete(kinds, entry.Path)
+	}
+	return Snapshot{}
 }

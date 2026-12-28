@@ -702,3 +702,47 @@ helper in each session. The second session downloads changed bytes into the
 existing destination. This excludes graphical autostart and systemd boot.
 Go removes test directories and the script removes the test executable
 and container. No Google account or live Drive fixtures are used.
+
+## Large-tree performance
+
+[GROV-25](spec/000038-destination-validation-design.md) followed up on
+timeouts in additional disk-backed and race runs of the sustained test.
+A local CPU profile of one population, an idle scan, three replacements
+and one explicit destination check on c3c4f64 attributed 75% of sampled
+CPU to destination validation. Each file probe rewrote the growing list
+of identities, full probe snapshot and baseline. Indented JSON encoding
+accounted for 76% of sampled CPU, overlapping that validation time.
+
+A temporary timing harness used the same 1,000-file synthetic tree under
+/dev/shm. It summed state.json file sizes after each successful save
+during the explicit full probe. These are local observations.
+
+| Operation | Before | After |
+| --- | ---: | ---: |
+| Population | 3.71 s | 1.21 s |
+| Idle scan | 14 ms | 15 ms |
+| Update one existing file | 2.82–3.05 s | 24–28 ms |
+| Full file name probe | 3.12 s | 74 ms |
+| Full probe state saves | 1,005 | 37 |
+| Full probe bytes written | 1,000.9 MB | 25.1 MB |
+
+Use the [sustained test](#sustained-linux-sync) for end-to-end comparisons.
+Its two-minute update period begins after population. Additional variants
+use the original timeouts and keep live Drive disabled.
+
+```sh
+GROVE_RELIABILITY=1 go test -race -timeout 15m -exec 'env TMPDIR=/dev/shm' -count=1 -v -run '^TestSustainedSync$' ./internal/syncengine
+TMPDIR=/var/tmp GROVE_RELIABILITY=1 go test -count=1 -v -run '^TestSustainedSync$' ./internal/syncengine
+```
+
+The regular memory-backed run passed in 121.83 seconds with 3,276
+download and 3,113 two-way cycles. The race run passed in 145.45 seconds
+with 351 and 335 cycles respectively. The original race run timed out at
+15 minutes. Both regular and instrumented workloads verified the complete
+local tree, expected upload count and conflict preservation.
+
+The disk-backed run passed in 254.93 seconds with 200 download cycles
+and 198 two-way cycles. Initial population still accounted for roughly
+half the elapsed time. The earlier disk run of the preliminary harness
+timed out at ten minutes. These runs used synthetic files and concurrent
+profiles on one Linux host. Storage and instrumentation affect timings.
