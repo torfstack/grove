@@ -6,6 +6,9 @@ on:
       markdown:
         description: Every changed path is Markdown
         value: ${{ jobs.paths.outputs.markdown }}
+      workflows:
+        description: Check workflow behavior
+        value: ${{ jobs.paths.outputs.workflows }}
 
 permissions:
   contents: read
@@ -17,6 +20,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       markdown: ${{ steps.diff.outputs.markdown }}
+      workflows: ${{ steps.diff.outputs.workflows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

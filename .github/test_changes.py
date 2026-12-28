@@ -9,7 +9,7 @@ import unittest
 SCRIPT = Path(__file__).with_name("changes.py").resolve()
 
 
-class ChangesTest(unittest.TestCase):
+class GitFixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -33,7 +33,9 @@ class ChangesTest(unittest.TestCase):
         self.git("commit", "-qm", "fixture")
         return self.git("rev-parse", "HEAD")
 
-    def check(self, base, head, expected):
+
+class ChangesTest(GitFixture):
+    def check(self, base, head, expected, workflows=False):
         for event, payload in [
             ("push", {"before": base, "after": head}),
             ("pull_request", {"pull_request": {
@@ -45,7 +47,10 @@ class ChangesTest(unittest.TestCase):
                     [sys.executable, SCRIPT, event], input=json.dumps(payload),
                     cwd=self.root, text=True,
                 )
-                self.assertEqual(result.strip(), f"markdown={str(expected).lower()}")
+                self.assertEqual(result.splitlines(), [
+                    f"markdown={str(expected).lower()}",
+                    f"workflows={str(workflows).lower()}",
+                ])
 
     def test_entire_range(self):
         docs = self.commit("README.md", "docs/line\nbreak.md", "contrib/linux/README.md")
@@ -73,8 +78,15 @@ class ChangesTest(unittest.TestCase):
         self.check(self.base, head, False)
 
     def test_missing_or_empty_range(self):
-        self.check("0" * 40, self.base, False)
-        self.check(self.base, self.base, False)
+        self.check("0" * 40, self.base, False, workflows=True)
+        self.check(self.base, self.base, False, workflows=True)
+
+    def test_workflow_inputs(self):
+        base = self.base
+        for path in (".github/workflows/ci.yml", ".github/changes.py", "mise.toml"):
+            head = self.commit(path)
+            self.check(base, head, False, workflows=True)
+            base = head
 
     def test_base_advanced(self):
         docs = self.commit("one.md")
@@ -85,7 +97,7 @@ class ChangesTest(unittest.TestCase):
             [sys.executable, SCRIPT, "pull_request"], input=json.dumps(payload),
             cwd=self.root, text=True,
         )
-        self.assertEqual(result.strip(), "markdown=true")
+        self.assertEqual(result.splitlines(), ["markdown=true", "workflows=false"])
 
 
 if __name__ == "__main__":

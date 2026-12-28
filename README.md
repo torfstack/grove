@@ -29,9 +29,14 @@ Formatting uses `mise run fmt` (gofmt). The pinned golangci-lint checks formatti
 unchecked errors, suspicious code, unused code, and ineffective assignments.
 Its explicit rule set is in `.golangci.yml` and includes test files.
 
-GitHub Actions runs lint/formatting checks, offline tests, race tests, and a build
-on Linux for pull requests and pushes to `main`. It uses the versions in
-`mise.toml`; live Drive tests are separate. Offline Linux tray tests also require
+Run [`mise run test-ci`](docs/decisions/0039-workflow-tests.md) on Linux with
+Python 3 and PyYAML to test workflow job selection locally. The suite runs
+repository code directly on the host. Use a trusted checkout.
+
+GitHub Actions runs lint/formatting checks, offline tests, race tests and a
+Linux build for pull requests and pushes to `main`, skipping code checks
+for Markdown-only changes. It uses the versions in `mise.toml`. Live
+Drive tests are separate. Offline Linux tray tests also require
 `dbus-daemon` and run on private session buses.
 
 CodeQL analyzes Go and Actions workflows on PRs, main pushes, and a weekly schedule.
