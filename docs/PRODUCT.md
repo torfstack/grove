@@ -16,6 +16,8 @@ operations. `grove status --profile-dir PATH [--json]` and
 `groved --config PATH` are implemented and documented in
 [spec 000009](spec/000009-linux-daemon-design.md).
 
+[File manager integration](spec/000051-file-managers-design.md) adds status emblems and account actions to Nautilus and Dolphin on Debian 13.
+
 Development should prioritize fast iteration and meaningful tests, including a
 dedicated Google test account with reproducible fixtures.
 

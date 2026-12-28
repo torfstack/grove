@@ -1,0 +1,7 @@
+{
+    "KPlugin": {
+        "Name": "Grove",
+        "MimeTypes": ["application/octet-stream", "inode/directory"],
+        "EnabledByDefault": true
+    }
+}

@@ -1,0 +1,96 @@
+package syncengine
+
+import (
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/torfstack/grove/internal/privatefs"
+)
+
+// FileIndex uses atomically published records without taking a writer lock.
+type FileIndex struct {
+	root      string
+	includes  func(string) bool
+	rules     ignoreRules
+	completed map[string]Completed
+	conflicts map[string]bool
+	ready     bool
+}
+
+func ReadFileIndex(profile, registry string, binding Binding) *FileIndex {
+	var registrations registryRecord
+	if privatefs.ReadJSON(filepath.Join(registry, "registry.json"), &registrations) != nil || registrations.Version != 1 {
+		return nil
+	}
+	found := false
+	for _, entry := range registrations.Entries {
+		if within(entry.Destination, binding.LocalDir) || within(binding.LocalDir, entry.Destination) {
+			if found || entry.Profile != profile || entry.Destination != binding.LocalDir {
+				return nil
+			}
+			found = true
+		}
+	}
+	if !found {
+		return nil
+	}
+	var state State
+	if privatefs.ReadJSON(filepath.Join(profile, "state.json"), &state) != nil {
+		return nil
+	}
+	if _, err := validateState(state, binding); err != nil {
+		return nil
+	}
+	index := &FileIndex{root: binding.LocalDir, includes: state.localScope(), rules: state.rules(), completed: make(map[string]Completed), conflicts: make(map[string]bool), ready: state.PopulationComplete && !state.Selection.NeedsDownload() && state.Transaction == nil && state.Pending == nil}
+	for _, item := range state.Completed {
+		index.completed[item.Path] = item
+	}
+	for _, c := range state.Conflicts {
+		for path := c.Path; ; path = filepath.Dir(path) {
+			index.conflicts[path] = true
+			if path == "." {
+				break
+			}
+		}
+	}
+	return index
+}
+
+func (index *FileIndex) Status(path string, online bool, finished time.Time) string {
+	rel, err := filepath.Rel(index.root, path)
+	if err != nil || !filepath.IsLocal(rel) || filepath.Clean(path) != path || privatefs.NoSymlinks(path) != nil {
+		return ""
+	}
+	info, err := os.Lstat(path)
+	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) || rel == "." && !info.IsDir() {
+		return ""
+	}
+	if rel != "." {
+		if documentPath(rel) || index.includes != nil && !index.includes(rel) || index.rules.matches(rel, info.IsDir()) {
+			return "excluded"
+		}
+		for parent := filepath.Dir(rel); parent != "."; parent = filepath.Dir(parent) {
+			if index.rules.matches(parent, true) {
+				return "excluded"
+			}
+		}
+	}
+	if index.conflicts[rel] {
+		return "conflict"
+	}
+	if !online {
+		return "offline"
+	}
+	if !index.ready || finished.IsZero() || info.ModTime().After(finished) {
+		return "pending"
+	}
+	if rel == "." {
+		return "synced"
+	}
+	item, ok := index.completed[rel]
+	if !ok || info.IsDir() != (item.Kind == "folder") || !info.IsDir() && item.Size != info.Size() {
+		return "pending"
+	}
+	return "synced"
+}

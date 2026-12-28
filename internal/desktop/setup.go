@@ -121,7 +121,7 @@ func (s *Setup) defaultProfile(saved record) string {
 }
 func (s *Setup) recordPath() string { return filepath.Join(s.dir, "setup.json") }
 
-func (s *Setup) readRecord() (record, error) {
+func (s *Setup) savedRecord() (record, error) {
 	var saved record
 	if _, err := os.Lstat(s.recordPath()); errors.Is(err, os.ErrNotExist) {
 		if _, err := os.Lstat(filepath.Join(s.dir, "profile")); !errors.Is(err, os.ErrNotExist) {
@@ -147,6 +147,14 @@ func (s *Setup) readRecord() (record, error) {
 	}
 	if saved.Version != 2 || !filepath.IsAbs(saved.ProfileDir) || !filepath.IsAbs(saved.RegistryDir) || saved.Request.RootID == "" || !filepath.IsAbs(saved.Request.Destination) || (saved.Complete && !saved.Prepared) {
 		return record{}, errors.New("invalid desktop setup record")
+	}
+	return saved, nil
+}
+
+func (s *Setup) readRecord() (record, error) {
+	saved, err := s.savedRecord()
+	if err != nil || saved.Version == 0 {
+		return saved, err
 	}
 	// A reconnect can commit new credentials before the editable draft is cleared.
 	if s.canEdit(saved) {
