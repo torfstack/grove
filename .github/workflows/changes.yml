@@ -1,0 +1,26 @@
+name: Changed paths
+
+on:
+  workflow_call:
+    outputs:
+      markdown:
+        description: Every changed path is Markdown
+        value: ${{ jobs.paths.outputs.markdown }}
+
+permissions:
+  contents: read
+
+jobs:
+  paths:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      markdown: ${{ steps.diff.outputs.markdown }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        run: python3 .github/changes.py "$GITHUB_EVENT_NAME" < "$GITHUB_EVENT_PATH" >> "$GITHUB_OUTPUT"

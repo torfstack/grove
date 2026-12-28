@@ -7,7 +7,12 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
   review:
+    needs: changes
+    if: "!cancelled() && needs.changes.outputs.markdown != 'true'"
     name: Dependency review
     runs-on: ubuntu-latest
     timeout-minutes: 10
