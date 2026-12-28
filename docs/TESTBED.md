@@ -746,3 +746,47 @@ and 198 two-way cycles. Initial population still accounted for roughly
 half the elapsed time. The earlier disk run of the preliminary harness
 timed out at ten minutes. These runs used synthetic files and concurrent
 profiles on one Linux host. Storage and instrumentation affect timings.
+
+## Live Drive performance
+
+[Design](spec/000039-live-performance-design.md) · [Plan](implementation-plans/000039-live-performance-plan.md)
+
+Use the dedicated test account with write access. Set the absolute
+`GROVE_TEST_TOKEN_FILE` and `GROVE_TEST_RUNS_DIR` paths as for the
+[ordinary live suite](#completion-criteria-for-the-first-testbed-implementation).
+Allow for hundreds of Drive requests including setup and cleanup.
+
+```sh
+GROVE_LIVE_TEST=1 GROVE_PERFORMANCE_LIVE_TEST=1 mise exec -- go test -count=1 -timeout 35m -v -run '^TestDrivePerformanceLive$' ./tests/live
+```
+
+This seeds a private folder with 101 distinct 1 KiB files. The sync
+client uses its default page size of 100. After initial population the
+fixture replaces one file with new bytes of the same length. Three more
+syncs run without edits. Each timed interval covers one `Service.Run`.
+Request counts include Drive GET attempts including retries. They exclude
+OAuth, fixture operations and independent checks of the local tree and
+SHA-256 hashes. The test allows 20 minutes for the workload and another
+eight for ownership-checked cleanup, even after a failure. If cleanup
+fails, preserve the reported private run directory for recovery.
+
+### Dedicated-account results on 2026-12-28
+
+A temporary Go overlay ran the sync engine from `c3c4f64` alongside
+`0ecb140` on the same Drive fixture, with separate local trees and
+profiles. The earlier engine populated first, the current one applied
+the edit first, and idle runs alternated. The command above measures
+only the checked-out engine.
+
+| Sync | Before GROV-25 | After GROV-25 | Requests per run | List | Metadata | Media |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial | 105.498 s | 102.054 s | 205 | 2 | 102 | 101 |
+| One replacement | 4.321 s | 2.171 s | 6 | 2 | 3 | 1 |
+| Idle (median of three) | 861 ms | 930 ms | 3 | 2 | 1 | 0 |
+
+All local checks passed and cleanup trashed the 102 fixture objects.
+Request counts matched across versions. Idle times ranged from 787 to
+893 ms before and 874 to 957 ms after. A single initial sync and edit
+per engine cannot separate the effects of local changes, run order and
+network latency. The 101-file tree exercises pagination with small files.
+It does not measure large-file throughput or daemon polling.

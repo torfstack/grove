@@ -1,5 +1,15 @@
 # Project status
 
+## Live Drive performance
+
+[GROV-26](https://torfstack.atlassian.net/browse/GROV-26) adds a separately
+gated [live comparison workload](TESTBED.md#live-drive-performance).
+On a dedicated account, the current engine downloaded 101 files in
+102.054 seconds, updated one file in 2.171 seconds and took a median
+930 ms for idle sync. All local hashes matched. Each idle run made
+three requests and downloaded no files. Both engines used the same
+request counts. Fixture cleanup completed. More samples are needed to estimate a timing improvement.
+
 ## Large-tree performance
 
 [GROV-25](https://torfstack.atlassian.net/browse/GROV-25) reduces repeated
@@ -8,7 +18,7 @@ profile serialization. [Measurements](TESTBED.md#large-tree-performance)
 cover the 1,000-file fixture and the previously timed-out variants.
 One-file updates took 24–28 ms on a memory-backed filesystem. The opt-in
 race workload passed in 145 seconds and the disk run in 255 seconds. The ordinary offline and race suites
-and lint passed. Live Drive performance remains unmeasured.
+and lint passed.
 
 ## Sustained sync and login recovery
 
