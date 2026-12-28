@@ -17,6 +17,10 @@ argument checks used a stand-in for Go. No Drive requests were made.
 
 [GROV-37](https://torfstack.atlassian.net/browse/GROV-37) adds [storage recovery tests](TESTBED.md#linux-storage-and-crash-recovery). A partial download retried successfully after simulated ENOSPC. Corrupt state blocked provider access. Child exits before and after publication recovered without overwriting a same-size edit.
 
+## Native Wayland desktop sessions
+
+[GROV-40](https://torfstack.atlassian.net/browse/GROV-40) adds [GNOME and KDE checks](TESTBED.md#native-wayland-sessions) in disposable Debian guests. GNOME Shell uses window fallback without extensions. Plasma uses the kded6 watcher. The tests check the Wayland protocol, tray availability, desktop notification receipt and sync after desktop exit. Physical rendering and pointer input remain manual.
+
 ## Graphical login and reboot
 
 [GROV-31](https://torfstack.atlassian.net/browse/GROV-31) adds
@@ -100,6 +104,8 @@ restart, writer exclusion and two isolated Linux logins. These checks use
 synthetic Drive data. See GROV-31 for graphical login coverage.
 
 ## Simultaneous Google accounts
+
+[GROV-41](https://torfstack.atlassian.net/browse/GROV-41) is blocked pending explicit live enablement and two dedicated grants. The independent account and disconnect tests passed with race detection. Follow the [live acceptance procedure](spec/000047-live-accounts-design.md) once enabled.
 
 [GROV-22](https://torfstack.atlassian.net/browse/GROV-22) adds [two independent windows](spec/000035-multiple-accounts-design.md)
 with separate tray controls and user services. Offline fixtures exercise
