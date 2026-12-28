@@ -12,6 +12,8 @@ two-way uploads, safe deletion propagation, conflict controls, and upload
 recovery commands, periodic scheduling, opt-in local watching, and offline daemon/profile status are
 implemented.
 
+On Debian 13, optional [Nautilus and Dolphin add-ons](contrib/filemanagers/README.md) show sync emblems and account actions on local files.
+
 Development tools are pinned in [mise.toml](mise.toml). Install them with
 `mise install`.
 

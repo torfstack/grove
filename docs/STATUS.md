@@ -1,5 +1,9 @@
 # Project status
 
+## File manager integration
+
+[GROV-34](https://torfstack.atlassian.net/browse/GROV-34) adds optional [Debian packages](../contrib/filemanagers/README.md). In [disposable Xvfb sessions](TESTBED.md#file-manager-packages), Nautilus 48.3 and Dolphin 25.04.3 rendered all five states and passed the account 2 status arguments to a test receiver. Uninstall preserved the synced fixture. The service and account records were synthetic. Live Drive, real systemd sync activation and non-Debian add-ons remain unverified.
+
 ## Google documents
 
 [GROV-35](https://torfstack.atlassian.net/browse/GROV-35) adds [browser links and optional PDF or Office copies](../README.md#google-docs-sheets-and-slides). Offline HTTP and filesystem tests cover unavailable and changing exports, local edits, exclusions, renames, collisions and parent deletion. Headless Chromium requested the intended Docs, Sheets and Slides URLs with requests intercepted before network access. Codex review of 5da16d3 found that nested folders named `Grove Documents` blocked parent moves. The reservation now applies only to the destination root. Empty and populated nested move tests pass. Live Google export and browser sign-in remain unverified.

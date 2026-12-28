@@ -1016,3 +1016,7 @@ Run `mise run test-wayland` from a committed checkout on Linux x86_64 with Docke
 - Both sessions require a native Grove toplevel, a second status launch while the first process stays alive, a notification ID from the desktop service and a new completed sync after the window process exits.
 
 Check both independent daemon PASS lines. The task removes its temporary files and containers. Docker retains the build images. This checks compositor and D-Bus behavior with synthetic data. Pixel visibility, physical input, hardware acceleration and display-manager login need separate checks. See [the acceptance design](spec/000046-wayland-design.md).
+
+## File manager packages
+
+Run `mise run test-file-managers` on Linux x86-64 with Docker. Build the committed Grove desktop, shared helper and both extensions in Debian 13 containers. Runtime verification uses a disposable home and no network adapter. Xvfb hosts real Nautilus and Dolphin with a synthetic second account. A fixture holds the daemon lease and publishes a status record. Color checks sample screenshots before and after releasing the lease. A stand-in for the desktop captures the status menu arguments. The test also checks refusal without a verified service and uninstalls the add-ons while preserving the fixture. The test does not start a systemd user manager or access Google. Docker keeps the build images.
