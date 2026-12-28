@@ -654,3 +654,13 @@ two-way consent. Verify the signed-in direction and account after both
 successful attempts. All checks passed. The test discarded the temporary
 connection and never started sync. The live check used the bridge directly,
 separately from the package and graphical tests.
+
+## Linux release dry run
+
+Use the [local release command](../contrib/linux/README.md#versioned-builds)
+for each distribution, then run `sha256sum -c ./*.sha256` inside each
+output directory. The GROV-23 run on 9002a46 passed on Debian 13,
+Ubuntu 24.04, Fedora 45 and Arch x86-64. The containers installed 0.0.0,
+checked the layout and commands, upgraded to 0.0.2 and repeated those
+checks. All four checksums verified. The packages use the client picker.
+No tag or release was created.

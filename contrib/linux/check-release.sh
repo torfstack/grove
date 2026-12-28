@@ -1,0 +1,44 @@
+#!/bin/bash
+# Container entry point. All package transactions affect only this container.
+set -euo pipefail
+target=$1
+version=$2
+export PATH=/opt/go/bin:$PATH GOTOOLCHAIN=local
+test -f /.dockerenv
+useradd -m builder
+chown -R builder /src
+build() {
+    runuser -u builder -- env PATH="$PATH" GOTOOLCHAIN=local GOFLAGS=-p=4 sh contrib/linux/package.sh "$FORMAT" "$1"
+}
+
+install_and_check() {
+    local expected=$1 file=$2 installed
+    case "$FORMAT" in
+        deb)
+            dpkg -i "$file"
+            installed=$(dpkg-query -W -f='${Version}' grove)
+            ;;
+        rpm)
+            dnf install -y "$file"
+            installed=$(rpm -q --qf '%{VERSION}-%{RELEASE}' grove)
+            ;;
+        arch)
+            pacman -U --noconfirm "$file"
+            installed=$(pacman -Q grove | cut -d' ' -f2)
+            ;;
+    esac
+    [[ $installed == "$expected-1" || $installed == "$expected-1."* ]]
+    sh contrib/linux/check-layout.sh /
+}
+
+build 0.0.0
+install_and_check 0.0.0 "$PWD"/dist/grove*
+mv dist baseline
+build "$version"
+files=(dist/grove*)
+[[ ${#files[@]} == 1 && -s ${files[0]} ]]
+asset="$target-${files[0]#dist/}"
+install_and_check "$version" "$PWD/${files[0]}"
+install -m644 "${files[0]}" "/out/$asset"
+cd /out
+sha256sum "$asset" > "$asset.sha256"
