@@ -12,7 +12,12 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
   package:
+    needs: changes
+    if: "!cancelled() && needs.changes.outputs.markdown != 'true'"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -47,7 +52,9 @@ jobs:
           compression-level: 0
 
   draft:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: >-
+      !cancelled() && needs.package.result == 'success' &&
+      github.event_name == 'push' && github.ref_type == 'tag'
     needs: package
     runs-on: ubuntu-latest
     permissions:

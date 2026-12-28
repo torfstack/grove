@@ -1,5 +1,14 @@
 # Project status
 
+## Markdown-only CI
+
+[GROV-28](https://torfstack.atlassian.net/browse/GROV-28) uses a
+[shared Git comparison](decisions/0038-markdown-ci.md) to skip code
+checks and packaging for Markdown-only PRs and main pushes. Local tests
+cover mixed changes, later commits, renames, deletions, large diffs and
+unavailable history. Local act runs skipped expensive jobs for Markdown
+PRs and main pushes and detected a later code commit. Scheduled scans and release triggers are unchanged.
+
 ## Packaged Linux desktop acceptance
 
 [GROV-27](https://torfstack.atlassian.net/browse/GROV-27) passed the

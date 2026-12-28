@@ -9,11 +9,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
   check:
+    needs: changes
+    if: "!cancelled() && needs.changes.outputs.markdown != 'true'"
     name: Linux checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -21,6 +26,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Test changed path detection
+        run: python3 .github/test_changes.py
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
         with:
           version: "2026.10.6"
