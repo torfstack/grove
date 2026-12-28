@@ -41,6 +41,10 @@ func (s *Setup) FileBadges(paths []string, number int) map[string]FileBadge {
 	if len(selected) == 0 {
 		return nil
 	}
+	var pin struct{ RegistryDir string }
+	if privatefs.ReadJSON(filepath.Join(s.configRoot, "accounts.json"), &pin) != nil || pin.RegistryDir != saved.RegistryDir {
+		return nil
+	}
 	for _, dir := range []string{root, saved.RegistryDir, saved.ProfileDir} {
 		if filepath.Clean(dir) != dir || privatefs.NoSymlinks(dir) != nil {
 			return nil

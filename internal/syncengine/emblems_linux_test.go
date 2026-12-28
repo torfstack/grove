@@ -27,6 +27,7 @@ func fileManagerFixture(t *testing.T, home string) (string, string, Binding) {
 			t.Fatal(err)
 		}
 	}
+	write(filepath.Join(home, ".config/grove/accounts.json"), map[string]string{"RegistryDir": registry})
 	write(filepath.Join(dir, "setup.json"), map[string]any{"Version": 2, "Complete": true, "Prepared": true, "Request": map[string]string{"RootID": "root", "Destination": root}, "ProfileDir": profile, "RegistryDir": registry})
 	write(filepath.Join(registry, "registry.json"), registryRecord{Version: 1, Entries: []registration{{profile, root}}})
 	binding := Binding{RemoteRoot: "root", LocalDir: root, TokenFile: filepath.Join(dir, "token.json")}
@@ -68,6 +69,17 @@ func TestFileIndex(t *testing.T) {
 	synced := filepath.Join(root, "synced.txt")
 	if idx.Status(synced, false, time.Now()) != "offline" || idx.Status(synced, true, time.Time{}) != "pending" {
 		t.Fatal("stale sync")
+	}
+	finished := time.Now().Add(-time.Hour)
+	old := finished.Add(-time.Hour)
+	if err := os.WriteFile(synced, []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(synced, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if idx.Status(synced, true, finished) != "pending" {
+		t.Fatal("missed same-size replacement with preserved mtime")
 	}
 	if err := os.WriteFile(synced, []byte("larger edit"), 0600); err != nil {
 		t.Fatal(err)
