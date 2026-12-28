@@ -44,3 +44,23 @@ func TestPrivateDiagnostics(t *testing.T) {
 		t.Fatal("followed redirected export directory")
 	}
 }
+
+func TestDiagnosticStatesAndVersion(t *testing.T) {
+	previous := packageVersion
+	t.Cleanup(func() { packageVersion = previous })
+	packageVersion = "0.1.2"
+	for _, attempt := range []daemon.Observation{
+		{Phase: "paused", Outcome: "busy", Reason: "resource_busy"},
+		{Phase: "stopping", Outcome: "cancelled", Reason: "cancelled"},
+		{Phase: "starting", Outcome: "never"},
+	} {
+		d := diagnosticSnapshot(Status{Sync: daemon.StatusReport{LastRecorded: &attempt}})
+		if d.Version != "0.1.2" || d.Last.Phase != attempt.Phase || d.Last.Outcome != attempt.Outcome || d.Last.Reason != attempt.Reason {
+			t.Fatal("diagnostic state lost")
+		}
+	}
+	packageVersion = "unexpected/private"
+	if diagnosticSnapshot(Status{}).Version != "development" {
+		t.Fatal("unrecognized version exported")
+	}
+}

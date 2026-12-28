@@ -56,9 +56,9 @@ func diagnosticSnapshot(view Status) diagnostics {
 	}
 	if last := view.Sync.LastRecorded; last != nil {
 		d.Last = &attemptDiagnostics{
-			Phase:   known(last.Phase, "starting", "syncing", "waiting", "stopped"),
-			Outcome: known(last.Outcome, "completed", "failed", "cancelled", "skipped"),
-			Reason:  known(last.Reason, "", "authentication_required", "sync_timeout", "connection_failed", "drive_permission_denied", "local_permission_denied", "sync_failed"),
+			Phase:   known(last.Phase, "starting", "syncing", "waiting", "paused", "stopping", "stopped"),
+			Outcome: known(last.Outcome, "completed", "failed", "cancelled", "busy", "never"),
+			Reason:  known(last.Reason, "", "resource_busy", "cancelled", "authentication_required", "sync_timeout", "connection_failed", "drive_permission_denied", "local_permission_denied", "sync_failed"),
 			Counts:  last.Counts,
 		}
 	}
