@@ -17,12 +17,21 @@ func addProfileFlags(cmd *cobra.Command, opts *syncengine.Options) {
 
 func newConfig(services Services) *cobra.Command {
 	cmd := &cobra.Command{Use: "config", Short: "Configure a sync profile", Args: noArgs}
-	set := &cobra.Command{Use: "set", Short: "Set a profile option", Args: cobra.ExactArgs(2)}
+	set := &cobra.Command{Use: "set", Short: "Set conflict-policy or documents (links, pdf, office)", Args: cobra.ExactArgs(2)}
 	var opts syncengine.Options
 	addProfileFlags(set, &opts)
 	set.RunE = func(cmd *cobra.Command, args []string) error {
+		if args[0] == "documents" {
+			if err := requireProfileOptions(opts); err != nil {
+				return err
+			}
+			if services.SetDocuments == nil {
+				return errors.New("configuration service unavailable")
+			}
+			return services.SetDocuments(cmd.Context(), opts, args[1])
+		}
 		if args[0] != "conflict-policy" {
-			return errors.New("supported setting is conflict-policy")
+			return errors.New("supported settings are conflict-policy and documents")
 		}
 		if opts.ProfileDir == "" || opts.RemoteRoot == "" || opts.LocalDir == "" || opts.TokenFile == "" {
 			return errors.New("--profile-dir, --remote-root, --local-dir, and --token-file are required")

@@ -69,3 +69,15 @@ func TestConflictResolveRequiresChoiceAndRejectsLocalOrdinal(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigureDocuments(t *testing.T) {
+	var got string
+	root := NewRoot(Services{SetDocuments: func(_ context.Context, o syncengine.Options, mode string) error {
+		got = o.ProfileDir + ":" + mode
+		return nil
+	}})
+	root.SetArgs([]string{"config", "set", "documents", "pdf", "--profile-dir", "p", "--remote-root", "r", "--local-dir", "l", "--token-file", "t"})
+	if err := root.Execute(); err != nil || got != "p:pdf" {
+		t.Fatal("document setting", err)
+	}
+}

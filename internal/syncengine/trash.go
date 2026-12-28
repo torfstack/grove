@@ -44,6 +44,11 @@ func (e *executor) trash(ctx context.Context, op Operation) error {
 	if err != nil {
 		return e.retireUnsentTrash(err)
 	}
+	for _, doc := range snapshot.documents {
+		if containsPath(op.Entry.Path, doc.Path) {
+			return e.retireUnsentTrash(errors.New("cannot trash a folder containing Google documents"))
+		}
+	}
 	remoteByID := make(map[string]Entry, len(snapshot.Entries))
 	for _, entry := range snapshot.Entries {
 		remoteByID[entry.Remote.ID] = entry

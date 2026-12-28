@@ -24,7 +24,7 @@ dedicated Google test account with reproducible fixtures.
 - Automatic conflict resolution beyond the existing per-profile policies.
 - Selection and exclusion of remote folders and local paths.
 - Mapping Drive duplicate names and filesystem-incompatible names.
-- Google-native document representation, shortcuts, and shared content.
+- Other Google-native types, Drive shortcuts and shared content.
 - Symlink handling and filesystem case sensitivity across platforms.
 
 ## Data safety
@@ -45,8 +45,8 @@ Local edits and unexpected files are errors. Changes to an established populatio
 follow the incremental behavior below. Local deletion propagation is implemented
 according to
 [spec 000007](spec/000007-deletion-propagation-design.md).
-Unsupported names, symlinks,
-native documents, shortcuts, duplicates, shared drives, and non-owned files fail
+Owned Docs, Sheets and Slides get [local browser links and optional exports](../README.md#google-docs-sheets-and-slides).
+Unsupported names, symlinks, other native types, Drive shortcuts, duplicates, shared drives, and non-owned files fail
 preflight rather than being silently skipped.
 
 Download verification and recovery accept a metadata-version increase only when

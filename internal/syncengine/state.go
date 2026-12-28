@@ -44,6 +44,14 @@ func (s State) selectionRevision() uint64 {
 }
 
 func validateState(s State, binding Binding) (State, error) {
+	if s.Documents != "" && !validDocuments(s.Documents) {
+		return State{}, errors.New("invalid document format")
+	}
+	for _, c := range s.Completed {
+		if documentPath(c.Path) {
+			return State{}, errDocumentCollision
+		}
+	}
 	s.Conflicts = normalizeConflicts(s.Conflicts)
 	if (s.Version != 1 && s.Version != 2 && s.Version != 3) || s.Binding != binding {
 		return State{}, errors.New("unsupported state or changed profile binding")

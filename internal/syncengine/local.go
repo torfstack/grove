@@ -29,6 +29,18 @@ func scanLocalFiltered(ctx context.Context, root *os.Root, ignored map[string]bo
 		if path == "." {
 			return nil
 		}
+		if documentPath(path) {
+			if path != documentDir || !d.IsDir() {
+				return errDocumentCollision
+			}
+			if err := checkCollection(root); err != nil {
+				return err
+			}
+			return fs.SkipDir
+		}
+		if d.Name() == documentMarker {
+			return errDocumentCollision
+		}
 		if includes != nil && !includes(path) {
 			if d.IsDir() {
 				return fs.SkipDir

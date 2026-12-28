@@ -1,5 +1,9 @@
 # Project status
 
+## Google documents
+
+[GROV-35](https://torfstack.atlassian.net/browse/GROV-35) adds [browser links and optional PDF or Office copies](../README.md#google-docs-sheets-and-slides). Offline HTTP and filesystem tests cover unavailable and changing exports, local edits, exclusions, renames, collisions and parent deletion. Headless Chromium requested the intended Docs, Sheets and Slides URLs with requests intercepted before network access. Live Google export and browser sign-in remain unverified.
+
 ## Initial download concurrency
 
 [GROV-36](https://torfstack.atlassian.net/browse/GROV-36) overlaps [small media reads](decisions/0040-initial-media.md). Eight simulated 100 ms responses took 200 ms versus 800 ms serially, with eight media calls in both cases. This isolates media latency. Live Drive performance has not been remeasured.
