@@ -502,3 +502,64 @@ line tools. Run the following from the repository root.
 
 These commands leave the rendered plists in a temporary directory. They do
 not install agents or verify login behavior or menu-bar interaction.
+
+### Live Linux sync acceptance on 2026-12-28
+
+[GROV-17](https://torfstack.atlassian.net/browse/GROV-17) tested Linux
+commit `11ff50b` with the dedicated Google account. Use the live gate,
+private token and runs directory described above. Run one suite at a time
+so the daemon and foreground checks never compete for the same credential.
+
+- Run `GROVE_SYSTEMD_LIVE_TEST=1 mise exec -- go test -count=1 -timeout 25m ./tests/live`.
+  The systemd case uses a unique instance. The other daemon tests exercise
+  periodic uploads and downloads, local watching and remote changes.
+- Run `GROVE_DESKTOP_SYSTEMD_TEST=1 mise exec -- go test -count=1 ./internal/desktop ./cmd/groved`
+  for desktop controls, disconnect recovery, the disposable user unit and
+  private notification bus. These checks use test doubles for Google.
+- Build with `mise run build-desktop`. Launch `grove-desktop --status` with
+  private XDG directories, Xvfb and a private session bus. Verify the
+  initial Google Drive connection screen before connecting any account.
+  On this host WebKit failed to start with temporary paths under
+  `/var/tmp`. Using `/tmp` directly worked.
+
+The following additional steps use a temporary Go harness. They are outside
+the standard test targets.
+
+1. Seed and inspect the baseline fixture under its run lock. Give the
+   root a unique name for the folder picker. Use a private registry and
+   select only the nested folder. Verify the nested file arrives and a
+   root-level sibling stays absent.
+2. Preview and save an ignore rule covering the nested text file. Edit
+   the existing file on both sides. Check each side independently after
+   sync. Remove the matching rule and verify reconciliation blocks with
+   both edits intact. Restore the original local bytes in the disposable
+   profile and verify the remote edit downloads.
+3. Set both limits to 32 KiB/s. Time the HTTP body reads for a 128 KiB
+   upload and independently verify the cloud bytes. Replace the remote
+   content, cancel mid-download and verify the previous
+   file remains intact. Retry and check the download timing and bytes.
+4. Make competing edits and start the built `groved` in desktop mode on
+   a private session bus with a test notification service. Check the
+   conflict message and stop the process before reviewing the conflict.
+   Choose the cloud version, resume sync and compare both copies.
+5. Copy the dedicated grant to a disposable desktop connection. Check
+   account lookup against Google. Disconnect using a simulated service
+   manager. Verify retained files, removal of the copied credential and
+   a fresh setup screen. Place a copy of the same grant in the new
+   credential location, browse the live fixture and populate a separate
+   profile and destination. Keep the original test credential intact.
+
+All 11 live Drive scenarios passed in the 508.93-second suite. Both desktop
+and daemon package tests passed. The combined harness passed in 98.32 seconds.
+Each capped transfer took 3.90 seconds, consistent with the 100 ms maximum
+idle credit. Re-inclusion preserved both edits until reconciliation. The
+canceled download preserved the previous file. The daemon delivered the
+conflict alert and the cloud choice restored matching copies. Fresh setup
+downloaded the selected file to the new destination.
+
+The systemd test removed its run on success. The remaining 12 run records,
+including the preliminary sync check, showed every fixture object trashed
+before local cleanup. The disposable service instances and virtual display
+directories were removed. This run did not test a second Google identity,
+new browser consent, service switching on the real desktop unit, interactive
+settings or the host notification panel.

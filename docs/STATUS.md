@@ -1,24 +1,28 @@
 # Project status
 
+## Linux live acceptance
+
+[GROV-17](https://torfstack.atlassian.net/browse/GROV-17) passed on `11ff50b` with the dedicated Drive account. The [acceptance record](TESTBED.md#live-linux-sync-acceptance-on-2026-12-28) covers selected two-way sync, ignore rules and re-inclusion, bandwidth limits, cancellation and retry, daemon sync, conflict notification and resolution, and fresh setup after disconnect. All remote fixtures went to Trash and the temporary local runs were removed. The isolated window check covered the initial connection screen only.
+
 ## Desktop bandwidth limits
 
-[GROV-14](https://torfstack.atlassian.net/browse/GROV-14) adds [independent upload and download limits](spec/000030-bandwidth-design.md). [Decision 31](decisions/0031-bandwidth.md) covers aggregate pacing and live settings changes. Controlled-clock tests cover shared rates, unlimited mode, cancellation, retry and interrupted download recovery. Local lint, desktop build, mock settings and focused Drive race checks passed. The sandbox blocks loopback and treats temporary profiles as inside Git, so full regular and race verification relies on Linux CI. Live Drive and graphical desktop checks remain outstanding.
+[GROV-14](https://torfstack.atlassian.net/browse/GROV-14) adds [independent upload and download limits](spec/000030-bandwidth-design.md). [Decision 31](decisions/0031-bandwidth.md) covers aggregate pacing and live settings changes. Controlled-clock tests cover shared rates, unlimited mode, cancellation, retry and interrupted download recovery. Local lint, desktop build, mock settings and focused Drive race checks passed. The sandbox blocks loopback and treats temporary profiles as inside Git, so full regular and race verification relies on Linux CI. GROV-17 verified live media pacing and retry. Graphical settings remain untested.
 
 ## Google account switching
 
-[GROV-13](https://torfstack.atlassian.net/browse/GROV-13) adds [confirmed disconnect and fresh setup](spec/000029-account-switch-design.md). [Decision 30](decisions/0030-account-switch.md) describes profile isolation and retryable credential cleanup. Offline tests cover account review, cancellation, service ownership, recovery guards, failed consent, interrupted cleanup and separate profile and token paths. A mock bridge exercised confirmation and reset. Real Google accounts, a graphical session and live systemd switching remain untested.
+[GROV-13](https://torfstack.atlassian.net/browse/GROV-13) adds [confirmed disconnect and fresh setup](spec/000029-account-switch-design.md). [Decision 30](decisions/0030-account-switch.md) describes profile isolation and retryable credential cleanup. Offline tests cover account review, cancellation, service ownership, recovery guards, failed consent, interrupted cleanup and separate profile and token paths. A mock bridge exercised confirmation and reset. GROV-17 exercised a single Google account with copied credentials and a simulated service manager. Switching between two accounts through the UI and live systemd remains untested.
 
 ## Profile ignore patterns
 
-[GROV-15](https://torfstack.atlassian.net/browse/GROV-15) adds [ignore patterns](spec/000028-ignore-patterns-design.md) to desktop settings and both sync directions. [Decision 29](decisions/0029-ignore-patterns.md) covers preview, retained data and deletion safeguards. Offline tests cover selected and whole-root transfers, stale previews, invalid patterns, retained edits, file and directory collisions, and re-inclusion. A mock bridge exercised preview and save. The Codex review of `391194a` identified a collision check running outside the selection. A regression test reproduces it and verifies that unselected paths are skipped first. Live Drive and graphical desktop checks remain outstanding.
+[GROV-15](https://torfstack.atlassian.net/browse/GROV-15) adds [ignore patterns](spec/000028-ignore-patterns-design.md) to desktop settings and both sync directions. [Decision 29](decisions/0029-ignore-patterns.md) covers preview, retained data and deletion safeguards. Offline tests cover selected and whole-root transfers, stale previews, invalid patterns, retained edits, file and directory collisions, and re-inclusion. A mock bridge exercised preview and save. The Codex review of `391194a` identified a collision check running outside the selection. A regression test reproduces it and verifies that unselected paths are skipped first. GROV-17 verified live exclusion and re-inclusion. Graphical rule editing remains untested.
 
 ## Two-way sync for selected folders
 
-[GROV-6](https://torfstack.atlassian.net/browse/GROV-6) enables [selected-folder uploads](spec/000027-selected-writes-design.md) in the shared engine, desktop setup and settings. [Decision 28](decisions/0028-selected-writes.md) covers deletion review and re-selection. Offline tests exercise transfers, conflicts, interrupted recovery, retained siblings, incomplete listings, moved parents and profile locking. Live Drive and graphical desktop verification remain outstanding.
+[GROV-6](https://torfstack.atlassian.net/browse/GROV-6) enables [selected-folder uploads](spec/000027-selected-writes-design.md) in the shared engine, desktop setup and settings. [Decision 28](decisions/0028-selected-writes.md) covers deletion review and re-selection. Offline tests exercise transfers, conflicts, interrupted recovery, retained siblings, incomplete listings, moved parents and profile locking. GROV-17 verified live selected transfers. Graphical two-way selection remains untested.
 
 ## Linux sync notifications
 
-[GROV-16](https://torfstack.atlassian.net/browse/GROV-16) adds [problem notifications](spec/000026-linux-notifications-design.md) for desktop-managed sync. [Decision 27](decisions/0027-linux-notifications.md) covers delivery and session lifetime. A private D-Bus fixture verifies actions, alert grouping and unavailable services. OAuth rejection uses a local test endpoint. A graphical desktop and live Google account remain untested.
+[GROV-16](https://torfstack.atlassian.net/browse/GROV-16) adds [problem notifications](spec/000026-linux-notifications-design.md) for desktop-managed sync. [Decision 27](decisions/0027-linux-notifications.md) covers delivery and session lifetime. A private D-Bus fixture verifies actions, alert grouping and unavailable services. OAuth rejection uses a local test endpoint. GROV-17 delivered a live Drive conflict alert to a private D-Bus service. The desktop notification panel remains untested.
 
 ## Recent file activity
 
@@ -26,7 +30,7 @@
 
 ## Desktop conflict review
 
-[GROV-5](https://torfstack.atlassian.net/browse/GROV-5) adds [conflict review](spec/000024-desktop-conflicts-design.md), explicit confirmation and download recovery after interrupted restoration. The desktop uses the [shared settings lease](decisions/0025-desktop-conflict-resolution.md). Fake Drive tests cover stale and canceled choices and interrupted restoration. The window flow was checked with a mock bridge. Live Google Drive and visual desktop verification remain outstanding.
+[GROV-5](https://torfstack.atlassian.net/browse/GROV-5) adds [conflict review](spec/000024-desktop-conflicts-design.md), explicit confirmation and download recovery after interrupted restoration. The desktop uses the [shared settings lease](decisions/0025-desktop-conflict-resolution.md). Fake Drive tests cover stale and canceled choices and interrupted restoration. The window flow was checked with a mock bridge. GROV-17 verified cloud resolution through the engine. Visual conflict resolution remains untested.
 
 ## Linux desktop controls
 
