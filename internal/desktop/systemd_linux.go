@@ -19,11 +19,44 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/torfstack/grove/contrib/systemd"
+	"github.com/torfstack/grove/internal/auth"
 	"github.com/torfstack/grove/internal/daemon"
 	"github.com/torfstack/grove/internal/privatefs"
+	"github.com/torfstack/grove/internal/syncengine"
 )
 
-const unitName = "groved@desktop.service"
+func NewAccount(configHome, stateHome, binary string, number int, authentication auth.Service, engine syncengine.Service) (*Setup, error) {
+	instance := "desktop"
+	switch number {
+	case 1:
+	case 2:
+		instance = "desktop2"
+	default:
+		return nil, errors.New("choose account 1 or 2")
+	}
+	manager, err := newSystemd(configHome, binary, instance)
+	if err != nil {
+		return nil, err
+	}
+	root, err := privatefs.Canonical(filepath.Join(configHome, "grove"))
+	if err != nil {
+		return nil, err
+	}
+
+	s, err := New(filepath.Join(root, instance), filepath.Join(stateHome, "grove"), authentication, engine, manager)
+	if err != nil {
+		return nil, err
+	}
+	if s.dir != filepath.Join(root, instance) {
+		return nil, errors.New("account configuration cannot be a symlink")
+	}
+	s.instance, s.configRoot = instance, root
+	return s, nil
+}
+
+func (s *Setup) ConfigDir() string { return s.dir }
+
+func (s *Setup) Instance() string { return s.instance }
 
 type Systemd struct {
 	unitPath   string
@@ -35,12 +68,16 @@ type Systemd struct {
 }
 
 func NewSystemd(configDir, binary string) (*Systemd, error) {
+	return newSystemd(configDir, binary, "desktop")
+}
+
+func newSystemd(configDir, binary, instance string) (*Systemd, error) {
 	if !filepath.IsAbs(configDir) || !filepath.IsAbs(binary) || filepath.Base(binary) != "groved" {
 		return nil, errors.New("absolute config directory and groved executable are required")
 	}
 	return &Systemd{
-		unitPath:   filepath.Join(configDir, "systemd", "user", unitName),
-		configPath: filepath.Join(configDir, "grove", "daemons", "desktop.json"),
+		unitPath:   filepath.Join(configDir, "systemd", "user", "groved@"+instance+".service"),
+		configPath: filepath.Join(configDir, "grove", "daemons", instance+".json"),
 		binary:     binary,
 		command:    managerCommand,
 		verify:     ownsRunningProfile,

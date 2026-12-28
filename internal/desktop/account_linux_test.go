@@ -54,7 +54,10 @@ func connected(t *testing.T) *accountFixture {
 		t.Fatal(err)
 	}
 	f := &accountFixture{s, m, ctx, saved, transport, true, true, false, filepath.Join(s.dir, "client.json")}
-	m.command = func(_ context.Context, action string, _ ...string) ([]byte, error) {
+	m.command = func(_ context.Context, action string, args ...string) ([]byte, error) {
+		if (action == "stop" || action == "disable") && (len(args) != 1 || args[0] != filepath.Base(m.unitPath)) {
+			t.Fatal("command targeted another service")
+		}
 		switch action {
 		case "show":
 			state, pid, login := "inactive", 0, "disabled"
@@ -64,7 +67,7 @@ func connected(t *testing.T) *accountFixture {
 			if f.enabled {
 				login = "enabled"
 			}
-			return fmt.Appendf(nil, "Id=%s\nLoadState=loaded\nFragmentPath=%s\nNeedDaemonReload=no\nUnitFileState=%s\nActiveState=%s\nMainPID=%d\n", unitName, m.unitPath, login, state, pid), nil
+			return fmt.Appendf(nil, "Id=%s\nLoadState=loaded\nFragmentPath=%s\nNeedDaemonReload=no\nUnitFileState=%s\nActiveState=%s\nMainPID=%d\n", filepath.Base(m.unitPath), m.unitPath, login, state, pid), nil
 		case "stop":
 			if f.failStop {
 				return nil, errors.New("stop failed")

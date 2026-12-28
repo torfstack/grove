@@ -154,6 +154,9 @@ The foreground macOS daemon is merged. An optional per-profile LaunchAgent and i
 
 ## Linux desktop sync
 
+Two Google accounts can sync simultaneously with independent controls,
+credentials, activity and non-overlapping local folders.
+
 Download-only supports selected folders. Two-way covers the entire chosen
 root and starts uploads only after the initial download. Desktop status
 shows pending daemon transfers, completed counts and recovery or conflict

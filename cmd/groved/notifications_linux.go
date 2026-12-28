@@ -15,9 +15,13 @@ import (
 const notifyService = "org.freedesktop.Notifications"
 const notifyPath dbus.ObjectPath = "/org/freedesktop/Notifications"
 
-func notificationSink(ctx context.Context) func(daemon.Problems) {
+func notificationSink(ctx context.Context, path string) func(daemon.Problems) {
 	updates := make(chan daemon.Problems, 1)
-	go serveNotifications(ctx, updates, openStatus)
+	account := "1"
+	if filepath.Base(path) == "desktop2.json" {
+		account = "2"
+	}
+	go serveNotifications(ctx, updates, account)
 	return func(p daemon.Problems) {
 		select {
 		case <-updates:
@@ -30,7 +34,7 @@ func notificationSink(ctx context.Context) func(daemon.Problems) {
 	}
 }
 
-func openStatus(ctx context.Context) {
+func openStatus(ctx context.Context, account string) {
 	binary, err := os.Executable()
 	if err != nil {
 		return
@@ -39,7 +43,7 @@ func openStatus(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	// Keep the window outside the daemon's systemd control group.
-	_ = exec.CommandContext(ctx, "systemd-run", "--user", "--quiet", "--collect", "--", desktop, "--status").Run()
+	_ = exec.CommandContext(ctx, "systemd-run", "--user", "--quiet", "--collect", "--", desktop, "--status", "--account", account).Run()
 }
 
 type notice struct {
@@ -48,6 +52,7 @@ type notice struct {
 }
 
 type notifications struct {
+	account            string
 	conn               *dbus.Conn
 	signals            chan *dbus.Signal
 	owner              string
@@ -55,7 +60,7 @@ type notifications struct {
 	failure, conflicts notice
 }
 
-func serveNotifications(ctx context.Context, updates <-chan daemon.Problems, open func(context.Context)) {
+func serveNotifications(ctx context.Context, updates <-chan daemon.Problems, account string) {
 	var n notifications
 	defer n.disconnect()
 	for {
@@ -66,6 +71,7 @@ func serveNotifications(ctx context.Context, updates <-chan daemon.Problems, ope
 			if ctx.Err() != nil {
 				return
 			}
+			n.account = account
 			n.update(ctx, p)
 		case signal, ok := <-n.signals:
 			if !ok {
@@ -73,7 +79,7 @@ func serveNotifications(ctx context.Context, updates <-chan daemon.Problems, ope
 				continue
 			}
 			if n.activate(ctx, signal) {
-				open(ctx)
+				openStatus(ctx, account)
 			}
 		}
 	}
@@ -83,7 +89,7 @@ func (n *notifications) disconnect() {
 	if n.conn != nil {
 		_ = n.conn.Close()
 	}
-	*n = notifications{}
+	*n = notifications{account: n.account}
 }
 
 func (n *notifications) connect(ctx context.Context) bool {
@@ -163,6 +169,9 @@ func (n *notifications) send(ctx context.Context, last *notice, generation uint6
 		}
 		*last = notice{}
 		return
+	}
+	if n.account != "" {
+		title += " · Account " + n.account
 	}
 	var actions []string
 	if n.actions {

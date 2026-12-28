@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 )
 
 type registration struct {
@@ -121,7 +122,14 @@ func reserveDestination(dir, profile, destination string, commitProfile func(*de
 	if err = lease.attachDirectory(destination); err != nil {
 		return lease, err
 	}
-	guard, err := privatefs.Acquire(filepath.Join(dir, "registry.lock"))
+	// Independent profiles can start together at login. Only the brief
+	// registry transaction may wait, never a profile or destination lease.
+	registryLock := filepath.Join(dir, "registry.lock")
+	guard, err := privatefs.Acquire(registryLock)
+	for retry := 0; errors.Is(err, privatefs.ErrLocked) && retry < 20; retry++ {
+		time.Sleep(10 * time.Millisecond)
+		guard, err = privatefs.Acquire(registryLock)
+	}
 	if err != nil {
 		return lease, err
 	}

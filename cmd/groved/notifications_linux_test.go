@@ -150,7 +150,7 @@ func TestLinuxNotifications(t *testing.T) {
 
 func TestMissingBusNeverBlocksDeliveryQueue(t *testing.T) {
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+t.TempDir()+"/missing")
-	publish := notificationSink(t.Context())
+	publish := notificationSink(t.Context(), "desktop.json")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
