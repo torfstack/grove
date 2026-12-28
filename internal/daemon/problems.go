@@ -65,10 +65,10 @@ func desktopFailureReason(err error) string {
 		return "authentication_required"
 	case errors.Is(err, drive.ErrPermission):
 		return "drive_permission_denied"
-	case errors.As(err, &dns), errors.As(err, &op):
-		return "connection_failed"
 	case errors.As(err, &network) && network.Timeout():
 		return "sync_timeout"
+	case errors.As(err, &dns), errors.As(err, &op):
+		return "connection_failed"
 	case errors.Is(err, os.ErrPermission):
 		return "local_permission_denied"
 	default:

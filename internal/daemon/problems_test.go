@@ -57,6 +57,8 @@ func TestDesktopDiagnostics(t *testing.T) {
 		{&net.DNSError{Name: "PRIVATE"}, "connection_failed"},
 		{&net.OpError{Op: "dial", Err: errors.New("PRIVATE")}, "connection_failed"},
 		{context.DeadlineExceeded, "sync_timeout"},
+		{&net.DNSError{Name: "PRIVATE", IsTimeout: true}, "sync_timeout"},
+		{&net.OpError{Op: "read", Err: os.ErrDeadlineExceeded}, "sync_timeout"},
 		{errors.New("permission denied"), "sync_failed"},
 	} {
 		err := errors.Join(errors.New("PRIVATE token, Drive ID and content"), tc.cause)
