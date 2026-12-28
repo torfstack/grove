@@ -14,7 +14,7 @@ case "$#" in
 esac
 case "$1" in deb|rpm|arch) ;; *) usage ;; esac
 case "$2" in *[!0-9.]*) usage ;; esac
-printf '%s\n' "$2" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || usage
+printf '%s\n' "$2" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || usage
 [ "$(go env GOOS)/$(go env GOARCH)" = "linux/$(go env GOHOSTARCH)" ] || {
     echo "Build on the target Linux system" >&2
     exit 1
@@ -37,7 +37,8 @@ install -Dm644 contrib/linux/org.grove.Desktop.desktop "$root/usr/share/applicat
 install -Dm644 contrib/linux/org.grove.Desktop.svg "$root/usr/share/icons/hicolor/scalable/apps/org.grove.Desktop.svg"
 notices=licenses/grove/THIRD_PARTY_NOTICES.md
 if [ "$1" = deb ]; then notices=doc/grove/copyright; fi
-install -Dm644 THIRD_PARTY_NOTICES.md "$root/usr/share/$notices"
+sh contrib/linux/notices.sh > "$work/notices"
+install -Dm644 "$work/notices" "$root/usr/share/$notices"
 
 case "$1" in
     deb)
