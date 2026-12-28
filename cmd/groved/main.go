@@ -11,7 +11,7 @@ import (
 func main() {
 	ctx, stop := processContext(context.Background())
 	command := newCommand(func(ctx context.Context, path string) error {
-		return daemon.Run(ctx, path, daemon.Dependencies{Notify: notificationSink(ctx)})
+		return daemon.Run(ctx, path, daemon.Dependencies{Notify: notificationSink(ctx, path)})
 	})
 	err := command.ExecuteContext(ctx)
 	stop()

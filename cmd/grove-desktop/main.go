@@ -9,13 +9,13 @@ import (
 	"flag"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 
 	"github.com/torfstack/grove/internal/auth"
 	"github.com/torfstack/grove/internal/browser"
 	"github.com/torfstack/grove/internal/desktop"
-	"github.com/torfstack/grove/internal/privatefs"
 	"github.com/torfstack/grove/internal/syncengine"
 	"github.com/torfstack/grove/internal/tray"
 	"github.com/torfstack/grove/internal/userpaths"
@@ -27,6 +27,7 @@ import (
 var assets embed.FS
 
 type Desktop struct {
+	number     int
 	clientPath string
 	setup      *desktop.Setup
 	app        *application.App
@@ -85,6 +86,7 @@ func (d *Desktop) Retry(ctx context.Context) error {
 }
 func (d *Desktop) Status(ctx context.Context) desktop.Status {
 	view := d.setup.Status(ctx)
+	view.AccountNumber = d.number
 	view.HasGoogleClient = d.clientPath != ""
 	return view
 }
@@ -111,6 +113,19 @@ func (d *Desktop) Conflicts(ctx context.Context) ([]desktop.ConflictReview, erro
 
 func (d *Desktop) Activity() ([]syncengine.Activity, error) { return d.setup.Activity() }
 
+func (d *Desktop) OpenOtherAccount() error {
+	binary, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(binary, "--account", strconv.Itoa(3-d.number))
+	if err := cmd.Start(); err != nil {
+		return errors.New("cannot open the other account")
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -118,6 +133,7 @@ func main() {
 }
 
 func run() error {
+	number := flag.Int("account", 1, "desktop account (1 or 2)")
 	openStatus := flag.Bool("status", false, "show sync status")
 	trayOnly := flag.Bool("tray-only", false, "show the status icon without opening a window")
 	flag.Parse()
@@ -132,21 +148,13 @@ func run() error {
 	if err != nil {
 		return errors.New("cannot resolve the desktop application location")
 	}
-	manager, err := desktop.NewSystemd(dir, filepath.Join(filepath.Dir(binary), "groved"))
-	if err != nil {
-		return err
-	}
-	config, err := privatefs.Canonical(filepath.Join(dir, "grove", "desktop"))
-	if err != nil {
-		return err
-	}
 	state, err := userpaths.StateHome()
 	if err != nil {
 		return err
 	}
-	setup, err := desktop.New(config, filepath.Join(state, "grove"), auth.Service{
+	setup, err := desktop.NewAccount(dir, state, filepath.Join(filepath.Dir(binary), "groved"), *number, auth.Service{
 		Flow: auth.Flow{Endpoint: google.Endpoint, OpenBrowser: browser.Open, RequireBrowser: true},
-	}, syncengine.Service{}, manager)
+	}, syncengine.Service{})
 	if err != nil {
 		return err
 	}
@@ -157,9 +165,10 @@ func run() error {
 		}
 	}
 	session := newDesktopSession(setup, !*trayOnly)
+	session.title = "Grove · Account " + strconv.Itoa(*number)
 	defer session.stop()
 	service := &Desktop{
-		setup: setup, session: session,
+		number: *number, setup: setup, session: session,
 		clientPath: configuredClient(os.Getenv("GROVE_GOOGLE_CLIENT_FILE"), "/usr/share/grove/google-client.json"),
 	}
 	service.app = application.New(application.Options{
@@ -167,7 +176,7 @@ func run() error {
 		Services: []application.Service{application.NewService(service)},
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID:       "org.grove.Desktop.p" + tray.Identity(config),
+			UniqueID:       "org.grove.Desktop.p" + tray.Identity(setup.ConfigDir()),
 			AdditionalData: map[string]string{"tray-only": strconv.FormatBool(*trayOnly), "status": strconv.FormatBool(*openStatus)},
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
 				if data.AdditionalData["tray-only"] != "true" {

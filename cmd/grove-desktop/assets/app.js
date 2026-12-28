@@ -177,6 +177,13 @@ async function status() {
   const request = ++revision;
   const view = await call("Status");
   if (request !== revision) return;
+  if (view.AccountNumber) {
+    el("account-label").textContent = "Account " + view.AccountNumber;
+    const other = el("other-account");
+    other.hidden = false;
+    other.textContent = "Open account " + (3 - view.AccountNumber);
+    other.onclick = () => action("Opening account…", () => call("OpenOtherAccount"));
+  }
   if (view.Stage === "setup" || view.CanEdit) configureSignIn(view.HasGoogleClient);
   if (view.Stage === "setup") {
     setDirection(view.TwoWay);

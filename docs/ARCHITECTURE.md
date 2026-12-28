@@ -317,3 +317,9 @@ The sync engine reports file counts from planned operations to the daemon.
 The watcher loop serializes progress with scheduling and remote observations.
 The desktop combines those advisory counts with offline profile inspection.
 [Decision 22](decisions/0022-transfer-progress.md) covers privacy and failure handling.
+
+## Linux desktop accounts
+
+Each [account window](decisions/0035-multiple-accounts.md) runs its own
+desktop process and tray. Each systemd service holds one profile lease.
+The shared destination registry serializes registration across accounts.

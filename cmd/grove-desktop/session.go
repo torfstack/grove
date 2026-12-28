@@ -15,6 +15,7 @@ import (
 )
 
 type desktopSession struct {
+	title           string
 	ctx             context.Context
 	cancel          context.CancelFunc
 	setup           *desktop.Setup
@@ -45,7 +46,7 @@ func newDesktopSession(setup *desktop.Setup, visible bool) *desktopSession {
 func (s *desktopSession) attach(app *application.App) {
 	s.app = app
 	s.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "Grove", URL: "/", Width: 760, Height: 650, MinWidth: 420, MinHeight: 440,
+		Title: s.title, URL: "/", Width: 760, Height: 650, MinWidth: 420, MinHeight: 440,
 		Hidden: !s.visible,
 	})
 	var ready sync.Once
@@ -135,7 +136,7 @@ func (s *desktopSession) ensureTray() {
 		defer close(done)
 		defer cancel()
 		err := tray.Run(trayCtx, tray.Options{
-			ProfileDir: profile, ServiceInstance: "desktop",
+			ProfileDir: profile, ServiceInstance: s.setup.Instance(), Name: s.title,
 			Control: func(ctx context.Context, a tray.Action) error {
 				action := map[tray.Action]string{tray.ActionPause: "pause", tray.ActionResume: "resume", tray.ActionSync: "sync"}[a]
 				return s.setup.Change(ctx, desktop.Change{Action: action})

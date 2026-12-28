@@ -152,7 +152,7 @@ func (m *Systemd) stopAccount(ctx context.Context, saved record) error {
 	}
 	switch state {
 	case "active":
-		if _, err = m.command(ctx, "stop", unitName); err != nil {
+		if _, err = m.command(ctx, "stop", filepath.Base(m.unitPath)); err != nil {
 			return err
 		}
 	case "inactive", "failed":

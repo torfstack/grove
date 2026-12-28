@@ -21,6 +21,8 @@ import (
 	"golang.org/x/oauth2"
 )
 
+const unitName = "groved@desktop.service"
+
 func TestSystemdSetupRetryAndLogin(t *testing.T) {
 	for _, atLogin := range []bool{false, true} {
 		t.Run(fmt.Sprint(atLogin), func(t *testing.T) {

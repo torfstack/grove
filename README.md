@@ -478,6 +478,15 @@ runs the usual recovery checks before continuing sync. For an interrupted
 two-way restore, use **Resume download** before uploading changes.
 Review conflicts before confirming a version.
 
+Choose **Open account 2** to add another Google account in a separate
+window. Sign in with the intended Google identity and choose a separate
+empty folder. Each numbered window has independent settings, activity,
+pause, resume, sync and disconnect controls. Check the tray menu title
+before acting. To launch the second window directly, run
+`grove-desktop --account 2`. Add `--tray-only` for its tray at login.
+The second account uses `desktop2` in place of `desktop` in the paths and
+service name below. The accounts share a destination registry.
+
 From **Account**, check the connected email and
 destination before choosing **Disconnect** or **Switch account**. If Google
 cannot return an email, verify the local folder carefully. Resolve conflicts

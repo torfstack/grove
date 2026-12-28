@@ -50,17 +50,20 @@ type Manager interface {
 }
 
 type Setup struct {
-	dir      string
-	stateDir string
-	auth     auth.Service
-	engine   syncengine.Service
-	manager  Manager
+	instance   string
+	configRoot string
+	dir        string
+	stateDir   string
+	auth       auth.Service
+	engine     syncengine.Service
+	manager    Manager
 }
 
 type settingsReader interface {
 	settings(context.Context, record) (daemon.Config, bool, error)
 }
 type Status struct {
+	AccountNumber   int
 	HasGoogleClient bool
 	Limits          drive.Limits
 	IntervalSeconds int64
@@ -97,7 +100,7 @@ func New(dir, stateDir string, authentication auth.Service, engine syncengine.Se
 		*path = canonical
 	}
 	engine.RecordActivity = true
-	return &Setup{dir: dir, stateDir: stateDir, auth: authentication, engine: engine, manager: manager}, nil
+	return &Setup{instance: "desktop", dir: dir, stateDir: stateDir, auth: authentication, engine: engine, manager: manager}, nil
 }
 
 func (s *Setup) token(saved record) string {
@@ -113,7 +116,7 @@ func (saved record) blank() record {
 	return record{Generation: saved.Generation, RegistryDir: saved.RegistryDir}
 }
 func (s *Setup) defaultProfile(saved record) string {
-	return filepath.Join(s.stateDir, "profiles", "desktop"+saved.suffix())
+	return filepath.Join(s.stateDir, "profiles", s.instance+saved.suffix())
 }
 func (s *Setup) recordPath() string { return filepath.Join(s.dir, "setup.json") }
 
@@ -258,6 +261,9 @@ func (s *Setup) Start(ctx context.Context, req Request) (err error) {
 			saved.RegistryDir = s.engine.RegistryDir
 		}
 	}
+	if s.configRoot != "" && (overlaps(s.configRoot, req.Destination) || overlaps(s.stateDir, req.Destination)) {
+		return errors.New("destination overlaps Grove configuration or state")
+	}
 	for _, directory := range []string{s.dir, saved.ProfileDir, saved.RegistryDir} {
 		if overlaps(directory, req.Destination) {
 			return errors.New("destination overlaps desktop configuration or state")
@@ -295,7 +301,56 @@ func (s *Setup) Retry(ctx context.Context) (err error) {
 	return s.finish(ctx, saved)
 }
 
+// Both accounts must reserve destinations in the same registry even if
+// the desktop was restarted with a different XDG_STATE_HOME.
+func (s *Setup) sharedRegistry(saved record) (path string, err error) {
+	lock, err := privatefs.Acquire(filepath.Join(s.configRoot, "accounts.lock"))
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, lock.Close()) }()
+	file := filepath.Join(s.configRoot, "accounts.json")
+	var settings struct{ RegistryDir string }
+	if err := privatefs.ReadJSON(file, &settings); err != nil {
+		if _, statErr := os.Lstat(file); !errors.Is(statErr, os.ErrNotExist) {
+			return "", err
+		}
+		settings.RegistryDir = saved.RegistryDir
+		for _, name := range []string{"desktop", "desktop2"} {
+			var peer record
+			peerFile := filepath.Join(s.configRoot, name, "setup.json")
+			if _, err := os.Lstat(peerFile); errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err := privatefs.ReadJSON(peerFile, &peer); err != nil {
+				return "", err
+			}
+			if !filepath.IsAbs(peer.RegistryDir) {
+				return "", errors.New("invalid account registry")
+			}
+			settings.RegistryDir = peer.RegistryDir
+		}
+		if err := privatefs.WriteJSON(file, settings); err != nil {
+			return "", err
+		}
+	}
+	if !filepath.IsAbs(settings.RegistryDir) || (saved.Prepared && saved.RegistryDir != settings.RegistryDir) {
+		return "", errors.New("cannot verify shared account registry")
+	}
+	return settings.RegistryDir, nil
+}
+
 func (s *Setup) finish(ctx context.Context, saved record) error {
+	if s.configRoot != "" && !saved.Prepared {
+		registry, err := s.sharedRegistry(saved)
+		if err != nil {
+			return err
+		}
+		if overlaps(registry, saved.Request.Destination) {
+			return errors.New("destination overlaps account registry")
+		}
+		saved.RegistryDir = registry
+	}
 	req := saved.Request
 	engine := s.engine
 	engine.RegistryDir = saved.RegistryDir

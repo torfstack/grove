@@ -1,5 +1,13 @@
 # Project status
 
+## Simultaneous Google accounts
+
+[GROV-22](https://torfstack.atlassian.net/browse/GROV-22) adds [two independent windows](spec/000035-multiple-accounts-design.md)
+with separate tray controls and user services. Offline fixtures exercise
+concurrent downloads, startup interruption, restart, overlap rejection,
+failed sign-in and disconnect targeting. Two real Google accounts and
+interactive multi-window behavior remain unverified.
+
 ## Desktop sync diagnostics
 
 [GROV-21](https://torfstack.atlassian.net/browse/GROV-21) adds [failure guidance](spec/000034-sync-diagnostics-design.md) for the latest desktop attempt. Account checks, scheduled retries, interrupted downloads and conflict review use existing safeguards. Offline tests cover redaction and single-attempt upload failures. Browser fixtures exercise recovery and clearing stale guidance. Live Drive failures and in-place reauthorization are outside these checks.

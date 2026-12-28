@@ -7,4 +7,4 @@ import (
 	"github.com/torfstack/grove/internal/daemon"
 )
 
-func notificationSink(context.Context) func(daemon.Problems) { return nil }
+func notificationSink(context.Context, string) func(daemon.Problems) { return nil }
