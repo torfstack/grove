@@ -803,6 +803,52 @@ half the elapsed time. The earlier disk run of the preliminary harness
 timed out at ten minutes. These runs used synthetic files and concurrent
 profiles on one Linux host. Storage and instrumentation affect timings.
 
+## Offline sync benchmarks
+
+[Design](spec/000040-sync-benchmarks-design.md) · [Plan](implementation-plans/000040-sync-benchmarks-plan.md)
+
+Run `mise run bench` to measure the download engine with synthetic Drive
+data and real temporary files. Go tests compile the benchmarks but only
+run them on request. Use a private temporary location outside Git.
+On Linux, repeat the memory-backed baseline with the following command.
+
+```sh
+mise run bench -- -count=5 -exec 'env TMPDIR=/dev/shm'
+```
+
+The flat case places 1,000 files in the root. The nested case distributes
+the same files across ten groups, each with ten folders of ten files.
+Initial sync uses a fresh profile, registry and destination every time.
+Idle and update start from a populated tree. Each update changes the
+content and revision of one existing file without changing its size.
+Timing covers the engine run including local scans and durable profile
+writes. Fixture setup, remote edits and checking every local file are
+outside the timer. Each iteration checks operation counts and actual
+download calls. Idle expects zero transfers and update expects one.
+
+### Baseline on 2026-12-28
+
+Linux amd64, Intel Core i7-12700K, Go 1.27.2, GOMAXPROCS 20, tmpfs at
+`/dev/shm`. Each column shows the median of five Go benchmark samples.
+Allocated MB uses decimal units and measures cumulative allocation per
+operation, which can exceed peak memory usage.
+
+| Layout | Phase | ms/op | MB/op | allocs/op |
+| --- | --- | ---: | ---: | ---: |
+| Flat | Initial | 1230.40 | 676.95 | 229652 |
+| Flat | Idle | 14.71 | 40.57 | 36781 |
+| Flat | Update | 26.72 | 50.27 | 39003 |
+| Nested | Initial | 1553.89 | 877.93 | 337296 |
+| Nested | Idle | 21.61 | 43.11 | 60024 |
+| Nested | Update | 44.71 | 53.05 | 62578 |
+
+Compare repeated samples on the same host, filesystem and Go version.
+For a focused comparison, append `-bench '^BenchmarkSync$/./^Update$'`
+to the command. Disk sync costs can substantially increase runtime.
+Use the [live workload](#live-drive-performance) for Drive request counts
+and network timings. These local medians are reference points without a
+CI pass threshold.
+
 ## Live Drive performance
 
 [Design](spec/000039-live-performance-design.md) · [Plan](implementation-plans/000039-live-performance-plan.md)

@@ -20,6 +20,10 @@ run = "golangci-lint run --config .golangci.yml ./..."
 description = "Run offline tests"
 run = "go test ./..."
 
+[tasks.bench]
+description = "Benchmark offline sync on flat and nested trees"
+run = "go test -run '^$' -bench '^BenchmarkSync$' -benchmem -timeout 30m ./internal/syncengine"
+
 [tasks.test-ci]
 description = "Test GitHub Actions job selection with local Git and act"
 run = [

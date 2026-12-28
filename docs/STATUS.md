@@ -1,5 +1,14 @@
 # Project status
 
+## Offline sync benchmarks
+
+[GROV-30](https://torfstack.atlassian.net/browse/GROV-30) adds
+[`mise run bench`](TESTBED.md#offline-sync-benchmarks). Across five
+memory-backed samples with 1,000 files, a one-file update took a median
+26.72 ms on a flat tree and 44.71 ms across 110 directories. Idle sync
+transferred nothing. Repeated initial downloads, lint, offline tests and
+race tests passed. Routine CI does not run the benchmarks.
+
 ## Workflow integration tests
 
 [GROV-29](https://torfstack.atlassian.net/browse/GROV-29) adds
