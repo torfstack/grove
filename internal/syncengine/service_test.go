@@ -14,10 +14,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
 type remoteHTTP struct {
+	mu                      sync.Mutex
 	files                   map[string]drive.File
 	data                    map[string]string
 	downloads               int
@@ -44,6 +46,8 @@ func (r *remoteHTTP) wire(f drive.File) map[string]any {
 	return map[string]any{"id": f.ID, "name": f.Name, "mimeType": f.MIMEType, "version": f.Version, "modifiedTime": f.ModifiedTime, "headRevisionId": f.HeadRevisionID, "parents": f.Parents, "size": strconv.FormatInt(f.Size, 10), "md5Checksum": f.MD5, "ownedByMe": f.OwnedByMe, "trashed": f.Trashed, "explicitlyTrashed": f.ExplicitlyTrashed, "capabilities": map[string]bool{"canDownload": f.CanDownload}}
 }
 func (r *remoteHTTP) serve(w http.ResponseWriter, q *http.Request) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if q.Method == http.MethodPatch || q.Method == http.MethodPost || q.Method == http.MethodDelete {
 		r.mutations++
 	}

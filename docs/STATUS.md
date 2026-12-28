@@ -1,5 +1,9 @@
 # Project status
 
+## Initial download concurrency
+
+[GROV-36](https://torfstack.atlassian.net/browse/GROV-36) overlaps [small media reads](decisions/0040-initial-media.md). Eight simulated 100 ms responses took 200 ms versus 800 ms serially, with eight media calls in both cases. This isolates media latency. Live Drive performance has not been remeasured.
+
 ## Test shortcuts
 
 [GROV-32](https://torfstack.atlassian.net/browse/GROV-32) adds seven

@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -68,7 +69,7 @@ func TestCLIWorkflowHTTP(t *testing.T) {
 	}
 	files := map[string]map[string]any{}
 	contents := map[string][]byte{}
-	mediaCalls := 0
+	var mediaCalls atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer synthetic" {
 			t.Error("missing auth")
@@ -116,7 +117,7 @@ func TestCLIWorkflowHTTP(t *testing.T) {
 					return
 				}
 				if r.URL.Query().Get("alt") == "media" {
-					mediaCalls++
+					mediaCalls.Add(1)
 					_, _ = w.Write(contents[id])
 					return
 				}
@@ -184,9 +185,9 @@ func TestCLIWorkflowHTTP(t *testing.T) {
 	args := []string{"sync", "--profile-dir", filepath.Join(dir, "profile"), "--remote-root", rootID, "--local-dir", local, "--token-file", token}
 	execute(args...)
 	execute("fixture", "verify", "--manifest", manifest, "--local-dir", local)
-	count := mediaCalls
+	count := mediaCalls.Load()
 	execute(args...)
-	if mediaCalls != count {
+	if mediaCalls.Load() != count {
 		t.Fatal("second run downloaded media")
 	}
 	target, err := fixture.LoadManifest("../../testdata/fixtures/baseline/incremental.json")
@@ -208,9 +209,9 @@ func TestCLIWorkflowHTTP(t *testing.T) {
 	execute("fixture", "inspect", "--run-dir", runDir, "--token-file", token)
 	execute(args...)
 	execute("fixture", "verify", "--manifest", "../../testdata/fixtures/baseline/incremental.json", "--local-dir", local)
-	count = mediaCalls
+	count = mediaCalls.Load()
 	execute(args...)
-	if mediaCalls != count {
+	if mediaCalls.Load() != count {
 		t.Fatal("incremental repeat downloaded media")
 	}
 	execute("fixture", "cleanup", "--run-dir", runDir, "--token-file", token)
