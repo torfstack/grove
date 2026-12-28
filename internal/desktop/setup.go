@@ -11,6 +11,7 @@ import (
 
 	"github.com/torfstack/grove/internal/auth"
 	"github.com/torfstack/grove/internal/daemon"
+	"github.com/torfstack/grove/internal/drive"
 	"github.com/torfstack/grove/internal/privatefs"
 	"github.com/torfstack/grove/internal/syncengine"
 )
@@ -60,6 +61,7 @@ type settingsReader interface {
 	settings(context.Context, record) (daemon.Config, bool, error)
 }
 type Status struct {
+	Limits          drive.Limits
 	IntervalSeconds int64
 	Paused, Queued  bool
 	RecoveryPath    string
@@ -393,6 +395,7 @@ func (s *Setup) Status(ctx context.Context) Status {
 			view.Message = err.Error()
 			return view
 		}
+		view.Limits = cfg.Limits
 		view.IntervalSeconds = int64(cfg.Interval / time.Second)
 		view.Paused = cfg.Paused
 		if last, err := daemon.LoadRecord(saved.ProfileDir); err == nil && last != nil {

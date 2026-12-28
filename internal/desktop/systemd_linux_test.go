@@ -462,3 +462,41 @@ func TestDesktopIgnore(t *testing.T) {
 		t.Fatalf("%v %v", saved, err)
 	}
 }
+
+func TestDesktopBandwidth(t *testing.T) {
+	s, m, profile, _ := desktopFixture(t)
+	if err := os.MkdirAll(profile, 0700); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := daemon.LoadConfig(m.configPath)
+	if err != nil || cfg.Limits != (drive.Limits{}) {
+		t.Fatal("expected unlimited defaults")
+	}
+	lease, err := cfg.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lease.Close() }()
+	limits := drive.Limits{UploadKiB: 512, DownloadKiB: 2048}
+	if err = s.Change(t.Context(), Change{Action: "bandwidth", Limits: &limits}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Change(t.Context(), Change{Action: "pause"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []*drive.Limits{nil, {UploadKiB: -1}, {DownloadKiB: 1048577}} {
+		if s.Change(t.Context(), Change{Action: "bandwidth", Limits: bad}) == nil {
+			t.Fatal("accepted invalid limits")
+		}
+	}
+	cfg, err = daemon.LoadConfig(m.configPath)
+	if err != nil || cfg.Limits != limits || !cfg.Paused || s.Status(t.Context()).Limits != limits {
+		t.Fatalf("saved limits %+v %v", cfg.Limits, err)
+	}
+	if err = s.Change(t.Context(), Change{Action: "bandwidth", Limits: &drive.Limits{}}); err != nil {
+		t.Fatal(err)
+	}
+	if s.Status(t.Context()).Limits != (drive.Limits{}) {
+		t.Fatal("unlimited not restored")
+	}
+}

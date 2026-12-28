@@ -7,16 +7,31 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/torfstack/grove/internal/drive"
 	"github.com/torfstack/grove/internal/privatefs"
 )
 
 func (cfg Config) SaveDesktop() error {
-	if !cfg.Desktop || cfg.RegistryDir == "" || cfg.Interval < time.Second || cfg.WatchLocal || cfg.RemotePollInterval != 0 || (cfg.Mode != ModeTwoWay && cfg.Mode != ModeDownload) {
+	if !cfg.Limits.Valid() || !cfg.Desktop || cfg.RegistryDir == "" || cfg.Interval < time.Second || cfg.WatchLocal || cfg.RemotePollInterval != 0 || (cfg.Mode != ModeTwoWay && cfg.Mode != ModeDownload) {
 		return configError("desktop")
 	}
 	return privatefs.WriteExistingJSON(cfg.ConfigPath, map[string]any{
+		"upload_kib_s": cfg.Limits.UploadKiB, "download_kib_s": cfg.Limits.DownloadKiB,
 		"version": 1, "desktop": true, "profile_dir": cfg.ProfileDir, "registry_dir": cfg.RegistryDir,
 		"mode": cfg.Mode, "interval": cfg.Interval.String(), "paused": cfg.Paused, "request_id": cfg.RequestID,
+	})
+}
+
+func (cfg Config) Bandwidth() *drive.Bandwidth {
+	if !cfg.Desktop {
+		return nil
+	}
+	return drive.NewBandwidth(cfg.Limits, func() (drive.Limits, error) {
+		next, err := LoadConfig(cfg.ConfigPath)
+		if err != nil || !next.Desktop || next.ProfileDir != cfg.ProfileDir || next.RegistryDir != cfg.RegistryDir {
+			return drive.Limits{}, configError("desktop binding")
+		}
+		return next.Limits, nil
 	})
 }
 

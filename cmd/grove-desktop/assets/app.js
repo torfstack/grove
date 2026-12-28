@@ -162,6 +162,8 @@ async function status() {
     show("settings");
     el("error").textContent = "";
     el("seconds").value = view.IntervalSeconds;
+    setLimit("upload", view.Limits.UploadKiB);
+    setLimit("download", view.Limits.DownloadKiB);
     el("login-toggle").textContent = view.AtLogin ? "Turn off start at login" : "Turn on start at login";
     el("login-toggle").onclick = () => change(view.AtLogin ? "login-off" : "login-on");
     el("current-mode").textContent = modeLabel(view.TwoWay);
@@ -362,6 +364,26 @@ function change(Action, fields = {}) {
 }
 el("now").onclick = () => change("sync");
 el("settings-back").onclick = () => action("", status);
+function setLimit(direction, value) {
+  const rate = el(direction + "-rate");
+  const unlimited = el(direction + "-unlimited");
+  unlimited.checked = value === 0;
+  rate.value = value || "";
+  unlimited.onchange = () => {
+    rate.disabled = unlimited.checked;
+    if (!rate.disabled) rate.focus();
+  };
+  rate.disabled = unlimited.checked;
+}
+el("bandwidth-save").onclick = () => {
+  const up = el("upload-rate");
+  const down = el("download-rate");
+  if (!up.reportValidity() || !down.reportValidity()) return;
+  return change("bandwidth", {Limits: {
+    UploadKiB: up.disabled ? 0 : up.valueAsNumber,
+    DownloadKiB: down.disabled ? 0 : down.valueAsNumber,
+  }});
+};
 el("interval-save").onclick = () => {
   if (el("seconds").reportValidity()) change("interval", {Seconds: el("seconds").valueAsNumber});
 };

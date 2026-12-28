@@ -431,6 +431,19 @@ change the interval in seconds, start at login, direction or folder selection.
 Save each change separately. For uploads, finish a download and grant write access. Returning to download only keeps the Google
 grant. Deselected folders remain on disk.
 
+In **Settings → Bandwidth limits**, set separate upload and download
+limits in KiB/s (1 KiB = 1,024 bytes). Both start unlimited. Clear
+**Unlimited** for a direction and enter a whole number from 1 to 1,048,576.
+Choose **Save limits** to apply both settings. Limits survive restarts.
+During transfers Grove checks for changes about once per second.
+
+Each direction shares its limit across desktop profile file transfers,
+including revision content, retries and recovery. Brief bursts are possible.
+Metadata, HTTP overhead, standalone commands and the initial two-way setup
+download before the desktop service is configured are outside these limits.
+Pause still lets the current attempt finish. Raise the limit or choose
+**Unlimited** if a large transfer is delaying the pause.
+
 Use **Pause sync**, **Resume sync** or **Sync now** in the window or integrated
 tray. Pausing lets the current attempt finish and persists across restarts.
 Resume checks for changes immediately. Sync now queues one request, even

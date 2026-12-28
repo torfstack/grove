@@ -13,6 +13,7 @@ import (
 )
 
 type Service struct {
+	Bandwidth      *drive.Bandwidth
 	RecordActivity bool
 	Progress       func(PendingTransfers)
 	RegistryDir    string
@@ -43,7 +44,7 @@ func (s Service) run(ctx context.Context, opts Options, prepare bool) (Result, e
 	}
 	open := s.OpenAPI
 	if open == nil {
-		open = defaultOpenAPI
+		open = s.defaultOpenAPI
 	}
 	access := "read-only"
 	if opts.TwoWay {
@@ -53,12 +54,12 @@ func (s Service) run(ctx context.Context, opts Options, prepare bool) (Result, e
 	return runProfile(ctx, opts, registry, prepare, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })
 }
 
-func defaultOpenAPI(ctx context.Context, token, access string) (drive.API, func() error, error) {
+func (s Service) defaultOpenAPI(ctx context.Context, token, access string) (drive.API, func() error, error) {
 	session, err := auth.OpenSession(ctx, token, access)
 	if err != nil {
 		return nil, nil, err
 	}
-	return drive.NewClient(session.HTTPClient, drive.ClientOptions{}), session.Close, nil
+	return drive.NewClient(session.HTTPClient, drive.ClientOptions{Bandwidth: s.Bandwidth}), session.Close, nil
 }
 
 func run(ctx context.Context, opts Options, registry string, open func(context.Context) (drive.API, func() error, error)) (result Result, err error) {

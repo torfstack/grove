@@ -50,7 +50,7 @@ func (s Service) CheckRemoteChanges(ctx context.Context, profileDir string, expe
 	}
 	open := s.OpenAPI
 	if open == nil {
-		open = defaultOpenAPI
+		open = s.defaultOpenAPI
 	}
 	api, closeAPI, err := open(ctx, opts.TokenFile, "read-only")
 	if err != nil {
