@@ -113,16 +113,21 @@ func (d *Desktop) Conflicts(ctx context.Context) ([]desktop.ConflictReview, erro
 
 func (d *Desktop) Activity() ([]syncengine.Activity, error) { return d.setup.Activity() }
 
-func (d *Desktop) OpenOtherAccount() error {
+func (d *Desktop) OpenOtherAccount(ctx context.Context) error {
 	binary, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(binary, "--account", strconv.Itoa(3-d.number))
-	if err := cmd.Start(); err != nil {
+	args := []string{"--user", "--quiet", "--collect", "--property=Type=exec"}
+	for _, key := range []string{"XDG_CONFIG_HOME", "XDG_STATE_HOME", "GROVE_GOOGLE_CLIENT_FILE", "DISPLAY", "WAYLAND_DISPLAY", "GDK_BACKEND"} {
+		if _, ok := os.LookupEnv(key); ok {
+			args = append(args, "--setenv="+key)
+		}
+	}
+	args = append(args, "--", binary, "--account", strconv.Itoa(3-d.number))
+	if err := exec.CommandContext(ctx, "systemd-run", args...).Run(); err != nil {
 		return errors.New("cannot open the other account")
 	}
-	go func() { _ = cmd.Wait() }()
 	return nil
 }
 

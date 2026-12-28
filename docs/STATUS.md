@@ -5,8 +5,11 @@
 [GROV-22](https://torfstack.atlassian.net/browse/GROV-22) adds [two independent windows](spec/000035-multiple-accounts-design.md)
 with separate tray controls and user services. Offline fixtures exercise
 concurrent downloads, startup interruption, restart, overlap rejection,
-failed sign-in and disconnect targeting. Two real Google accounts and
-interactive multi-window behavior remain unverified.
+failed sign-in and disconnect targeting. Xvfb showed two numbered windows
+and reused account 2 on duplicate launch. Codex reviewed 6d0a75f and found
+that opening another window could share a transient service lifetime.
+The launcher now requests an independent user service. Two live Google
+accounts remain unverified.
 
 ## Desktop sync diagnostics
 
