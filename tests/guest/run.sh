@@ -2,6 +2,7 @@
 # Build the committed tree. Only QEMU sees the guest user and systemd units.
 set -euo pipefail
 test "$(uname -sm)" = "Linux x86_64"
+echo "Testing committed Grove sources at $(git rev-parse --short HEAD)"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 docker build --target debian -t grove-release-debian - < contrib/linux/release.Dockerfile
@@ -18,6 +19,7 @@ git archive HEAD | docker run --rm -i --user "$(id -u):$(id -g)" \
     go test -c -o /out/watcher.test ./internal/tray
     # Change the API endpoint only in this throwaway daemon build.
     sed -i "s|https://www.googleapis.com/drive/v3|http://127.0.0.1:8899/drive/v3|" internal/drive/client.go
+    grep -Fq "http://127.0.0.1:8899/drive/v3" internal/drive/client.go
     go build -o /out/groved ./cmd/groved
 '
 docker run --network none --rm -v "$work:/fixture:ro" grove-login-guest \

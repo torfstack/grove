@@ -24,6 +24,10 @@ run = "go test ./..."
 description = "Benchmark offline sync on flat and nested trees"
 run = "go test -run '^$' -bench '^BenchmarkSync$' -benchmem -timeout 30m ./internal/syncengine"
 
+[tasks.test-login-reboot]
+description = "Test graphical login and reboot in an isolated Debian guest (Linux x86_64, Docker)"
+run = "bash tests/guest/run.sh"
+
 [tasks.test-ci]
 description = "Test GitHub Actions job selection with local Git and act"
 run = [

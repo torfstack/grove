@@ -1,6 +1,6 @@
 #!/bin/bash
 set -eu
-grep -qw 'grove.fixture=1' /proc/cmdline
+grep -Fqw 'grove.fixture=1' /proc/cmdline
 test "$(cat /etc/hostname)" = grove-guest
 test "$(systemd-detect-virt --vm)" = qemu
 failure() {
@@ -28,6 +28,10 @@ test "$(loginctl show-session "$sid" -p Active --value)" = yes
 test "$(loginctl show-session "$sid" -p Name --value)" = grovefixture
 unit=groved@desktop.service
 as_user systemctl --user is-enabled "$unit"
+for i in {1..30}; do
+    as_user systemctl --user is-active --quiet "$unit" && break
+    sleep 1
+done
 as_user systemctl --user is-active "$unit"
 pid=$(as_user systemctl --user show "$unit" -p MainPID --value)
 test "$(readlink /proc/$pid/exe)" = /usr/bin/groved
@@ -39,10 +43,15 @@ done
 test -n "$item"
 test -e /run/grove-fixture/registered
 as_user busctl --user get-property "$item" /StatusNotifierItem org.kde.StatusNotifierItem Status
+echo "GROVE_GUEST watcher received tray registration"
 tray=$(pgrep -u 1000 -x grove-desktop)
 test "$(readlink /proc/$tray/exe)" = /usr/bin/grove-desktop
 echo "GROVE_GUEST graphical login, enabled daemon and tray confirmed"
 base=/home/grovefixture/run
+for i in {1..30}; do
+    test "$(cat "$base/local/a")" = "revision $phase" && break
+    sleep 1
+done
 test "$(cat "$base/local/a")" = "revision $phase"
 status=$base/profile/daemon-status.json
 completed() {
