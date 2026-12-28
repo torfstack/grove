@@ -40,14 +40,18 @@ func known(value string, allowed ...string) string {
 	return "unknown"
 }
 
+func Version() string {
+	if regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(packageVersion) {
+		return packageVersion
+	}
+	return "development"
+}
+
 func diagnosticSnapshot(view Status) diagnostics {
-	d := diagnostics{Schema: 1, Version: "development", GoVersion: "unknown", Platform: runtime.GOOS + "/" + runtime.GOARCH,
+	d := diagnostics{Schema: 1, Version: Version(), GoVersion: "unknown", Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		Stage:   known(view.Stage, "setup", "ready", "error", "pending", "service", "disconnect"),
 		Service: known(view.Service, "active", "inactive", "failed", "activating", "deactivating"),
 		Owner:   known(view.Sync.Owner, "active", "inactive"), TwoWay: view.TwoWay, Paused: view.Paused}
-	if regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(packageVersion) {
-		d.Version = packageVersion
-	}
 	if regexp.MustCompile(`^go[0-9]+\.[0-9]+(\.[0-9]+)?$`).MatchString(runtime.Version()) {
 		d.GoVersion = runtime.Version()
 	}
