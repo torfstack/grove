@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Grove desktop checks</title>
+<link rel="stylesheet" href="/cmd/grove-desktop/assets/style.css">
+<script type="importmap">
+  {"imports":{"/wails/runtime.js":"./fixture.js"}}
+</script>
+<body>
+<script type="module">
+  import { checkDesktop } from "./fixture.js";
+  const html = await (await fetch("/cmd/grove-desktop/assets/index.html")).text();
+  const page = new DOMParser().parseFromString(html, "text/html");
+  document.body.replaceChildren(...page.body.children);
+  try {
+    await import("/cmd/grove-desktop/assets/app.js");
+    await checkDesktop();
+    document.title = "PASS";
+  } catch (error) {
+    document.title = "FAIL";
+    document.body.textContent = error.stack || error.message;
+    throw error;
+  }
+</script>
+</body>
+</html>

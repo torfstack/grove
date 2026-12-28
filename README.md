@@ -145,7 +145,7 @@ rather than deleting them to bypass a conflict.
 
 ## Ignore patterns
 
-After setup, open **Settings → Ignore patterns**. Enter one pattern per
+After setup, open **Settings → Exclusions → Edit ignore patterns**. Enter one pattern per
 line, select **Preview matches**, check the relative paths found locally
 and on Drive, then **Save patterns**. Each matching directory represents
 its entire subtree. The preview only covers the current folder selection.
@@ -407,13 +407,18 @@ then choose a Drive root, a folder scope, and an empty local destination.
 Two-way requires read-write access and supports either scope. Keep
 Grove open for the initial download. Retry setup after interruption. Only
 after population completes can the daemon upload local changes. Reconnect before setup to change direction.
-The status window shows pending file counts during planned daemon transfers,
+
+Use **Status**, **Activity**, **Settings** and **Account** to move between
+desktop views. **Status** puts pause, resume and manual sync beside the
+current state. When something needs attention, look below the summary for
+the relevant recovery or review action. The dashboard shows pending file
+counts during planned daemon transfers,
 the last attempt and next scheduled check, and relative paths for recovery
 and up to five conflicts when the profile is available. Counts include the
 current file. A file added after scanning may appear on the next check.
 Keep the OAuth client JSON in place so Grove can refresh access later.
 
-Open **Recent activity** to filter file operations by direction and outcome.
+Open **Activity** to filter file operations by direction and outcome.
 Grove stores up to 160 operations and 40 recent unchanged-file checks in
 the desktop profile’s private `activity.json`. Recording starts with the
 updated desktop and daemon. Interrupted entries have no confirmed result.
@@ -452,7 +457,7 @@ Resume checks for changes immediately. Sync now queues one request, even
 with repeated clicks. The daemon checks for requests every second while idle
 and restarts the normal interval after an attempt finishes.
 
-From **Sync status → Google account**, check the connected email and
+From **Account**, check the connected email and
 destination before choosing **Disconnect** or **Switch account**. If Google
 cannot return an email, verify the local folder carefully. Resolve conflicts
 and finish pending downloads or recovery first. Wait for any active sync

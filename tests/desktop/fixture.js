@@ -1,0 +1,100 @@
+const el = id => document.getElementById(id);
+const view = {
+  Stage: "ready", Service: "active", TwoWay: true, AtLogin: true,
+  Destination: "/home/test/" + "folder".repeat(36),
+  IntervalSeconds: 300, Limits: {UploadKiB: 0, DownloadKiB: 256},
+  Sync: {
+    owner: "active", profile: {population_complete: true},
+    last_recorded: {
+      phase: "waiting", outcome: "completed", attempt_finished_at: "2026-01-02T12:00:00Z",
+      counts: {downloaded: 4, uploaded: 2, updated: 3},
+    },
+  },
+};
+let change;
+let delayed;
+let poll;
+window.setInterval = callback => { poll = callback; };
+export const Call = {
+  async ByName(method, request) {
+    switch (method) {
+      case "main.Desktop.Status": return delayed || structuredClone(view);
+      case "main.Desktop.Activity": return [];
+      case "main.Desktop.Change": change = request; return;
+      case "main.Desktop.Account": return {Email: "test@example.invalid", Destination: view.Destination};
+      case "main.Desktop.Conflicts": return [{
+        LocalAllowed: true,
+        Detail: {id: "item", path: "test.txt", candidates: [{side: "local", size: 12, ordinal: 0}]},
+      }];
+      default: throw new Error("Unexpected call " + method);
+    }
+  },
+};
+
+function check(ok, label) {
+  if (!ok) throw new Error(label);
+}
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+async function click(id) {
+  check(el(id).getClientRects().length && !el(id).disabled, id + " unavailable");
+  el(id).click();
+  await settle();
+  check(!el("error").textContent, el("error").textContent);
+}
+
+export async function checkDesktop() {
+  await settle();
+  check(el("summary").textContent.includes("Last successful sync"), "Missing completed attempt");
+  check(document.documentElement.scrollWidth <= innerWidth, "Destination overflow");
+  let release;
+  delayed = new Promise(resolve => { release = resolve; });
+  poll();
+  await click("activity-open");
+  release(structuredClone(view));
+  delayed = undefined;
+  await settle();
+  check(!el("activity").hidden, "Late status reply interrupted navigation");
+  check(document.activeElement === el("activity").querySelector("h1"), "Activity heading focus");
+  await click("settings-open");
+  check(el("upload-unlimited").checked && el("download-rate").value === "256", "Bandwidth settings");
+  await click("account-open");
+  await click("disconnect");
+  check(document.activeElement === el("account-cancel"), "Disconnect confirmation");
+  await click("account-cancel");
+  await click("status-open");
+  await click("now");
+  check(change.Action === "sync", "Manual sync");
+  view.Paused = true;
+  await click("status-open");
+  check(el("now").disabled && el("headline").textContent === "Sync paused", "Paused");
+  await click("pause");
+  check(change.Action === "resume", "Resume");
+  view.Paused = false;
+  const last = view.Sync.last_recorded;
+  last.outcome = "failed";
+  await click("status-open");
+  check(!el("summary").textContent.includes("successful") && !el("attention").hidden, "Failed attempt");
+  view.Sync.profile.conflict_count = 1;
+  await click("status-open");
+  await click("conflicts-open");
+  el("conflict-list").querySelector("button").click();
+  check(document.activeElement === el("resolution-cancel"), "Conflict confirmation");
+  await click("resolution-cancel");
+  await click("conflicts-back");
+  check(change.Action === "resume", "Canceled choices must not change state");
+  view.Sync.profile = {population_complete: false};
+  await click("status-open");
+  check(!el("restore").hidden, "Restore action");
+  view.Sync.profile = null;
+  view.Sync.last_recorded = {phase: "syncing", updated_at: last.attempt_finished_at, pending: {downloads: 9, uploads: 7}};
+  await click("status-open");
+  check(el("counts").querySelector("dd").textContent === "9", "Pending transfers");
+  view.Service = "";
+  await click("status-open");
+  check(el("controls").hidden && el("transfers").hidden, "Stale progress");
+  check(el("settings-open").hidden && !el("retry").hidden, "Unavailable service");
+  view.Stage = "setup";
+  await click("status-open");
+  check(document.querySelector("nav").hidden && !el("signin").hidden, "Setup navigation");
+}
