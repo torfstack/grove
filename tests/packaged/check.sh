@@ -3,7 +3,12 @@ set -eu
 grep -Fqw 'grove.fixture=1' /proc/cmdline
 test "$(cat /etc/hostname)" = grove-guest
 test "$(systemd-detect-virt --vm)" = qemu
-trap 'echo "GROVE_PACKAGE_FAIL line $LINENO"; systemctl --no-block poweroff' ERR
+failure() {
+    echo "GROVE_PACKAGE_FAIL line $1"
+    python3 -c 'import json; d=json.load(open(".local/state/grove/profiles/desktop/daemon-status.json")); print(d.get("phase"), d.get("outcome"), d.get("reason"))' || true
+    systemctl --no-block poweroff
+}
+trap 'failure "$LINENO"' ERR
 cd /home/grovefixture
 wait_for() {
     for i in {1..100}; do
@@ -24,6 +29,7 @@ test ! -e local/excluded
 echo GROVE_PACKAGE_SELECTED
 as_user sh -c 'printf upload >local/chosen/added'
 wait_for test -s received
+sleep 2
 test "$(cat received)" = upload
 python3 -c 'import json; d=json.load(open("uploaded")); assert d["parents"]==["chosen"] and d["name"]=="added"'
 echo GROVE_PACKAGE_UPLOAD

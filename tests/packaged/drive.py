@@ -40,19 +40,20 @@ class Drive(BaseHTTPRequestHandler):
         objects = {name:dict(id=name, name=name, mimeType=folder, ownedByMe=True, version="1",
                              parents=[] if name=="drive" else ["drive"]) for name in ("drive","chosen","excluded")}
         objects["doc"] = metadata()
+        if (home/"uploaded").exists():
+            objects["new"] = json.loads((home/"uploaded").read_text())
         if key == "files":
             return self.send(dict(files=[o for o in objects.values() if o["parents"] and
                 "'"+o["parents"][0]+"' in parents" in query["q"][0] and
                 ("mimeType =" not in query["q"][0] or o["mimeType"]==folder)]))
         if key == "generateIds":
             return self.send(dict(ids=["new"]))
-        if key == "new" and (home/"uploaded").exists():
-            return self.send(json.loads((home/"uploaded").read_text()))
         if key == "root":
             key = "drive"
         if key not in objects:
             return self.send_error(404)
-        self.send(remote.read_bytes() if "alt" in query else objects[key])
+        media = home / "received" if key == "new" else remote
+        self.send(media.read_bytes() if "alt" in query else objects[key])
 
     def do_POST(self):
         self.server.pending = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
