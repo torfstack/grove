@@ -94,14 +94,17 @@ for tool versions and command definitions.
 | `test-race` | Go tests with the race detector |
 | `test-ci` | [Git path and workflow job selection](decisions/0039-workflow-tests.md) |
 | `bench` | [Offline sync performance](#offline-sync-benchmarks) |
+| `test-desktop` | [Linux desktop Go tests with native Wails dependencies](#configured-desktop-sign-in) |
+| `test-ui` | [Headless Chromium at 420 and 760 pixels](#desktop-navigation) |
+| `test-systemd` | [Disposable unit on the real Linux user manager](#linux-desktop-setup-acceptance) |
+| `test-reliability` | [Sustained sync, outages and daemon recovery](#sustained-linux-sync) |
+| `test-login` | [Two console logins in Debian with Docker](#sustained-linux-sync) |
+| `test-packages` | [Native Linux install and upgrade in Docker](#native-linux-packages) |
 | `test-login-reboot` | [Graphical startup and reboot in a disposable VM](#graphical-login-and-reboot) |
 | `test-live` | [Dedicated-account Drive acceptance](#completion-criteria-for-the-first-testbed-implementation) |
+| `test-live-performance` | [Dedicated-account Drive measurements with both live gates](#live-drive-performance) |
 
-Additional checks have their own instructions for [desktop sign-in](#configured-desktop-sign-in),
-[browser UI](#desktop-navigation), [user services](#linux-desktop-setup-acceptance),
-[sustained sync and console login](#sustained-linux-sync), [package lifecycle](#native-linux-packages)
-and [live performance](#live-drive-performance). Use the documented live
-gates and timeouts for the longer scenarios.
+Run these tasks individually. The shortcuts add no work to default tests or CI.
 
 ## Completion criteria for the first testbed implementation
 
@@ -429,7 +432,7 @@ Run the explicitly enabled disposable user-manager check from a Linux session
 with a working systemd user manager.
 
 ```sh
-GROVE_DESKTOP_SYSTEMD_TEST=1 mise exec -- go test ./internal/desktop -run '^TestSystemdDesktopUserManager$' -count=1 -v
+mise run test-systemd
 ```
 
 This installs a uniquely named fixture unit, exercises both login settings,
@@ -642,6 +645,13 @@ settings or the host notification panel.
 
 ## Native Linux packages
 
+Run `mise run test-packages` on x86-64 Linux with Docker, Git, Go and
+network access. To select targets, run e.g. `mise run test-packages debian ubuntu`.
+The default also includes `fedora` and `arch`. Each container builds
+**committed HEAD**, installs 0.0.0, upgrades to 0.0.1 and checks the
+layout at both versions. Temporary packages are removed on exit.
+Docker can retain build images. Removal testing is a separate manual step.
+
 [GROV-3](https://torfstack.atlassian.net/browse/GROV-3) used disposable
 x86-64 containers for Debian 13, Ubuntu 24.04, Fedora 45 and Arch. Build
 two [local packages](../contrib/linux/README.md) from the same source
@@ -670,6 +680,12 @@ registration separately from package transactions. They did not exercise
 a full logout, a live Drive account or interactive menus on every distro.
 
 ## Desktop navigation
+
+Run `mise run test-ui` with Python 3 and `chromium` on PATH. The runner
+serves a temporary copy of the fixture and required assets on an ephemeral
+loopback port. Each width uses a fresh browser profile. The fixture checks
+its actual viewport and both sizes must report PASS. For manual inspection
+follow the steps below.
 
 The [GROV-19 browser fixture](../tests/desktop/index.html) loads the
 desktop assets with a simulated Wails bridge. Serve only the assets and
@@ -708,7 +724,7 @@ separately. These checks do not exercise live Google Drive.
 For GROV-20, run the [desktop browser fixture](#desktop-navigation) at
 both widths. It exercises the unconfigured picker, configured download
 sign-in, cancellation, two-way retry and advanced picker. Run
-`mise exec -- go test -tags grove_desktop ./cmd/grove-desktop` for client
+`mise run test-desktop` for client
 precedence, invalid paths, scopes and PKCE. The test cancels at browser
 launch without contacting Google. The normal Go suite checks package
 field filtering and token preservation.
@@ -743,15 +759,15 @@ No tag or release was created.
 
 ## Sustained Linux sync
 
-Run [GROV-24](spec/000037-sync-reliability-design.md) on Linux with Docker,
+Run [GROV-24](spec/000037-sync-reliability-design.md) on Linux with
 the pinned Go toolchain and a private writable temporary directory outside
-Git. The larger fixture writes many profile snapshots. Use a memory-backed
-directory such as /dev/shm with ample space for this bounded run.
+Git. The larger fixture writes many profile snapshots. The reliability task uses a memory-backed
+directory at `/dev/shm`. Check available space before running it. Only the
+console login task requires Docker.
 
 ```sh
-GROVE_RELIABILITY=1 go test -exec 'env TMPDIR=/dev/shm' -count=1 -v -run '^TestSustainedSync$' ./internal/syncengine
-go test -count=1 -run '^TestGrovedProcessOwnershipAndSignals$' ./cmd/groved
-bash contrib/linux/check-login.sh
+mise run test-reliability
+mise run test-login
 ```
 
 On 2026-12-28 each profile populated 1,000 files, then ran for two minutes
@@ -918,7 +934,7 @@ Use the dedicated test account with write access. Set the absolute
 Allow for hundreds of Drive requests including setup and cleanup.
 
 ```sh
-GROVE_LIVE_TEST=1 GROVE_PERFORMANCE_LIVE_TEST=1 mise exec -- go test -count=1 -timeout 35m -v -run '^TestDrivePerformanceLive$' ./tests/live
+GROVE_LIVE_TEST=1 GROVE_PERFORMANCE_LIVE_TEST=1 mise run test-live-performance
 ```
 
 This seeds a private folder with 101 distinct 1 KiB files. The sync

@@ -13,6 +13,8 @@
   const page = new DOMParser().parseFromString(html, "text/html");
   document.body.replaceChildren(...page.body.children);
   try {
+    const width = new URLSearchParams(location.search).get("width");
+    if (width && innerWidth !== Number(width)) throw new Error(`Expected ${width}px, got ${innerWidth}px`);
     await import("/cmd/grove-desktop/assets/app.js");
     await checkDesktop();
     document.title = "PASS";
