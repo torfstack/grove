@@ -6,6 +6,8 @@ versions. There is no public repository or automatic updater.
 
 ## Versioned builds
 
+Review [release gates and the signing rehearsal](../../docs/decisions/0043-release-readiness.md) before distribution.
+
 The Linux release workflow runs a dry run for packaging PRs and manual
 dispatches. A push of a tag like `v0.1.0` builds that version from the
 tagged commit and stages a draft prerelease after all four upgrades pass.

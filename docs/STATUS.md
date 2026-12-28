@@ -118,6 +118,10 @@ accounts remain unverified.
 
 [GROV-19](https://torfstack.atlassian.net/browse/GROV-19) adds [persistent navigation and a sync dashboard](spec/000032-desktop-navigation-design.md). The display uses existing service ownership and attempt records. [Desktop checks](TESTBED.md#desktop-navigation) cover navigation, transfer counts, confirmation and unavailable services. The built window was checked with isolated XDG paths and simulated status. Live account changes and real network failure were outside the UI checks.
 
+## Linux release readiness
+
+[GROV-43](https://torfstack.atlassian.net/browse/GROV-43) adds [release gates](decisions/0043-release-readiness.md), dependency notices and numeric version validation. Installation and upgrade checks passed for all four targets. Disposable signature checks rejected changed data and a changed manifest. Publisher licensing, signing and OAuth approval remain open.
+
 ## Linux release builds
 
 [GROV-23](https://torfstack.atlassian.net/browse/GROV-23) adds [versioned packages](spec/000036-linux-release-design.md).

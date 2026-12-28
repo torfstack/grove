@@ -31,7 +31,7 @@ if [ "$#" -eq 4 ]; then
 fi
 
 go build -trimpath -o "$root/usr/bin/" ./cmd/grove ./cmd/groved ./cmd/grove-tray
-go build -trimpath -tags grove_desktop -o "$root/usr/bin/grove-desktop" ./cmd/grove-desktop
+go build -trimpath -ldflags "-X github.com/torfstack/grove/internal/desktop.packageVersion=$version" -tags grove_desktop -o "$root/usr/bin/grove-desktop" ./cmd/grove-desktop
 install -Dm644 contrib/systemd/groved@.service "$root/usr/lib/systemd/user/groved@.service"
 install -Dm644 contrib/linux/org.grove.Desktop.desktop "$root/usr/share/applications/org.grove.Desktop.desktop"
 install -Dm644 contrib/linux/org.grove.Desktop.svg "$root/usr/share/icons/hicolor/scalable/apps/org.grove.Desktop.svg"

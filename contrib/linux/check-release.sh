@@ -15,14 +15,17 @@ install_and_check() {
     local expected=$1 file=$2 installed
     case "$FORMAT" in
         deb)
+            [[ $(dpkg-deb -f "$file" Architecture) == amd64 ]]
             dpkg -i "$file"
             installed=$(dpkg-query -W -f='${Version}' grove)
             ;;
         rpm)
+            [[ $(rpm -qp --qf '%{ARCH}' "$file") == x86_64 ]]
             dnf install -y "$file"
             installed=$(rpm -q --qf '%{VERSION}-%{RELEASE}' grove)
             ;;
         arch)
+            bsdtar -xOf "$file" .PKGINFO | grep -Fx 'arch = x86_64'
             pacman -U --noconfirm "$file"
             installed=$(pacman -Q grove | cut -d' ' -f2)
             ;;
