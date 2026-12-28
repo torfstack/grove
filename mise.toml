@@ -130,3 +130,7 @@ go test -count=1 -timeout 35m -v -run '^TestDrivePerformanceLive$' ./tests/live
 [tasks.test-packaged-ui]
 description = "Exercise two-way desktop controls in a disposable Debian VM (Linux x86_64, Docker)"
 run = "bash tests/packaged/run.sh"
+
+[tasks.test-wayland]
+description = "Check Grove in isolated GNOME and KDE Wayland guests"
+run = "bash tests/wayland/run.sh"

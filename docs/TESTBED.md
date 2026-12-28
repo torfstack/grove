@@ -1006,3 +1006,13 @@ preserve a separate copy before deciding which version to keep.
 For malformed state, keep sync stopped, preserve the profile and local
 files privately, and investigate the damage. Do not delete the state
 record or initialize a new profile over the existing files.
+
+## Native Wayland sessions
+
+Run `mise run test-wayland` from a committed checkout on Linux x86_64 with Docker, Go and space for two desktop environments and a temporary 6 GiB guest disk. The first run downloads Debian packages and Go modules. The task builds from HEAD with a loopback Drive endpoint. Each QEMU boot uses software rendering, a new home, a private session bus and no network adapter. Do not invoke guest entry points on the host.
+
+- GNOME Shell uses a virtual monitor without tray extensions. Grove must report that it is waiting for a tray host and still open its window.
+- KDE uses KWin nested on a separate headless Wayland display. Start kded6 with the Plasma session environment before plasmashell. The watcher must list the D-Bus owner of Grove's tray item. Plasma's notification widget needs plasma-pa.
+- Both sessions require a native Grove toplevel, a second status launch while the first process stays alive, a notification ID from the desktop service and a new completed sync after the window process exits.
+
+Check both independent daemon PASS lines. The task removes its temporary files and containers. Docker retains the build images. This checks compositor and D-Bus behavior with synthetic data. Pixel visibility, physical input, hardware acceleration and display-manager login need separate checks. See [the acceptance design](spec/000046-wayland-design.md).
