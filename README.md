@@ -29,6 +29,10 @@ Formatting uses `mise run fmt` (gofmt). The pinned golangci-lint checks formatti
 unchecked errors, suspicious code, unused code, and ineffective assignments.
 Its explicit rule set is in `.golangci.yml` and includes test files.
 
+Run [`mise run bench`](docs/TESTBED.md#offline-sync-benchmarks) to compare
+initial, idle and one-file sync on flat and nested trees of 1,000 files.
+Benchmarks are offline and excluded from routine CI.
+
 Run [`mise run test-ci`](docs/decisions/0039-workflow-tests.md) on Linux with
 Python 3 and PyYAML to test workflow job selection locally. The suite runs
 repository code directly on the host. Use a trusted checkout.

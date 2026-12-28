@@ -57,7 +57,7 @@ func (a *downloadAPI) Download(ctx context.Context, _ string, w io.Writer) error
 	_, err := w.Write(data)
 	return err
 }
-func options(t *testing.T) (Options, string) {
+func options(t testing.TB) (Options, string) {
 	t.Helper()
 	dir := t.TempDir()
 	return Options{ProfileDir: filepath.Join(dir, "profile"), LocalDir: filepath.Join(dir, "local"), TokenFile: filepath.Join(dir, "token"), RemoteRoot: "root"}, filepath.Join(dir, "registry")
