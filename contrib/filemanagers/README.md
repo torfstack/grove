@@ -20,15 +20,15 @@ Browse a folder registered through desktop setup for account 1 or 2. Right-click
 
 | Emblem | Meaning |
 | --- | --- |
-| Green check | Tracked at the last successful sync with no newer modification or size change detected |
+| Green check | Tracked at the last successful sync with no newer content or metadata change detected |
 | Blue clock | New, changed, syncing, or awaiting reconciliation |
 | Gray minus | Outside the selection, ignored or in the local Google document collection |
 | Orange cross | Daemon absent, paused, stopping, failed or unavailable |
 | Red exclamation | Unresolved conflict here or below this folder |
 
-Exclusions and conflicts take precedence over availability. Folder checks describe the folder entry. A green check is a local estimate. It cannot detect a same-size edit with a restored timestamp or a change that Drive has yet to report. Grove verifies content during sync. Wait ten seconds and reload the folder to refresh cached emblems. For very large profiles, Dolphin may omit the menu if the lookup exceeds 250 ms.
+Exclusions and conflicts take precedence over availability. Folder checks describe the folder entry. A green check is a local estimate. Grove checks Linux inode change time as well as size and modification time. This catches edits that preserve modification time. Metadata changes such as permission updates can also show as pending until the next sync. Remote changes can go unnoticed until Drive reports them. Grove verifies content during sync. Wait ten seconds and reload the folder to refresh cached emblems. For very large profiles, Dolphin may omit the menu if the lookup exceeds 250 ms.
 
-Remote URLs, symlinks, CLI-only profiles and multiple selections have no account actions. No account credentials or Drive requests are required to draw emblems.
+If the shared account registry is missing or disagrees with desktop setup, the helper returns no badges and rejects cached actions. Remote URLs, symlinks, CLI-only profiles and multiple selections have no account actions. No account credentials or Drive requests are required to draw emblems.
 
 ## Remove
 

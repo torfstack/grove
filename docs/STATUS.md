@@ -2,6 +2,8 @@
 
 ## File manager integration
 
+[GROV-44](https://torfstack.atlassian.net/browse/GROV-44) checks the shared registry before returning badges or accepting file manager actions. A Linux inode change after the last successful sync marks an item pending even when an edit preserves size and modification time. Metadata-only changes can also appear pending until the next sync.
+
 [GROV-34](https://torfstack.atlassian.net/browse/GROV-34) adds optional [Debian packages](../contrib/filemanagers/README.md). In [disposable Xvfb sessions](TESTBED.md#file-manager-packages), Nautilus 48.3 and Dolphin 25.04.3 rendered all five states and passed the account 2 status arguments to a test receiver. Uninstall preserved the synced fixture. The service and account records were synthetic. Live Drive, real systemd sync activation and non-Debian add-ons remain unverified.
 
 ## Google documents

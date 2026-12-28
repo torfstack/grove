@@ -3,6 +3,7 @@ package syncengine
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/torfstack/grove/internal/privatefs"
@@ -82,7 +83,9 @@ func (index *FileIndex) Status(path string, online bool, finished time.Time) str
 	if !online {
 		return "offline"
 	}
-	if !index.ready || finished.IsZero() || info.ModTime().After(finished) {
+	// A copy or editor may preserve mtime even when the contents change.
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !index.ready || finished.IsZero() || !ok || time.Unix(stat.Ctim.Unix()).After(finished) || info.ModTime().After(finished) {
 		return "pending"
 	}
 	if rel == "." {

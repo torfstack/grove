@@ -22,6 +22,8 @@ func TestAccountBoundFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	pin := filepath.Join(home, "config", "grove", "accounts.json")
+	write(pin, map[string]string{"RegistryDir": registry})
 	var paths []string
 	var entries []map[string]string
 	for _, name := range []string{"desktop", "desktop2"} {
@@ -71,6 +73,11 @@ func TestAccountBoundFiles(t *testing.T) {
 			}
 		}
 	}
+	write(pin, map[string]string{"RegistryDir": registry + "-other"})
+	if stale, ok := call(request{Paths: paths}); !ok || len(stale) != 0 {
+		t.Fatal("used stale account registry")
+	}
+	write(pin, map[string]string{"RegistryDir": registry})
 	if err := os.Remove(filepath.Join(home, "config", "grove", "desktop", "setup.json")); err != nil {
 		t.Fatal(err)
 	}
