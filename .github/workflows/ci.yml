@@ -48,7 +48,10 @@ jobs:
       - name: Linux desktop build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev desktop-file-utils dpkg-dev
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev desktop-file-utils dpkg-dev python3-yaml
+      - name: Test workflow job selection
+        if: needs.changes.outputs.workflows != 'false'
+        run: mise run test-ci
       - name: Build Linux desktop
         run: mise run build-desktop
       - name: Check desktop sign-in and session

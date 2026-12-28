@@ -1,5 +1,14 @@
 # Project status
 
+## Workflow integration tests
+
+[GROV-29](https://torfstack.atlassian.net/browse/GROV-29) adds
+[`mise run test-ci`](decisions/0039-workflow-tests.md). Seven Git tests
+and five act tests passed locally. Reversing the Linux job condition in
+a temporary copy caused the code-only PR test to fail as expected.
+CI runs the suite for workflow and tooling changes. GitHub dispatch and
+real release creation remain outside the local tests.
+
 ## Markdown-only CI
 
 [GROV-28](https://torfstack.atlassian.net/browse/GROV-28) uses a
