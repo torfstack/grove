@@ -40,6 +40,7 @@ func NewClient(client *http.Client, opts ClientOptions) *Client {
 const fields = "id,name,mimeType,parents,size,md5Checksum,version,modifiedTime,headRevisionId,driveId,ownedByMe,trashed,explicitlyTrashed,appProperties,capabilities(canDownload)"
 
 var ErrUnauthorized = errors.New("drive request rejected with HTTP 401")
+var ErrPermission = errors.New("drive permission denied")
 var ErrNotFound = errors.New("drive object is missing")
 var ErrMutationRejected = errors.New("drive mutation was rejected")
 
@@ -63,31 +64,11 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return resp, nil
 		}
-		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusBadRequest {
-			body, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
-			closeErr := resp.Body.Close()
-			if readErr == nil && closeErr == nil {
-				var payload struct {
-					Error struct {
-						Errors []struct {
-							Reason string `json:"reason"`
-						} `json:"errors"`
-					} `json:"error"`
-				}
-				if json.Unmarshal(body, &payload) == nil {
-					for _, item := range payload.Error.Errors {
-						if item.Reason != "" && safeDriveErrorReason(item.Reason) {
-							return nil, errors.New("drive request rejected with HTTP " + strconv.Itoa(resp.StatusCode) + " (" + item.Reason + ")")
-						}
-					}
-				}
-			}
-			return nil, errors.New("drive request rejected with HTTP " + strconv.Itoa(resp.StatusCode))
+		if err := accessError(resp); err != nil {
+			_ = resp.Body.Close()
+			return nil, err
 		}
 		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusUnauthorized {
-			return nil, ErrUnauthorized
-		}
 		if resp.StatusCode == 404 {
 			return nil, ErrNotFound
 		}
@@ -113,17 +94,36 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 	return nil, errors.New("drive request failed")
 }
 
-func safeDriveErrorReason(reason string) bool {
-	if reason == "" {
-		return false
+func accessError(resp *http.Response) error {
+	switch resp.StatusCode {
+	case http.StatusUnauthorized:
+		return ErrUnauthorized
+	case http.StatusForbidden, http.StatusBadRequest:
+	default:
+		return nil
 	}
-	for _, r := range reason {
-		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", r) {
-			return false
+	message := "drive request rejected with HTTP " + strconv.Itoa(resp.StatusCode)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+	var payload struct {
+		Error struct {
+			Errors []struct {
+				Reason string `json:"reason"`
+			} `json:"errors"`
+		} `json:"error"`
+	}
+	if err == nil && json.Unmarshal(body, &payload) == nil {
+		for _, item := range payload.Error.Errors {
+			switch item.Reason {
+			case "insufficientFilePermissions", "insufficientPermissions", "appNotAuthorizedToFile", "teamDriveMembershipRequired":
+				return privateError{message + " (" + item.Reason + ")", ErrPermission}
+			case "rateLimitExceeded", "userRateLimitExceeded", "storageQuotaExceeded", "dailyLimitExceeded":
+				return errors.New(message + " (" + item.Reason + ")")
+			}
 		}
 	}
-	return true
+	return errors.New(message)
 }
+
 func decode(resp *http.Response, target any) error {
 	defer func() { _ = resp.Body.Close() }()
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(target); err != nil {

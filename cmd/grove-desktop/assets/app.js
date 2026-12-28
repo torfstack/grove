@@ -154,6 +154,25 @@ function configureSignIn(configured) {
   el("client-options").hidden = !configured;
 }
 
+function diagnosis(last) {
+  if (last?.outcome === "cancelled") return ["Sync interrupted", "The last sync stopped before it finished. Check Activity for transfers with an unknown result."];
+  if (last?.outcome !== "failed") return null;
+  switch (last.reason) {
+    case "authentication_required":
+      return ["Google sign-in needed", "Check the connection in Account and verify Google access. Keep your local folder and saved profile while you check."];
+    case "sync_timeout":
+      return ["Sync timed out", "Check your connection and any bandwidth limits before trying again."];
+    case "connection_failed":
+      return ["Connection failed", "Check your network and wait for Drive to become reachable."];
+    case "drive_permission_denied":
+      return ["Drive access denied", "Check Activity for the affected item. Ask its owner for access or check the permissions granted to Grove."];
+    case "local_permission_denied":
+      return ["Local access denied", "Check Activity and verify that Grove can read and write the local folder and profile."];
+    default:
+      return ["Sync failed", "Grove could not identify the cause. Check Activity and available disk space before trying again."];
+  }
+}
+
 async function status() {
   const request = ++revision;
   const view = await call("Status");
@@ -171,6 +190,7 @@ async function status() {
   const active = view.Service === "active" && view.Sync.owner === "active";
   const running = active && last?.phase === "syncing";
   const restoring = view.Stage === "ready" && view.TwoWay && profile?.population_complete === false;
+  const problem = !running && last?.attempt_finished_at ? diagnosis(last) : null;
   const messages = [view.Message];
   if (running && view.Queued && !view.Paused) messages.push("Another sync is queued.");
   const rows = [
@@ -184,8 +204,13 @@ async function status() {
   el("activity-open").hidden = !["ready", "service"].includes(view.Stage);
   el("controls").hidden = view.Stage !== "ready" || !active || !view.IntervalSeconds;
   el("settings-open").hidden = el("controls").hidden;
-  el("now").disabled = view.Paused || view.Queued || (last?.manual && last.phase === "syncing");
-  el("now").textContent = view.Queued && !view.Paused ? "Sync queued" : "Sync now";
+  el("now").disabled = restoring || view.Paused || view.Queued || (last?.manual && last.phase === "syncing");
+  let actionLabel = "Sync now";
+  if (problem && profile && !restoring && !profile.conflict_count) {
+    actionLabel = profile.recovery_pending ? "Recover and sync" : "Retry sync";
+  }
+  el("now").textContent = view.Queued && !view.Paused ? "Sync queued" : actionLabel;
+  el("check-account").hidden = view.Stage !== "ready" || !problem || last.reason !== "authentication_required";
   el("pause").textContent = view.Paused ? "Resume sync" : "Pause sync";
   el("pause").onclick = () => change(view.Paused ? "resume" : "pause");
   if (view.IntervalSeconds) {
@@ -207,8 +232,7 @@ async function status() {
       rows.push(["Next check", new Date(last.next_attempt_at).toLocaleString()]);
     }
     counts = [["Downloaded", last.counts.downloaded], ["Uploaded", last.counts.uploaded], ["Updated", last.counts.updated]];
-    if (last.reason === "authentication_required") messages.push("Grove could not authorize access to Google Drive. Check the OAuth client file and renew authorization if it expired.");
-    else if (last.outcome === "failed") messages.push("Sync failed. Check your connection, Drive access and available disk space.");
+    if (problem) messages.push(problem[1]);
     if (last.outcome === "busy") messages.push("Another operation held the profile lock. Grove will retry while the service is running.");
   } else if (last) {
     rows.push(["Last recorded phase", last.phase], ["Last update", new Date(last.updated_at).toLocaleString()]);
@@ -220,9 +244,10 @@ async function status() {
   el("conflicts-open").hidden = view.Stage !== "ready" || !profile?.conflict_count;
   if (restoring) {
     messages.push("An interrupted restore needs a download before uploads can continue. Resume sync and use Resume download.");
-  } else if (profile?.recovery_pending) {
+  }
+  if (profile?.recovery_pending) {
     rows.push(["Recovery pending", view.RecoveryPath || "Profile operation"]);
-    messages.push("Keep affected files in place. Grove will retry recovery on the next sync.");
+    messages.push("An operation may already have taken effect. Keep the files in place. Grove saved the recovery record and will check it before continuing.");
   }
   if (profile?.conflict_count) {
     rows.push(["Unresolved conflicts", profile.conflict_count]);
@@ -231,6 +256,7 @@ async function status() {
   if (["pending", "service"].includes(view.Stage)) messages.push("Setup is incomplete.");
   details("status-details", rows);
   if (profile?.conflict_count) messages.push(profile.conflict_count === 1 ? "One conflict needs review." : profile.conflict_count + " conflicts need review.");
+  if (profile?.conflict_count) messages.push("Review both sides before confirming a change.");
   if (view.Paused && !active) messages.push("Sync is paused.");
   const message = messages.filter(Boolean).join(" ");
   if (el("status-message").textContent !== message) el("status-message").textContent = message;
@@ -238,14 +264,14 @@ async function status() {
   el("retry").hidden = view.Stage === "disconnect" || view.Stage === "error" || (view.Stage === "ready" && view.Service === "active");
   el("retry").textContent = view.Stage === "ready" ? "Retry service setup" : "Retry setup";
   el("attention").hidden = !message && !el("attention").querySelector("button:not([hidden])");
-  const [headline, tone] = syncState(view, active, running, restoring);
+  const [headline, tone] = syncState(view, active, running, restoring, problem);
   if (el("headline").textContent !== headline) el("headline").textContent = headline;
   el("summary").textContent = summary;
   el("status").dataset.tone = tone;
   show("status");
 }
 
-function syncState(view, active, running, restoring) {
+function syncState(view, active, running, restoring, problem) {
   const last = view.Sync.last_recorded;
   if (view.Stage === "disconnect") return ["Finish disconnecting", "warning"];
   if (view.Stage === "error") return ["Status unavailable", "warning"];
@@ -257,7 +283,7 @@ function syncState(view, active, running, restoring) {
   if (view.Sync.profile?.conflict_count) return ["Conflicts need review", "warning"];
   if (view.Message) return ["Status unavailable", "warning"];
   if (view.Queued) return ["Sync queued", "active"];
-  if (last?.outcome === "failed") return ["Sync failed", "warning"];
+  if (problem) return [problem[0], "warning"];
   if (last?.outcome === "busy") return ["Profile busy", "warning"];
   if (last?.phase === "starting") return ["Starting sync", "active"];
   if (last?.phase === "waiting") return ["Waiting for next sync", "idle"];
@@ -330,7 +356,7 @@ function disconnect(account, switching) {
 }
 
 el("finish-disconnect").onclick = () => disconnect({}, false);
-el("account-open").onclick = () => action("Checking Google account…", async () => {
+el("check-account").onclick = el("account-open").onclick = () => action("Checking Google account…", async () => {
   const account = await call("Account");
   details("account-details", [
     ["Connected account", account.Email || "Google account unavailable. Verify the local folder before disconnecting."],
