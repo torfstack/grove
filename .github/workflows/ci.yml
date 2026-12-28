@@ -44,11 +44,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev desktop-file-utils dpkg-dev
       - name: Build Linux desktop
         run: mise run build-desktop
+      - name: Check desktop sign-in and session
+        run: mise exec -- go test -tags grove_desktop ./cmd/grove-desktop
       - name: Verify Linux package layout
         run: |
-          mise run package-linux deb 0.0.1
+          printf '%s\n' '{"installed":{"client_id":"test.apps.googleusercontent.com","client_secret":"fixture"}}' > "$RUNNER_TEMP/fixture.json"
+          mise run package-linux deb 0.0.1 --google-client "$RUNNER_TEMP/fixture.json"
           dpkg-deb --extract dist/grove_0.0.1-1_*.deb "$RUNNER_TEMP/grove-root"
           sh contrib/linux/check-layout.sh "$RUNNER_TEMP/grove-root"
+          test -s "$RUNNER_TEMP/grove-root/usr/share/grove/google-client.json"
       - name: Build portable CLI and daemon
         env:
           CGO_ENABLED: "0"

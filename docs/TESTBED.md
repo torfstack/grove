@@ -626,3 +626,31 @@ Xvfb and a private D-Bus session. The unmodified build displayed first
 run. A temporary build overriding only the status response displayed the
 populated dashboard. The desktop, disposable systemd and tray tests ran
 separately. These checks do not exercise live Google Drive.
+
+## Configured desktop sign-in
+
+For GROV-20, run the [desktop browser fixture](#desktop-navigation) at
+both widths. It exercises the unconfigured picker, configured download
+sign-in, cancellation, two-way retry and advanced picker. Run
+`mise exec -- go test -tags grove_desktop ./cmd/grove-desktop` for client
+precedence, invalid paths, scopes and PKCE. The test cancels at browser
+launch without contacting Google. The normal Go suite checks package
+field filtering and token preservation.
+
+Build a [configured package](../contrib/linux/README.md#configure-google-sign-in)
+with a synthetic installed client. Check the package file contains only
+the two expected fields. Extracted Arch binaries under Xvfb found the
+client mounted at the installed path with the developer override unset.
+An unconfigured build offered file selection. The Linux CI package check
+uses a synthetic Debian build. Keep all test credentials out of artifacts.
+
+Live verification used a temporary Go harness and explicitly enabled
+dedicated account access. With private temporary config and state, pass
+the dedicated client path to the desktop bridge and check the account
+identity against the existing test grant without printing either identity.
+Approve download-only consent. Cancel a two-way attempt at browser launch,
+compare the disposable token file byte for byte, then retry and approve
+two-way consent. Verify the signed-in direction and account after both
+successful attempts. All checks passed. The test discarded the temporary
+connection and never started sync. The live check used the bridge directly,
+separately from the package and graphical tests.

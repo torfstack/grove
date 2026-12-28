@@ -3,11 +3,15 @@ set -eu
 umask 022
 
 usage() {
-    echo "usage: $0 deb|rpm|arch VERSION (for example 0.1.0)" >&2
+    echo "usage: $0 deb|rpm|arch VERSION [--google-client /absolute/path/to/desktop.json]" >&2
     exit 2
 }
 
-[ "$#" -eq 2 ] || usage
+case "$#" in
+    2) ;;
+    4) [ "$3" = --google-client ] || usage ;;
+    *) usage ;;
+esac
 case "$1" in deb|rpm|arch) ;; *) usage ;; esac
 case "$2" in *[!0-9.]*) usage ;; esac
 printf '%s\n' "$2" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || usage
@@ -20,7 +24,11 @@ out=$PWD/dist
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 root=$work/root
-mkdir -p "$root/usr/bin" "$out"
+mkdir -p "$root/usr/bin" "$root/usr/share/grove" "$out"
+if [ "$#" -eq 4 ]; then
+    echo "Packaging a public desktop client. Anyone with this package can read its client ID and secret." >&2
+    go run ./internal/packageclient "$4" "$root/usr/share/grove/google-client.json"
+fi
 
 go build -trimpath -o "$root/usr/bin/" ./cmd/grove ./cmd/groved ./cmd/grove-tray
 go build -trimpath -tags grove_desktop -o "$root/usr/bin/grove-desktop" ./cmd/grove-desktop

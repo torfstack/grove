@@ -21,7 +21,7 @@ Use a graphical session with a systemd user manager, D-Bus and a web
 browser. Run `systemctl --user daemon-reload` as your normal user. Start
 **Grove** from the applications menu or run `/usr/bin/grove-desktop`.
 Follow the [setup guide](../../README.md#linux-desktop-setup-and-status).
-The installed app still needs a Google Desktop OAuth client.
+Packages built with the commands above use a file picker unless a developer override is set.
 
 The package installs `grove`, `groved`, `grove-desktop` and `grove-tray`
 in `/usr/bin`, a launcher under `/usr/share/applications`, a scalable
@@ -35,6 +35,30 @@ A previous source setup may pin a different executable. Inspect
 `systemctl --user cat groved@desktop.service` before switching. Grove
 refuses conflicting units. Keep the old setup intact and use a separate
 Linux user for testing if necessary. There is no automatic migration.
+
+## Configure Google sign-in
+
+A distributor can provide a Google Desktop app client when building
+a package. The resulting package exposes the client ID and desktop
+client secret to every recipient. Use only a client approved for public
+distribution. Review the [Google release checklist](../../docs/decisions/0033-desktop-google-sign-in.md)
+before publishing. No production client is included in this repository.
+
+```sh
+mise run package-linux deb 0.0.1 --google-client /absolute/path/to/desktop.json
+```
+
+Use the same option for `rpm` and `arch`. Keep the source file outside
+the checkout. Only the two installed-app fields are staged in
+`/usr/share/grove/google-client.json`. Supply the same identity for
+upgrades. Removing or replacing it can prevent existing grants refreshing.
+Never use a user token, test account credential or server secret as input.
+
+For private development, set `GROVE_GOOGLE_CLIENT_FILE` to an absolute
+client file path when launching the desktop. Quit any existing desktop
+process first. This overrides the package default for new sign-ins.
+**Advanced sign-in options** lets you select a different client for a
+specific sign-in. Keep the chosen file available to the background daemon.
 
 ## Upgrade
 

@@ -125,3 +125,5 @@ p:empty { display: none; }
   #status-details dt { padding: .25rem 0 0; }
   #status-details dd { text-align: left; padding: .15rem 0 .5rem; }
 }
+#client-options { margin-top: 1.25rem; }
+#client-options summary { color: var(--muted); cursor: pointer; }

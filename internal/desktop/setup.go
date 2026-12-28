@@ -61,6 +61,7 @@ type settingsReader interface {
 	settings(context.Context, record) (daemon.Config, bool, error)
 }
 type Status struct {
+	HasGoogleClient bool
 	Limits          drive.Limits
 	IntervalSeconds int64
 	Paused, Queued  bool

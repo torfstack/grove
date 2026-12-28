@@ -39,7 +39,7 @@
       <div class="overview">
         <div class="eyebrow">Welcome to Grove</div>
         <h1 tabindex="-1" id="connect-title">Connect Google Drive</h1>
-        <p>Choose a sync direction, then select your Google desktop OAuth client JSON to sign in through your browser.</p>
+        <p id="connect-help"></p>
       </div>
       <fieldset class="card">
         <legend>Sync direction</legend>
@@ -47,9 +47,16 @@
         <label><input type="radio" name="direction" id="two-way"> Two-way · read and write access</label>
         <p>Two-way sync downloads your chosen folders first. Local changes can then modify files on Google Drive.</p>
       </fieldset>
-      <button id="connect" class="primary">Choose client and sign in</button>
-      <button id="cancel-signin" hidden>Cancel sign-in</button>
-      <button id="back-to-folders" hidden>Back to setup</button>
+      <div class="row">
+        <button id="connect" class="primary">Sign in with Google</button>
+        <button id="cancel-signin" hidden>Cancel sign-in</button>
+        <button id="back-to-folders" hidden>Back to setup</button>
+      </div>
+      <details id="client-options" hidden>
+        <summary>Advanced sign-in options</summary>
+        <p>Developers can use their own Google desktop OAuth client JSON. Keep the file in place for future syncs.</p>
+        <button id="choose-client">Use a different client file</button>
+      </details>
     </section>
     <section id="setup" hidden>
       <h1 tabindex="-1">Set up sync</h1>
