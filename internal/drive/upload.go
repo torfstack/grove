@@ -114,6 +114,10 @@ func (c *Client) resumableMedia(ctx context.Context, method, id string, input Cr
 	if err != nil {
 		return File{}, privateError{"sync upload initiation failed", err}
 	}
+	if err := accessError(response); err != nil {
+		_ = response.Body.Close()
+		return File{}, privateError{"sync upload initiation rejected", err}
+	}
 	if response.StatusCode != http.StatusOK {
 		_ = response.Body.Close()
 		return File{}, errors.New("sync upload initiation rejected")
@@ -177,6 +181,9 @@ func (c *Client) sendChunk(ctx context.Context, sessionURL, id string, content i
 		return File{}, privateError{"sync upload transfer failed", err}
 	}
 	defer func() { _ = response.Body.Close() }()
+	if err := accessError(response); err != nil {
+		return File{}, privateError{"sync upload transfer rejected", err}
+	}
 	if !final {
 		if response.StatusCode != 308 || response.Header.Get("Range") != fmt.Sprintf("bytes=0-%d", end-1) {
 			return File{}, errors.New("sync upload chunk was not confirmed")

@@ -23,7 +23,7 @@ func TestForbiddenDriveErrorIncludesReasonWithoutResponseMessage(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusForbidden, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}, ClientOptions{BaseURL: "https://drive.invalid"})
 	_, err := client.request(context.Background(), http.MethodGet, "https://drive.invalid/drive/v3/revisions", url.Values{}, nil, "", true)
-	if err == nil || !strings.Contains(err.Error(), "insufficientFilePermissions") || strings.Contains(err.Error(), "PRIVATE_ERROR_MESSAGE") {
+	if !errors.Is(err, ErrPermission) || !strings.Contains(err.Error(), "insufficientFilePermissions") || strings.Contains(err.Error(), "PRIVATE_ERROR_MESSAGE") {
 		t.Fatalf("forbidden error was not safely diagnosed: %v", err)
 	}
 }
@@ -270,5 +270,33 @@ func TestUnauthorizedDriveError(t *testing.T) {
 	})}, ClientOptions{})
 	if _, err := client.Get(t.Context(), "private-id"); !errors.Is(err, ErrUnauthorized) || strings.Contains(err.Error(), "private") {
 		t.Fatal("missing redacted unauthorized error")
+	}
+}
+
+func TestForbiddenUnknownOrQuotaIsNotPermission(t *testing.T) {
+	for _, reason := range []string{"PRIVATE_ID", "rateLimitExceeded"} {
+		response := &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader(`{"error":{"errors":[{"reason":"` + reason + `"}]}}`))}
+		err := accessError(response)
+		if err == nil || errors.Is(err, ErrPermission) || strings.Contains(err.Error(), "PRIVATE") {
+			t.Fatal("misclassified or exposed reason")
+		}
+	}
+}
+
+func TestUploadRejectionPreservesDiagnosticWithoutRetry(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		cause  error
+	}{{401, ErrUnauthorized}, {403, ErrPermission}} {
+		calls := 0
+		client := NewClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			calls++
+			body := `{"error":{"message":"PRIVATE","errors":[{"reason":"insufficientFilePermissions"}]}}`
+			return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}, ClientOptions{})
+		_, err := client.sendUpload(t.Context(), "https://drive.invalid/PRIVATE", "PRIVATE", strings.NewReader("PRIVATE"), 7)
+		if calls != 1 || !errors.Is(err, tc.cause) || strings.Contains(err.Error(), "PRIVATE") {
+			t.Fatal("unsafe upload diagnostic")
+		}
 	}
 }

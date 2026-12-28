@@ -217,10 +217,10 @@ func failureReason(err error) string {
 		return "remote-changed"
 	case errors.Is(err, drive.ErrNotFound):
 		return "missing"
+	case errors.Is(err, os.ErrPermission), errors.Is(err, drive.ErrPermission):
+		return "permission"
 	case errors.Is(err, drive.ErrMutationRejected):
 		return "rejected"
-	case errors.Is(err, os.ErrPermission):
-		return "permission"
 	case errors.As(err, &recovery), errors.Is(err, errUploadPending):
 		return "recovery"
 	default:

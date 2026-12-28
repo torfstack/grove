@@ -1,12 +1,16 @@
 # Project status
 
+## Desktop sync diagnostics
+
+[GROV-21](https://torfstack.atlassian.net/browse/GROV-21) adds [failure guidance](spec/000034-sync-diagnostics-design.md) for the latest desktop attempt. Account checks, scheduled retries, interrupted downloads and conflict review use existing safeguards. Offline tests cover redaction and single-attempt upload failures. Browser fixtures exercise recovery and clearing stale guidance. Live Drive failures and in-place reauthorization are outside these checks.
+
 ## Google sign-in for configured desktops
 
 [GROV-20](https://torfstack.atlassian.net/browse/GROV-20) adds [direct browser sign-in](spec/000033-desktop-google-sign-in-design.md) to configured packages. Unconfigured builds retain the file picker. [Dedicated account and packaging checks](TESTBED.md#configured-desktop-sign-in) passed, including cancellation with a prior grant, retry and both access levels. No production identity is provided. A publisher-owned project, consent configuration and restricted-scope verification remain [public release prerequisites](decisions/0033-desktop-google-sign-in.md).
 
 ## Linux desktop navigation
 
-[GROV-19](https://torfstack.atlassian.net/browse/GROV-19) adds [persistent navigation and a sync dashboard](spec/000032-desktop-navigation-design.md). The display uses existing service ownership and attempt records. The daemon does not identify an offline network separately from a general sync failure. [Desktop checks](TESTBED.md#desktop-navigation) cover navigation, transfer counts, confirmation and unavailable services. The built window was checked with isolated XDG paths and simulated status. Live account changes and real network failure were outside the UI checks.
+[GROV-19](https://torfstack.atlassian.net/browse/GROV-19) adds [persistent navigation and a sync dashboard](spec/000032-desktop-navigation-design.md). The display uses existing service ownership and attempt records. [Desktop checks](TESTBED.md#desktop-navigation) cover navigation, transfer counts, confirmation and unavailable services. The built window was checked with isolated XDG paths and simulated status. Live account changes and real network failure were outside the UI checks.
 
 ## Local Linux packages
 

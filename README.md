@@ -470,6 +470,14 @@ Resume checks for changes immediately. Sync now queues one request, even
 with repeated clicks. The daemon checks for requests every second while idle
 and restarts the normal interval after an attempt finishes.
 
+If sync stops, check the last attempt time and the guidance on **Sync status**.
+Use **Activity** for affected items or **Check account** to inspect the connection.
+**Retry sync** requests one normal sync after you fix the problem.
+If a transfer may have taken effect, keep the files in place. **Recover and sync**
+runs the usual recovery checks before continuing sync. For an interrupted
+two-way restore, use **Resume download** before uploading changes.
+Review conflicts before confirming a version.
+
 From **Account**, check the connected email and
 destination before choosing **Disconnect** or **Switch account**. If Google
 cannot return an email, verify the local folder carefully. Resolve conflicts

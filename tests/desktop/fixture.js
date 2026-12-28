@@ -85,6 +85,37 @@ export async function checkDesktop() {
   last.outcome = "failed";
   await click("status-open");
   check(!el("summary").textContent.includes("successful") && !el("attention").hidden, "Failed attempt");
+  for (const [reason, title] of [
+    ["PRIVATE", "Sync failed"], ["sync_timeout", "Sync timed out"], ["drive_permission_denied", "Drive access denied"],
+    ["local_permission_denied", "Local access denied"], ["authentication_required", "Google sign-in needed"],
+  ]) {
+    last.reason = reason;
+    await click("status-open");
+    check(el("headline").textContent === title && !el("status-message").textContent.includes("PRIVATE"), reason);
+  }
+  await click("check-account");
+  check(!el("account").hidden, "Check account without disconnecting");
+  last.outcome = "cancelled";
+  last.reason = "cancelled";
+  await click("status-open");
+  check(el("headline").textContent === "Sync interrupted" && el("check-account").hidden, "Interrupted attempt");
+  last.outcome = "failed";
+  last.reason = "connection_failed";
+  view.Sync.profile.recovery_pending = true;
+  view.RecoveryPath = "reports/<pending>.txt";
+  await click("status-open");
+  check(el("headline").textContent === "Recovery pending" && el("now").textContent === "Recover and sync", "Uncertain write");
+  check(el("status-details").textContent.includes(view.RecoveryPath) && el("status-message").textContent.includes("network"), "Recovery path and cause");
+  view.Sync.profile.recovery_pending = false;
+  await click("status-open");
+  check(el("now").textContent === "Retry sync" && el("headline").textContent === "Connection failed", "Connection failure");
+  check(change.Action === "resume", "Diagnostics triggered a change");
+  await click("now");
+  check(change.Action === "sync", "Retry via scheduler");
+  last.outcome = "completed";
+  last.reason = "";
+  await click("status-open");
+  check(el("attention").hidden && el("now").textContent === "Sync now", "Recovered");
   view.Sync.profile.conflict_count = 1;
   await click("status-open");
   await click("conflicts-open");
@@ -92,10 +123,10 @@ export async function checkDesktop() {
   check(document.activeElement === el("resolution-cancel"), "Conflict confirmation");
   await click("resolution-cancel");
   await click("conflicts-back");
-  check(change.Action === "resume", "Canceled choices must not change state");
+  check(change.Action === "sync", "Canceled choices must not change state");
   view.Sync.profile = {population_complete: false};
   await click("status-open");
-  check(!el("restore").hidden, "Restore action");
+  check(!el("restore").hidden && el("now").disabled, "Restore action");
   view.Sync.profile = null;
   view.Sync.last_recorded = {phase: "syncing", updated_at: last.attempt_finished_at, pending: {downloads: 9, uploads: 7}};
   await click("status-open");

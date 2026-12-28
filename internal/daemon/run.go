@@ -186,6 +186,9 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 			result, runErr := deps.RunExisting(ctx, cfg.ProfileDir, summary.Binding, cfg.Mode == ModeTwoWay)
 			r.AttemptFinishedAt = now()
 			recordAttempt(&r, result, runErr, context.Cause(ctx))
+			if cfg.Desktop && r.Outcome == "failed" {
+				r.Reason = desktopFailureReason(runErr)
+			}
 			if ctx.Err() != nil {
 				stopErr := stop()
 				if runErr != nil && !cancellationOnly(runErr, context.Cause(ctx)) && !errors.Is(runErr, privatefs.ErrLocked) {
@@ -195,7 +198,7 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 			}
 			if cfg.Desktop && deps.Notify != nil && r.Outcome != "busy" {
 				profile, inspectErr := deps.InspectProfile(ctx, cfg.ProfileDir)
-				deps.Notify(alerts.update(&r, runErr, profile, inspectErr))
+				deps.Notify(alerts.update(r, profile, inspectErr))
 			}
 			next := r.AttemptFinishedAt.Add(cfg.Interval)
 			r.NextAttemptAt = &next
