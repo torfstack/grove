@@ -87,6 +87,9 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 	if err != nil || summary.Binding != (syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token(saved)}) {
 		return errors.New("cannot verify the sync profile")
 	}
+	if c.Action == "reauthorize" {
+		return s.reauthorize(ctx, cfg, saved)
+	}
 	if c.Action == "restore" {
 		if cfg.Mode != daemon.ModeTwoWay || cfg.Paused || summary.PopulationComplete {
 			return errors.New("no active interrupted restoration")
@@ -261,4 +264,64 @@ func (s *Setup) Folders(ctx context.Context) (FolderSettings, error) {
 	}
 	view.Folders, err = s.engine.DiscoverFolders(ctx, saved.Request.RootID, s.token(saved))
 	return view, err
+}
+
+func (s *Setup) reauthorize(ctx context.Context, cfg daemon.Config, saved record) (err error) {
+	if saved.MyDriveID == "" || saved.MyDriveID == "root" {
+		return errors.New("this profile has no verified Google account identity")
+	}
+	path := s.token(saved)
+	lock, err := privatefs.Acquire(path + ".lock")
+	if err != nil {
+		return errors.New("credentials are busy, try again")
+	}
+	defer func() { err = errors.Join(err, lock.Close()) }()
+	old, err := auth.LoadRecord(path)
+	if err != nil {
+		return err
+	}
+	access := "read-only"
+	if cfg.Mode == daemon.ModeTwoWay {
+		access = "read-write"
+	}
+	dir, err := os.MkdirTemp(s.dir, "consent-")
+	if err != nil {
+		return errors.New("cannot prepare Google sign-in")
+	}
+	defer func() {
+		if os.RemoveAll(dir) != nil {
+			err = errors.Join(err, errors.New("cannot remove temporary sign-in files"))
+		}
+	}()
+	staged := filepath.Join(dir, "token.json")
+	if _, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: old.ClientSecretPath, TokenFile: staged, Access: access}); err != nil {
+		return err
+	}
+	if err := verifyGrant(ctx, staged, access, saved.MyDriveID); err != nil {
+		return errors.New("could not verify the original Google account, sign in with the same account")
+	}
+	granted, err := auth.LoadRecord(staged)
+	scope, _ := auth.Scope(access)
+	if err != nil || granted.ClientID != old.ClientID || !slices.Contains(granted.Scopes, scope) {
+		return errors.New("cannot verify Google access")
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	return auth.SaveRecord(path, granted)
+}
+
+func verifyGrant(ctx context.Context, path, access, expected string) (err error) {
+	session, err := auth.OpenSession(ctx, path, access)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, session.Close()) }()
+	lookup, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	root, err := drive.NewClient(session.HTTPClient, drive.ClientOptions{}).Get(lookup, "root")
+	if err != nil || root.ID != expected || root.MIMEType != drive.FolderMIME || !root.OwnedByMe || root.DriveID != "" || root.Trashed || root.ExplicitlyTrashed {
+		return errors.New("unverified account")
+	}
+	return nil
 }

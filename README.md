@@ -194,6 +194,15 @@ download-only check before uploads resume. The daemon does this automatically.
 If local edits or additions block reconciliation, preserve them elsewhere
 and resolve the differences before retrying.
 
+## Restore Google access on Linux
+
+For a configured desktop with an active service, open **Account → Sign in again**.
+Use the original Google account. Keep the original desktop client file in place.
+Grove verifies the account before saving the grant. If sync is busy, wait for
+the current attempt to finish. Choose **Sync now** or wait for the next run.
+A paused account stays paused. Earlier pre-release profiles without a saved
+My Drive identity cannot use this action.
+
 ## Two-way sync and conflict recovery
 
 Choose subfolders during the initial download with repeated `--include-folder`
