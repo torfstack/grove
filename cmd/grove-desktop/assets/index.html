@@ -9,12 +9,39 @@
   <script type="module" src="/app.js"></script>
 </head>
 <body>
+  <header>
+    <div class="bar">
+      <strong class="brand"><span class="mark" aria-hidden="true">G</span>Grove</strong>
+      <nav aria-label="Grove" hidden>
+        <button id="status-open" data-page="status">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></svg>
+          Status
+        </button>
+        <button id="activity-open" data-page="activity">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
+          Activity
+        </button>
+        <button id="settings-open" data-page="settings">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+          Settings
+        </button>
+        <button id="account-open" data-page="account">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg>
+          Account
+        </button>
+      </nav>
+    </div>
+  </header>
   <main>
-    <header><span class="mark" aria-hidden="true">G</span><strong>Grove</strong></header>
+    <p id="progress" role="status"></p>
+    <p id="error" role="alert"></p>
     <section id="signin" hidden>
-      <h1 id="connect-title">Connect Google Drive</h1>
-      <p>Choose your Google desktop OAuth client JSON to open sign-in in your browser.</p>
-      <fieldset>
+      <div class="overview">
+        <div class="eyebrow">Welcome to Grove</div>
+        <h1 tabindex="-1" id="connect-title">Connect Google Drive</h1>
+        <p>Choose a sync direction, then select your Google desktop OAuth client JSON to sign in through your browser.</p>
+      </div>
+      <fieldset class="card">
         <legend>Sync direction</legend>
         <label><input type="radio" name="direction" checked> Download only · read-only access</label>
         <label><input type="radio" name="direction" id="two-way"> Two-way · read and write access</label>
@@ -25,7 +52,7 @@
       <button id="back-to-folders" hidden>Back to setup</button>
     </section>
     <section id="setup" hidden>
-      <h1>Set up sync</h1>
+      <h1 tabindex="-1">Set up sync</h1>
       <p>Choose a Drive root and an empty local destination. Reconnect to change direction.</p>
       <div class="card">
         <div class="row"><strong>My Drive</strong><button id="refresh-folders">Refresh</button><button id="reconnect">Reconnect Google account</button></div>
@@ -47,34 +74,43 @@
       <button id="start" class="primary" disabled>Review setup</button>
     </section>
     <section id="review" hidden>
-      <h1>Review setup</h1>
+      <h1 tabindex="-1">Review setup</h1>
       <dl id="review-details"></dl>
       <div class="row"><button id="back">Back</button><button id="confirm" class="primary">Start sync</button></div>
     </section>
     <section id="status" hidden>
-      <h1>Sync status</h1>
-      <div class="row" id="controls" hidden>
-        <button id="now" class="primary">Sync now</button>
-        <button id="pause">Pause sync</button>
-        <button id="settings-open">Settings</button>
+      <div class="overview">
+        <div class="eyebrow"><span class="dot"></span>Sync status</div>
+        <h1 tabindex="-1" id="headline" aria-live="polite"></h1>
+        <p id="summary"></p>
+        <div class="row" id="controls" hidden>
+          <button id="now" class="primary">Sync now</button>
+          <button id="pause">Pause sync</button>
+        </div>
       </div>
-      <button id="account-open" hidden>Google account</button>
-      <button id="finish-disconnect" hidden>Finish disconnecting</button>
-      <button id="activity-open" hidden>Recent activity</button>
+      <div class="notice" id="attention" hidden>
+        <p id="status-message" role="status"></p>
+        <div class="row">
+          <button id="finish-disconnect" hidden>Finish disconnecting</button>
+          <button id="conflicts-open" hidden>Review conflicts</button>
+          <button id="restore" hidden>Resume download</button>
+          <button id="retry" hidden>Retry setup</button>
+          <button id="edit" hidden>Edit setup choices</button>
+        </div>
+      </div>
+      <div id="transfers" hidden>
+        <h2 id="transfer-heading"></h2>
+        <dl id="counts"></dl>
+      </div>
+      <h2>Sync details</h2>
       <dl id="status-details"></dl>
-      <p id="status-message" role="status"></p>
-      <button id="conflicts-open" hidden>Review conflicts</button>
-      <button id="restore" hidden>Resume download</button>
-      <button id="retry" class="primary" hidden>Retry setup</button>
-      <button id="edit" hidden>Edit setup choices</button>
     </section>
     <section id="account" hidden>
-      <h1>Google account</h1>
+      <h1 tabindex="-1">Google account</h1>
       <dl id="account-details"></dl>
       <p>Disconnecting stops background sync, turns off start at login and removes this desktop connection’s saved Google credentials. Your local files, sync history and Drive files stay in place.</p>
       <p>To switch accounts, disconnect first. Then sign in with Google and choose a new empty folder. Canceling the new sign-in leaves Grove disconnected.</p>
       <div class="row">
-        <button id="account-back">Back</button>
         <button id="disconnect">Disconnect…</button>
         <button id="switch">Switch account…</button>
       </div>
@@ -85,9 +121,8 @@
       </div>
     </section>
     <section id="activity" hidden>
-      <h1>Recent activity</h1>
+      <h1 tabindex="-1">Recent activity</h1>
       <div class="row">
-        <button id="activity-back">Back to status</button>
         <label>Outcome
           <select id="outcome-filter">
             <option value="">All outcomes</option>
@@ -114,13 +149,13 @@
       <ol id="activity-list"></ol>
     </section>
     <section id="conflicts" hidden>
-      <h1>Review conflicts</h1>
+      <h1 tabindex="-1">Review conflicts</h1>
       <button id="conflicts-back">Back to status</button>
       <p id="conflicts-help"></p>
       <div id="conflict-list"></div>
     </section>
     <section id="confirm-resolution" hidden>
-      <h1>Confirm resolution</h1>
+      <h1 tabindex="-1">Confirm resolution</h1>
       <dl id="resolution-details"></dl>
       <p id="resolution-effect"></p>
       <p>Grove will run a sync, which may also apply other pending changes. This choice can’t be undone in Grove.</p>
@@ -130,15 +165,16 @@
       </div>
     </section>
     <section id="settings" hidden>
-      <h1>Sync settings</h1>
+      <h1 tabindex="-1">Sync settings</h1>
+      <h2>Schedule and startup</h2>
       <div class="card">
         <label>Seconds between syncs <input id="seconds" type="number" min="1" required></label>
         <button id="interval-save">Save interval</button>
         <p><button id="login-toggle"></button></p>
       </div>
+      <h2 id="bandwidth-title">Bandwidth limits</h2>
       <div class="card">
-        <fieldset>
-          <legend>Bandwidth limits</legend>
+        <fieldset aria-labelledby="bandwidth-title">
           <p>Each limit applies across all files in that direction. Changes take effect during active transfers.</p>
           <div class="row">
             <label>Download (KiB/s) <input id="download-rate" type="number" min="1" max="1048576" step="1" required></label>
@@ -151,6 +187,7 @@
         </fieldset>
         <button id="bandwidth-save">Save limits</button>
       </div>
+      <h2>Direction and folders</h2>
       <div class="card">
         <strong id="current-mode"></strong>
         <p id="mode-help"></p>
@@ -163,11 +200,12 @@
         <p>Unselected folders stay on disk. Selecting a parent includes its subfolders. Newly selected folders must finish downloading before uploads resume.</p>
         <button id="folders-save">Save folders</button>
       </div>
+      <h2>Exclusions</h2>
       <div class="card">
-        <button id="ignore-open">Ignore patterns</button>
+        <button id="ignore-open">Edit ignore patterns</button>
         <div id="ignore-editor" hidden>
           <p>Skip matching files and folders in both directions. Existing copies stay in place.</p>
-          <label>One pattern per line
+          <label class="block">One pattern per line
             <textarea id="ignore-rules" rows="5" spellcheck="false" placeholder="*.tmp&#10;node_modules/&#10;/build/"></textarea>
           </label>
           <p>Use * for text, ? for one character and ** for multiple folders. Start with / for the sync root or end with / for folders only. Lines starting with # are comments.</p>
@@ -178,10 +216,7 @@
           <button id="ignore-save" disabled>Save patterns</button>
         </div>
       </div>
-      <button id="settings-back">Back to status</button>
     </section>
-    <p id="progress" role="status"></p>
-    <p id="error" role="alert"></p>
   </main>
 </body>
 </html>

@@ -18,9 +18,21 @@ let selected = new Set();
 let fresh = false;
 let needsRoot = false;
 let busy = false;
+let revision = 0;
 
+const nav = document.querySelector("nav");
 function show(page) {
-  for (const id of ["signin", "setup", "account", "review", "status", "settings", "conflicts", "confirm-resolution", "activity"]) el(id).hidden = id !== page;
+  if (!el(page).hidden) return;
+  for (const section of document.querySelectorAll("main > section")) {
+    section.hidden = section.id !== page;
+  }
+  nav.hidden = !["status", "activity", "settings", "account"].includes(page);
+  for (const button of nav.querySelectorAll("button")) {
+    if (button.dataset.page === page) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  window.scrollTo(0, 0);
+  el(page).querySelector("h1").focus({preventScroll: true});
 }
 const folders = () => tree?.Folders ?? [];
 const path = (id) => byID.get(id)?.Path ?? "";
@@ -103,6 +115,7 @@ async function loadFolders() {
 async function action(progress, operation) {
   if (busy) return;
   busy = true;
+  revision++;
   el("error").textContent = "";
   el("progress").textContent = progress;
   try {
@@ -123,10 +136,15 @@ function details(id, values) {
     const content = document.createElement("dd");
     title.textContent = name;
     content.textContent = value;
-    node.append(title, content);
+    if (id === "counts") {
+      const metric = document.createElement("div");
+      metric.append(title, content);
+      node.append(metric);
+    } else {
+      node.append(title, content);
+    }
   }
 }
-let revision = 0;
 async function status() {
   const request = ++revision;
   const view = await call("Status");
@@ -138,27 +156,113 @@ async function status() {
     if (view.SignedIn && !tree) await loadFolders();
     return;
   }
-  show("status");
-  el("account-open").hidden = view.Stage !== "ready";
-  el("finish-disconnect").hidden = view.Stage !== "disconnect";
-  el("activity-open").hidden = !["ready", "service"].includes(view.Stage);
   const last = view.Sync.last_recorded;
+  const profile = view.Sync.profile;
+  const active = view.Service === "active" && view.Sync.owner === "active";
+  const running = active && last?.phase === "syncing";
+  const restoring = view.Stage === "ready" && view.TwoWay && profile?.population_complete === false;
+  const messages = [view.Message];
+  if (running && view.Queued && !view.Paused) messages.push("Another sync is queued.");
   const rows = [
-    ["Sync direction", modeLabel(view.TwoWay)],
     ["Local destination", view.Destination || "Unavailable"],
+    ["Sync direction", modeLabel(view.TwoWay)],
     ["Background service", view.Service || "Unavailable"],
     ["Start at login preference", view.AtLogin ? "On" : "Off"],
   ];
-  const messages = [view.Message];
-  const active = view.Service === "active" && view.Sync.owner === "active";
-  el("controls").hidden = !active || !view.IntervalSeconds;
+  el("account-open").hidden = view.Stage !== "ready";
+  el("finish-disconnect").hidden = view.Stage !== "disconnect";
+  el("activity-open").hidden = !["ready", "service"].includes(view.Stage);
+  el("controls").hidden = view.Stage !== "ready" || !active || !view.IntervalSeconds;
+  el("settings-open").hidden = el("controls").hidden;
   el("now").disabled = view.Paused || view.Queued || (last?.manual && last.phase === "syncing");
   el("now").textContent = view.Queued && !view.Paused ? "Sync queued" : "Sync now";
   el("pause").textContent = view.Paused ? "Resume sync" : "Pause sync";
   el("pause").onclick = () => change(view.Paused ? "resume" : "pause");
-  el("settings-open").onclick = () => {
-    if (busy) return;
-    revision++;
+  if (view.IntervalSeconds) {
+    const seconds = view.IntervalSeconds;
+    rows.push(["Sync interval", seconds % 60 === 0 ? seconds / 60 + " min" : seconds + " sec"]);
+  }
+  let summary = "";
+  let counts = [];
+  if (running) {
+    summary = last.pending ? "Last update · " + new Date(last.updated_at).toLocaleTimeString() : "Checking files and changes";
+    if (last.pending) counts = [["Downloads", last.pending.downloads], ["Uploads", last.pending.uploads]];
+    rows.push(["Last update", new Date(last.updated_at).toLocaleString()]);
+  } else if (last?.attempt_finished_at) {
+    const finished = new Date(last.attempt_finished_at).toLocaleString();
+    const completed = last.outcome === "completed" && !restoring && !profile?.conflict_count && !profile?.recovery_pending;
+    summary = (completed ? "Last successful sync" : "Last attempt") + " · " + finished;
+    rows.push(["Last result", last.outcome]);
+    if (active && !view.Paused && !view.Queued && last.next_attempt_at) {
+      rows.push(["Next check", new Date(last.next_attempt_at).toLocaleString()]);
+    }
+    counts = [["Downloaded", last.counts.downloaded], ["Uploaded", last.counts.uploaded], ["Updated", last.counts.updated]];
+    if (last.reason === "authentication_required") messages.push("Grove could not authorize access to Google Drive. Check the OAuth client file and renew authorization if it expired.");
+    else if (last.outcome === "failed") messages.push("Sync failed. Check your connection, Drive access and available disk space.");
+    if (last.outcome === "busy") messages.push("Another operation held the profile lock. Grove will retry while the service is running.");
+  } else if (last) {
+    rows.push(["Last recorded phase", last.phase], ["Last update", new Date(last.updated_at).toLocaleString()]);
+  }
+  el("transfers").hidden = counts.length === 0;
+  el("transfer-heading").textContent = running ? "Pending transfers" : "Last attempt";
+  details("counts", counts);
+  el("restore").hidden = !restoring || !active || view.Paused;
+  el("conflicts-open").hidden = view.Stage !== "ready" || !profile?.conflict_count;
+  if (restoring) {
+    messages.push("An interrupted restore needs a download before uploads can continue. Resume sync and use Resume download.");
+  } else if (profile?.recovery_pending) {
+    rows.push(["Recovery pending", view.RecoveryPath || "Profile operation"]);
+    messages.push("Keep affected files in place. Grove will retry recovery on the next sync.");
+  }
+  if (profile?.conflict_count) {
+    rows.push(["Unresolved conflicts", profile.conflict_count]);
+    for (const path of view.ConflictPaths ?? []) rows.push(["Conflict", path]);
+  }
+  if (["pending", "service"].includes(view.Stage)) messages.push("Setup is incomplete.");
+  details("status-details", rows);
+  if (profile?.conflict_count) messages.push(profile.conflict_count === 1 ? "One conflict needs review." : profile.conflict_count + " conflicts need review.");
+  if (view.Paused && !active) messages.push("Sync is paused.");
+  const message = messages.filter(Boolean).join(" ");
+  if (el("status-message").textContent !== message) el("status-message").textContent = message;
+  el("edit").hidden = !view.CanEdit;
+  el("retry").hidden = view.Stage === "disconnect" || view.Stage === "error" || (view.Stage === "ready" && view.Service === "active");
+  el("retry").textContent = view.Stage === "ready" ? "Retry service setup" : "Retry setup";
+  el("attention").hidden = !message && !el("attention").querySelector("button:not([hidden])");
+  const [headline, tone] = syncState(view, active, running, restoring);
+  if (el("headline").textContent !== headline) el("headline").textContent = headline;
+  el("summary").textContent = summary;
+  el("status").dataset.tone = tone;
+  show("status");
+}
+
+function syncState(view, active, running, restoring) {
+  const last = view.Sync.last_recorded;
+  if (view.Stage === "disconnect") return ["Finish disconnecting", "warning"];
+  if (view.Stage === "error") return ["Status unavailable", "warning"];
+  if (view.Stage !== "ready") return ["Setup incomplete", "warning"];
+  if (!active) return [view.Service === "inactive" ? "Service stopped" : "Service unavailable", "warning"];
+  if (running) return [view.Paused ? "Pausing after this sync" : "Syncing files", "active"];
+  if (view.Paused) return ["Sync paused", "quiet"];
+  if (restoring || view.Sync.profile?.recovery_pending) return ["Recovery pending", "warning"];
+  if (view.Sync.profile?.conflict_count) return ["Conflicts need review", "warning"];
+  if (view.Message) return ["Status unavailable", "warning"];
+  if (view.Queued) return ["Sync queued", "active"];
+  if (last?.outcome === "failed") return ["Sync failed", "warning"];
+  if (last?.outcome === "busy") return ["Profile busy", "warning"];
+  if (last?.phase === "starting") return ["Starting sync", "active"];
+  if (last?.phase === "waiting") return ["Waiting for next sync", "idle"];
+  return ["Waiting for status", "quiet"];
+}
+
+el("status-open").onclick = () => action("", status);
+el("settings-open").onclick = () => {
+  if (!el("settings").hidden) return;
+  return action("Loading settings…", async () => {
+    const view = await call("Status");
+    if (view.Stage !== "ready" || view.Service !== "active" || view.Sync.owner !== "active" || !view.IntervalSeconds) {
+      await status();
+      throw new Error("Settings require an active sync service.");
+    }
     show("settings");
     el("error").textContent = "";
     el("seconds").value = view.IntervalSeconds;
@@ -174,53 +278,9 @@ async function status() {
     el("mode-toggle").onclick = () => change(view.TwoWay ? "download" : "two-way");
     el("folder-editor").hidden = true;
     el("ignore-editor").hidden = true;
-  };
-  if (view.IntervalSeconds) rows.push(["Sync interval", view.IntervalSeconds + " seconds"]);
-  if (view.Paused) messages.push(last?.phase === "syncing" && active ? "Pausing after the current sync." : "Sync paused.");
-  else if (view.Queued && active) messages.push("Sync queued.");
-  if (active && last?.manual && last.phase === "syncing" && !view.Paused) messages.push("Requested sync started.");
-  if (last) {
-    rows.push(["Last recorded activity", new Date(last.updated_at).toLocaleString()]);
-    if (last.phase === "syncing" && active) {
-      rows.push(["Last recorded phase", last.pending ? "Syncing" : "Checking files and changes"]);
-      if (last.pending) {
-        rows.push(["Uploads pending at last update", last.pending.uploads], ["Downloads pending at last update", last.pending.downloads]);
-      }
-    } else if (last.attempt_finished_at) {
-      const counts = last.counts;
-      rows.push(["Last attempt", new Date(last.attempt_finished_at).toLocaleString()],
-        ["Result", last.outcome],
-        ["Files downloaded", counts.downloaded],
-        ["New files uploaded", counts.uploaded],
-        ["Updates in either direction", counts.updated]);
-      if (last.reason === "authentication_required") messages.push("Grove could not authorize access to Google Drive. Check the OAuth client file and renew authorization if it expired.");
-      else if (last.outcome === "failed") messages.push("Sync failed. Check your connection, Drive access and available disk space.");
-      if (last.outcome === "busy") messages.push("Another operation held the profile lock. Grove will retry while the service is running.");
-      if (active && !view.Paused && !view.Queued && last.next_attempt_at) rows.push(["Next scheduled check", new Date(last.next_attempt_at).toLocaleString()]);
-    } else {
-      rows.push(["Last recorded phase", last.phase]);
-    }
-  }
-  const profile = view.Sync.profile;
-  const restoring = view.Stage === "ready" && view.TwoWay && profile?.population_complete === false;
-  el("restore").hidden = !restoring || !active || view.Paused;
-  el("conflicts-open").hidden = view.Stage !== "ready" || !profile?.conflict_count;
-  if (restoring) {
-    messages.push("An interrupted restore needs a download before uploads can continue. Resume sync and use Resume download.");
-  } else if (profile?.recovery_pending) {
-    rows.push(["Recovery pending", view.RecoveryPath || "Profile operation"]);
-    messages.push("Keep affected files in place. Grove will retry recovery on the next sync.");
-  }
-  if (profile?.conflict_count) {
-    rows.push(["Unresolved conflicts", profile.conflict_count]);
-    for (const path of view.ConflictPaths ?? []) rows.push(["Conflict", path]);
-  }
-  if (["pending", "service"].includes(view.Stage)) messages.push("Setup is incomplete.");
-  details("status-details", rows);
-  el("status-message").textContent = messages.filter(Boolean).join(" ");
-  el("edit").hidden = !view.CanEdit;
-  el("retry").hidden = view.Stage === "disconnect" || view.Stage === "error" || (view.Stage === "ready" && view.Service === "active");
-}
+  });
+};
+
 function resetSetup() {
   tree = undefined;
   byID.clear();
@@ -261,7 +321,6 @@ function disconnect(account, switching) {
 el("finish-disconnect").onclick = () => disconnect({}, false);
 el("account-open").onclick = () => action("Checking Google account…", async () => {
   const account = await call("Account");
-  revision++;
   details("account-details", [
     ["Connected account", account.Email || "Google account unavailable. Verify the local folder before disconnecting."],
     ["Local destination", account.Destination],
@@ -280,9 +339,11 @@ el("account-open").onclick = () => action("Checking Google account…", async ()
   };
   el("disconnect").onclick = () => ask(false);
   el("switch").onclick = () => ask(true);
-  el("account-cancel").onclick = () => { confirm.hidden = true; };
+  el("account-cancel").onclick = () => {
+    confirm.hidden = true;
+    el("disconnect").focus();
+  };
 });
-el("account-back").onclick = () => action("", status);
 el("connect").onclick = () => action("Waiting for sign-in…", async () => {
   const requested = el("two-way").checked;
   el("two-way").closest("fieldset").disabled = true;
@@ -363,7 +424,6 @@ function change(Action, fields = {}) {
   });
 }
 el("now").onclick = () => change("sync");
-el("settings-back").onclick = () => action("", status);
 function setLimit(direction, value) {
   const rate = el(direction + "-rate");
   const unlimited = el(direction + "-unlimited");
@@ -462,7 +522,6 @@ el("restore").onclick = () => action("Resuming download…", async () => {
 });
 el("conflicts-back").onclick = () => action("", status);
 el("conflicts-open").onclick = () => action("Reading conflicts…", async () => {
-  ++revision;
   const view = await call("Status");
   const reviews = await call("Conflicts");
   const list = el("conflict-list");
@@ -601,7 +660,5 @@ el("activity-open").onclick = () => {
   ++revision;
   show("activity");
   el("error").textContent = "";
-  el("activity-back").focus();
   return refreshActivity();
 };
-el("activity-back").onclick = () => action("", status);

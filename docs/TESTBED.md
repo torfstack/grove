@@ -592,3 +592,37 @@ with a test StatusNotifierWatcher under Xvfb on private session buses
 using prepared fixture state. These checks cover replacement and tray
 registration separately from package transactions. They did not exercise
 a full logout, a live Drive account or interactive menus on every distro.
+
+## Desktop navigation
+
+The [GROV-19 browser fixture](../tests/desktop/index.html) loads the
+desktop assets with a simulated Wails bridge. Serve only the assets and
+test files from a temporary directory on loopback. From the repository
+root, run the following in a POSIX shell and open
+`http://127.0.0.1:8090/tests/desktop/` in a browser with import maps.
+
+```sh
+(
+  set -eu
+  root=$(mktemp -d)
+  trap 'rm -rf "$root"' EXIT
+  mkdir -p "$root/cmd/grove-desktop" "$root/tests"
+  cp -R cmd/grove-desktop/assets "$root/cmd/grove-desktop/"
+  cp -R tests/desktop "$root/tests/"
+  python3 -m http.server 8090 --bind 127.0.0.1 --directory "$root"
+)
+```
+
+The title changes to PASS after all checks. The fixture uses synthetic
+data and never starts a daemon. Repeat at 420 and 760 pixels wide.
+Verify that late polling replies leave the chosen page intact, that
+pending transfers disappear when ownership is unavailable and that
+canceling a confirmation leaves the previous action unchanged.
+
+Chromium checks passed at both widths. Additional keyboard and layout
+checks exercised light and dark themes and widths from 420 to 1024 pixels.
+On Linux, build with `mise run build-desktop` and use isolated XDG roots,
+Xvfb and a private D-Bus session. The unmodified build displayed first
+run. A temporary build overriding only the status response displayed the
+populated dashboard. The desktop, disposable systemd and tray tests ran
+separately. These checks do not exercise live Google Drive.
