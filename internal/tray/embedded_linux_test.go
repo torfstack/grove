@@ -1,9 +1,11 @@
 package tray
 
 import (
+	"os"
 	"testing"
 	"time"
 
+	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/prop"
 )
 
@@ -60,4 +62,28 @@ func TestEmbeddedTrayActivationAndHost(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("watcher loss was not observed")
 	}
+}
+
+func TestGuestWatcher(t *testing.T) {
+	if os.Getenv("GROVE_GUEST_TEST") != "1" {
+		t.Skip("requires disposable guest")
+	}
+	c, err := dbus.ConnectSessionBus()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if _, err := prop.Export(c, "/StatusNotifierWatcher", prop.Map{
+		watcherName: {"IsStatusNotifierHostRegistered": {Value: true, Emit: prop.EmitTrue}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w := watchOn(t, c, nil)
+	if path := <-w.registered; path != "/StatusNotifierItem" {
+		t.Fatal("unexpected item")
+	}
+	if err := os.WriteFile("/run/grove-fixture/registered", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	<-c.Context().Done()
 }

@@ -29,6 +29,11 @@ Formatting uses `mise run fmt` (gofmt). The pinned golangci-lint checks formatti
 unchecked errors, suspicious code, unused code, and ineffective assignments.
 Its explicit rule set is in `.golangci.yml` and includes test files.
 
+Run [`mise run test-login-reboot`](docs/TESTBED.md#graphical-login-and-reboot)
+on Linux x86-64 with Docker to verify startup in a disposable Debian VM.
+Only the guest reboots. The test uses committed sources and synthetic Drive
+data. It requires no Google account or host graphical session.
+
 Run [`mise run bench`](docs/TESTBED.md#offline-sync-benchmarks) to compare
 initial, idle and one-file sync on flat and nested trees of 1,000 files.
 Benchmarks are offline and excluded from routine CI.
