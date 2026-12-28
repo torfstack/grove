@@ -100,6 +100,7 @@ for tool versions and command definitions.
 | `test-reliability` | [Sustained sync, outages and daemon recovery](#sustained-linux-sync) |
 | `test-login` | [Two console logins in Debian with Docker](#sustained-linux-sync) |
 | `test-packages` | [Native Linux install and upgrade in Docker](#native-linux-packages) |
+| `test-packaged-ui` | [Two-way desktop controls in a Debian VM](#packaged-two-way-desktop) |
 | `test-login-reboot` | [Graphical startup and reboot in a disposable VM](#graphical-login-and-reboot) |
 | `test-live` | [Dedicated-account Drive acceptance](#completion-criteria-for-the-first-testbed-implementation) |
 | `test-live-performance` | [Dedicated-account Drive measurements with both live gates](#live-drive-performance) |
@@ -642,6 +643,22 @@ before local cleanup. The disposable service instances and virtual display
 directories were removed. This run did not test a second Google identity,
 new browser consent, service switching on the real desktop unit, interactive
 settings or the host notification panel.
+
+## Packaged two-way desktop
+
+Run `mise run test-packaged-ui` with the [guest prerequisites](#graphical-login-and-reboot).
+The runner builds committed HEAD in Docker, adding a loopback Drive endpoint
+and a scripted UI driver to the temporary copy. It extracts the Debian
+package into a disposable guest with no external network. The virtual X11
+session uses fixture credentials and a fixed destination, skipping OAuth
+and the native chooser. The actual Wails bridge starts the user service.
+
+The Debian run selected one folder, excluded its sibling, downloaded a file,
+changed the interval and uploaded a new file to the selected parent. After
+competing edits, the driver chose the Drive version and confirmed. The guest
+verified the bytes, restarted both processes, observed the saved interval
+and changed it again. Look for `GROVE_PACKAGE_PASS`. The VM disk and test
+package are discarded. Docker may keep reusable build images.
 
 ## Native Linux packages
 

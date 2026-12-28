@@ -51,6 +51,10 @@ cover mixed changes, later commits, renames, deletions, large diffs and
 unavailable history. Local act runs skipped expensive jobs for Markdown
 PRs and main pushes and detected a later code commit. Scheduled scans and release triggers are unchanged.
 
+## Packaged two-way acceptance
+
+[GROV-38](https://torfstack.atlassian.net/browse/GROV-38) passed [two-way UI acceptance](TESTBED.md#packaged-two-way-desktop). The initial fake server omitted newly uploaded objects from listings. Returning their metadata and bytes enabled conflict and restart checks to complete. The test uses an instrumented package and synthetic credentials.
+
 ## Packaged Linux desktop acceptance
 
 [GROV-27](https://torfstack.atlassian.net/browse/GROV-27) passed the
