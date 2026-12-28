@@ -141,6 +141,10 @@ stage unsigned drafts. The release-writing step remains untested.
 
 [GROV-17](https://torfstack.atlassian.net/browse/GROV-17) passed on `11ff50b` with the dedicated Drive account. The [acceptance record](TESTBED.md#live-linux-sync-acceptance-on-2026-12-28) covers selected two-way sync, ignore rules and re-inclusion, bandwidth limits, cancellation and retry, daemon sync, conflict notification and resolution, and fresh setup after disconnect. All remote fixtures went to Trash and the temporary local runs were removed. The isolated window check covered the initial connection screen only.
 
+## Private diagnostics
+
+[GROV-42](https://torfstack.atlassian.net/browse/GROV-42) adds [local JSON reports](spec/000048-diagnostic-export-design.md) from the status page. Tests cover private permissions, fresh names, rejected directory redirects, unknown values and both UI widths.
+
 ## Desktop bandwidth limits
 
 [GROV-14](https://torfstack.atlassian.net/browse/GROV-14) adds [independent upload and download limits](spec/000030-bandwidth-design.md). [Decision 31](decisions/0031-bandwidth.md) covers aggregate pacing and live settings changes. Controlled-clock tests cover shared rates, unlimited mode, cancellation, retry and interrupted download recovery. Local lint, desktop build, mock settings and focused Drive race checks passed. The sandbox blocks loopback and treats temporary profiles as inside Git, so full regular and race verification relies on Linux CI. GROV-17 verified live media pacing and retry. Graphical settings remain untested.

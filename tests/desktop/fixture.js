@@ -29,6 +29,7 @@ export const Call = {
         return attempt;
       }
       case "main.Desktop.Status": return delayed || structuredClone(view);
+      case "main.Desktop.ExportDiagnostics": return "/private/grove-diagnostics.json";
       case "main.Desktop.Activity": return [];
       case "main.Desktop.Change": change = request; return;
       case "main.Desktop.Account": return {Email: "test@example.invalid", Destination: view.Destination};
@@ -75,6 +76,8 @@ export async function checkDesktop() {
   check(document.activeElement === el("account-cancel"), "Disconnect confirmation");
   await click("account-cancel");
   await click("status-open");
+  await click("export-diagnostics");
+  check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export");
   await click("now");
   check(change.Action === "sync", "Manual sync");
   view.Paused = true;
@@ -112,6 +115,8 @@ export async function checkDesktop() {
   await click("status-open");
   check(el("now").textContent === "Retry sync" && el("headline").textContent === "Connection failed", "Connection failure");
   check(change.Action === "resume", "Diagnostics triggered a change");
+  await click("export-diagnostics");
+  check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export");
   await click("now");
   check(change.Action === "sync", "Retry via scheduler");
   last.outcome = "completed";
