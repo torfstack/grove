@@ -145,10 +145,20 @@ function details(id, values) {
     }
   }
 }
+function configureSignIn(configured) {
+  el("connect-help").textContent = configured
+    ? "Choose a sync direction, then sign in through your browser. You can review your folders before syncing."
+    : "This build needs a Google desktop OAuth client JSON. Choose a sync direction, then select the file to sign in through your browser.";
+  el("connect").textContent = configured ? "Sign in with Google" : "Choose client and sign in";
+  el("connect").onclick = () => signIn(!configured);
+  el("client-options").hidden = !configured;
+}
+
 async function status() {
   const request = ++revision;
   const view = await call("Status");
   if (request !== revision) return;
+  if (view.Stage === "setup" || view.CanEdit) configureSignIn(view.HasGoogleClient);
   if (view.Stage === "setup") {
     setDirection(view.TwoWay);
     el("back-to-folders").hidden = !view.SignedIn;
@@ -293,6 +303,7 @@ function resetSetup() {
   el("ignore-rules").value = "";
   el("ignore-rules").oninput();
   el("account-details").replaceChildren();
+  el("client-options").open = false;
   el("connect-title").textContent = "Connect Google Drive";
   el("destination-path").textContent = "Choose an empty folder.";
   document.querySelector('input[value="all"]').checked = true;
@@ -344,23 +355,33 @@ el("account-open").onclick = () => action("Checking Google account…", async ()
     el("disconnect").focus();
   };
 });
-el("connect").onclick = () => action("Waiting for sign-in…", async () => {
+el("choose-client").onclick = () => signIn(true);
+const signIn = chooseFile => action("Waiting for sign-in…", async () => {
   const requested = el("two-way").checked;
   el("two-way").closest("fieldset").disabled = true;
-  const request = call("SignIn", requested);
+  const request = call("SignIn", requested, chooseFile);
+  el("connect").disabled = el("choose-client").disabled = el("back-to-folders").disabled = true;
   const cancel = el("cancel-signin");
   cancel.hidden = false;
-  cancel.onclick = () => request.cancel();
+  let cancelled = false;
+  cancel.onclick = () => {
+    cancelled = true;
+    request.cancel();
+  };
   try {
     if (await request) {
       resetSetup();
       setDirection(requested);
     }
     await status();
+  } catch (error) {
+    if (!cancelled) throw error;
   } finally {
+    el("connect").disabled = el("choose-client").disabled = el("back-to-folders").disabled = false;
     cancel.hidden = true;
     el("two-way").closest("fieldset").disabled = false;
     cancel.onclick = null;
+    if (!el("signin").hidden) el("connect").focus();
   }
 });
 el("reconnect").onclick = () => show("signin");

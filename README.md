@@ -402,8 +402,21 @@ mise run build-desktop
 ```
 
 Keep `grove-desktop` and `groved` in the same directory. To set up sync,
-choose download-only (default) or two-way sync, select a Google Desktop app OAuth client JSON, sign in through your browser,
-then choose a Drive root, a folder scope, and an empty local destination.
+choose download-only (default) or two-way sync. On a configured build,
+choose **Sign in with Google** and approve access in your browser.
+Return to Grove to select a Drive root, folder scope and empty local destination.
+
+Unconfigured builds ask for a Google Desktop app OAuth client JSON.
+Developers can use **Advanced sign-in options** on configured builds
+or set an absolute path before launching a new desktop process.
+
+```sh
+GROVE_GOOGLE_CLIENT_FILE="$HOME/google_client_secret.json" ./bin/grove-desktop
+```
+
+See [package configuration](contrib/linux/README.md#configure-google-sign-in)
+for client ownership and release prerequisites.
+
 Two-way requires read-write access and supports either scope. Keep
 Grove open for the initial download. Retry setup after interruption. Only
 after population completes can the daemon upload local changes. Reconnect before setup to change direction.
@@ -416,7 +429,7 @@ counts during planned daemon transfers,
 the last attempt and next scheduled check, and relative paths for recovery
 and up to five conflicts when the profile is available. Counts include the
 current file. A file added after scanning may appear on the next check.
-Keep the OAuth client JSON in place so Grove can refresh access later.
+If you supplied your own client file, keep it in place for token refresh.
 
 Open **Activity** to filter file operations by direction and outcome.
 Grove stores up to 160 operations and 40 recent unchanged-file checks in

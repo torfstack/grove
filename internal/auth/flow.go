@@ -77,26 +77,26 @@ func (f Flow) Authorize(parent context.Context, client Client, scope string) (*o
 			return
 		}
 		if errorPresent {
-			http.Error(w, "Authorization was declined. Return to the terminal.", 400)
+			http.Error(w, "Authorization was declined. Return to Grove.", 400)
 			results <- flowResult{err: errors.New("authorization with Google was declined")}
 			return
 		}
 		token, exchangeErr := config.Exchange(ctx, codes[0], oauth2.VerifierOption(verifier))
 		if exchangeErr != nil {
-			http.Error(w, "Authorization failed. Return to the terminal.", 400)
+			http.Error(w, "Authorization failed. Return to Grove.", 400)
 			if ctx.Err() != nil {
 				results <- flowResult{err: ctx.Err()}
 			} else {
-				results <- flowResult{err: errors.New("token exchange with Google failed; retry grove auth")}
+				results <- flowResult{err: errors.New("token exchange with Google failed; try signing in again")}
 			}
 			return
 		}
 		if token.AccessToken == "" || token.RefreshToken == "" {
-			http.Error(w, "Authorization did not provide complete credentials. Return to the terminal.", 400)
-			results <- flowResult{err: errors.New("missing access or refresh token from Google; retry grove auth and grant consent")}
+			http.Error(w, "Authorization did not provide complete credentials. Return to Grove.", 400)
+			results <- flowResult{err: errors.New("missing access or refresh token from Google; try signing in again and grant consent")}
 			return
 		}
-		_, _ = fmt.Fprintln(w, "Google authorization received. Return to the terminal to confirm token storage.")
+		_, _ = fmt.Fprintln(w, "Google authorization received. Return to Grove to confirm token storage.")
 		results <- flowResult{token: token}
 	})
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}

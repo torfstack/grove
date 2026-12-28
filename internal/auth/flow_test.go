@@ -310,7 +310,7 @@ func TestCallbackResponseSurvivesFlowCompletion(t *testing.T) {
 			}
 			defer func() { _ = resp.Body.Close() }()
 			body, err := io.ReadAll(resp.Body)
-			if err == nil && !strings.Contains(string(body), "Return to the terminal") {
+			if err == nil && !strings.Contains(string(body), "Return to Grove") {
 				err = fmt.Errorf("missing completion message")
 			}
 			responseDone <- err

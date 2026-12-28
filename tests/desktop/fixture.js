@@ -12,12 +12,22 @@ const view = {
   },
 };
 let change;
+let signIn;
+let pendingSignIn = false;
 let delayed;
 let poll;
 window.setInterval = callback => { poll = callback; };
 export const Call = {
-  async ByName(method, request) {
+  ByName(method, request, chooseFile) {
     switch (method) {
+      case "main.Desktop.SignIn": {
+        signIn = {twoWay: request, chooseFile};
+        if (!pendingSignIn) return Promise.resolve(false);
+        let cancel;
+        const attempt = new Promise((_, reject) => { cancel = reject; });
+        attempt.cancel = () => cancel(new Error("Canceled"));
+        return attempt;
+      }
       case "main.Desktop.Status": return delayed || structuredClone(view);
       case "main.Desktop.Activity": return [];
       case "main.Desktop.Change": change = request; return;
@@ -97,4 +107,21 @@ export async function checkDesktop() {
   view.Stage = "setup";
   await click("status-open");
   check(document.querySelector("nav").hidden && !el("signin").hidden, "Setup navigation");
+  await click("connect");
+  check(signIn.chooseFile && el("client-options").hidden, "Unconfigured build requires a client file");
+  view.HasGoogleClient = true;
+  window.dispatchEvent(new Event("grove-status"));
+  await settle();
+  pendingSignIn = true;
+  await click("connect");
+  check(!signIn.chooseFile && !signIn.twoWay && el("connect").disabled, "Configured download authorization");
+  await click("cancel-signin");
+  check(!el("connect").disabled && el("cancel-signin").hidden, "Sign-in cancellation");
+  pendingSignIn = false;
+  await click("two-way");
+  await click("connect");
+  check(!signIn.chooseFile && signIn.twoWay, "Configured two-way retry");
+  el("client-options").open = true;
+  await click("choose-client");
+  check(signIn.chooseFile, "Explicit developer client");
 }

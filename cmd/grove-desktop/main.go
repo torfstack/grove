@@ -27,16 +27,36 @@ import (
 var assets embed.FS
 
 type Desktop struct {
-	setup   *desktop.Setup
-	app     *application.App
-	session *desktopSession
+	clientPath string
+	setup      *desktop.Setup
+	app        *application.App
+	session    *desktopSession
 }
 
-func (d *Desktop) SignIn(ctx context.Context, twoWay bool) (bool, error) {
-	path, err := d.app.Dialog.OpenFile().SetTitle("Choose Google desktop OAuth client JSON").
-		AddFilter("JSON files", "*.json").PromptForSingleSelection()
-	if err != nil || path == "" {
-		return false, err
+func configuredClient(override, installed string) string {
+	if override != "" {
+		return override
+	}
+	if _, err := os.Lstat(installed); errors.Is(err, os.ErrNotExist) {
+		return ""
+	}
+	return installed
+}
+
+func (d *Desktop) SignIn(ctx context.Context, twoWay, chooseFile bool) (bool, error) {
+	path := d.clientPath
+	if chooseFile {
+		selected, err := d.app.Dialog.OpenFile().SetTitle("Choose Google desktop OAuth client JSON").
+			AddFilter("JSON files", "*.json").PromptForSingleSelection()
+		if err != nil || selected == "" {
+			return false, err
+		}
+		path = selected
+	} else {
+		info, err := os.Stat(path)
+		if !filepath.IsAbs(path) || err != nil || !info.Mode().IsRegular() {
+			return false, errors.New("Google sign-in is not configured correctly. Choose a Google desktop client file or contact the package provider.")
+		}
 	}
 	if err := d.setup.SignIn(ctx, path, twoWay); err != nil {
 		return false, err
@@ -63,7 +83,11 @@ func (d *Desktop) Retry(ctx context.Context) error {
 	d.session.ensureTray()
 	return err
 }
-func (d *Desktop) Status(ctx context.Context) desktop.Status { return d.setup.Status(ctx) }
+func (d *Desktop) Status(ctx context.Context) desktop.Status {
+	view := d.setup.Status(ctx)
+	view.HasGoogleClient = d.clientPath != ""
+	return view
+}
 
 func (d *Desktop) Account(ctx context.Context) (desktop.Account, error) { return d.setup.Account(ctx) }
 func (d *Desktop) Disconnect(ctx context.Context, reviewed desktop.Account, confirmed bool) error {
@@ -134,7 +158,10 @@ func run() error {
 	}
 	session := newDesktopSession(setup, !*trayOnly)
 	defer session.stop()
-	service := &Desktop{setup: setup, session: session}
+	service := &Desktop{
+		setup: setup, session: session,
+		clientPath: configuredClient(os.Getenv("GROVE_GOOGLE_CLIENT_FILE"), "/usr/share/grove/google-client.json"),
+	}
 	service.app = application.New(application.Options{
 		Name:     "Grove",
 		Services: []application.Service{application.NewService(service)},
