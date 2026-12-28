@@ -28,6 +28,24 @@ func (s *Selection) NeedsDownload() bool {
 }
 
 func (s State) scan(ctx context.Context, api drive.API, root string) (Snapshot, error) {
+	snapshot, err := s.scanTree(ctx, api, root)
+	if err != nil || len(snapshot.documents) == 0 {
+		return snapshot, err
+	}
+	paths, ids := map[string]bool{}, map[string]bool{}
+	for _, doc := range snapshot.documents {
+		paths[doc.Path] = true
+		ids[doc.Remote.ID] = true
+	}
+	for _, c := range s.Completed {
+		if paths[c.Path] || ids[c.RemoteID] {
+			return Snapshot{}, errDocumentCollision
+		}
+	}
+	return snapshot, nil
+}
+
+func (s State) scanTree(ctx context.Context, api drive.API, root string) (Snapshot, error) {
 	if !s.filtered() {
 		return Scan(ctx, api, root)
 	}

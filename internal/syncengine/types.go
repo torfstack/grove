@@ -12,6 +12,7 @@ type Entry struct {
 	Remote drive.File `json:"remote"`
 }
 type Snapshot struct {
+	documents       []Entry
 	Entries         []Entry
 	ignorePathKinds map[string]bool
 }
@@ -123,6 +124,7 @@ type Selection struct {
 	FolderIDs         []string                    `json:"folder_ids,omitempty"`
 }
 type State struct {
+	Documents          string                  `json:"documents,omitempty"`
 	Selection          *Selection              `json:"selection,omitempty"`
 	ConflictPolicy     ConflictPolicy          `json:"conflict_policy,omitempty"`
 	Conflicts          []Conflict              `json:"conflicts,omitempty"`

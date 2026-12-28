@@ -11,7 +11,7 @@ import (
 func newSync(run func(context.Context, syncengine.Options) (syncengine.Result, error)) *cobra.Command {
 	opts := syncengine.Options{}
 	var emptySelection bool
-	cmd := &cobra.Command{Use: "sync", Short: "Download and reconcile an ordinary-file tree from Drive", Args: noArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: "sync", Short: "Sync Drive files and local Google document links", Args: noArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		if opts.ProfileDir == "" || opts.RemoteRoot == "" || opts.LocalDir == "" || opts.TokenFile == "" {
 			return errors.New("--profile-dir, --remote-root, --local-dir, and --token-file are required")
 		}

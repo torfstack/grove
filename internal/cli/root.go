@@ -13,6 +13,7 @@ import (
 type AuthenticateFunc func(context.Context, auth.Options) (string, error)
 type FixtureOptions struct{ Manifest, RunDir, LocalDir, TokenFile string }
 type Services struct {
+	SetDocuments      func(context.Context, syncengine.Options, string) error
 	ReplaceSelection  func(context.Context, string, []string) error
 	DiscoverFolders   func(context.Context, string, string) ([]syncengine.SelectionFolder, error)
 	Status            func(context.Context, string) (daemon.StatusReport, error)

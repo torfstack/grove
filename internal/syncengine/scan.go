@@ -111,6 +111,16 @@ func scanRemote(ctx context.Context, api drive.API, rootID string, scope map[str
 			if !f.OwnedByMe || f.DriveID != "" || f.Trashed || f.ExplicitlyTrashed || len(f.Parents) != 1 || f.Parents[0] != id {
 				return errors.New("unsupported remote ownership or parent")
 			}
+			if documentPath(child) || f.Name == documentMarker {
+				return errDocumentCollision
+			}
+			if _, ok := editors[f.MIMEType]; ok {
+				if !documentID.MatchString(f.ID) || !documentVersion.MatchString(f.Version) || f.MD5 != "" {
+					return errors.New("invalid Google document metadata")
+				}
+				out.documents = append(out.documents, Entry{Path: child, Remote: f})
+				continue
+			}
 			if f.MIMEType != drive.FolderMIME {
 				sum, err := hex.DecodeString(f.MD5)
 				if strings.HasPrefix(f.MIMEType, "application/vnd.google-apps.") || !f.HasSize || f.Size < 0 || !f.CanDownload || err != nil || len(sum) != 16 || f.Version == "" {

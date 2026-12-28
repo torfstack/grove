@@ -244,6 +244,17 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	if err != nil {
 		return result, err
 	}
+	if len(snapshot.documents) > 0 {
+		names := make(map[string]bool, len(local))
+		for _, item := range local {
+			names[item.Path] = true
+		}
+		for _, doc := range snapshot.documents {
+			if names[doc.Path] {
+				return result, errDocumentCollision
+			}
+		}
+	}
 	if opts.TwoWay {
 		if !state.PopulationComplete && opts.deletionResolutionID == "" {
 			return result, errors.New("two-way sync requires a populated profile")
@@ -407,7 +418,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, err
 		}
 	}
-	return result, nil
+	return result, syncDocuments(ctx, root, api, snapshot.documents, state.Documents)
 }
 func closeResult(close func() error, err *error) {
 	if closeErr := close(); closeErr != nil {

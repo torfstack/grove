@@ -300,3 +300,17 @@ func TestUploadRejectionPreservesDiagnosticWithoutRetry(t *testing.T) {
 		}
 	}
 }
+
+func TestExportRejectsIncompleteResponses(t *testing.T) {
+	for _, test := range []struct {
+		status int
+		size   int
+	}{{200, 0}, {206, 10}, {200, (10 << 20) + 1}} {
+		client := NewClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: test.status, ContentLength: -1, Body: io.NopCloser(strings.NewReader(strings.Repeat("x", test.size)))}, nil
+		})}, ClientOptions{})
+		if data, err := client.Export(t.Context(), "doc", "application/pdf"); err == nil || data != nil {
+			t.Fatal("accepted incomplete export")
+		}
+	}
+}

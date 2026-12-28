@@ -114,8 +114,33 @@ verified and published without replacing existing files. Tracked unchanged files
 can be replaced by verified remote updates. An unchanged second run
 rehashes local files and reads remote metadata, without downloading media again.
 
-This version populates ordinary files and folders. It rejects Google-native
-files, shortcuts, duplicate sibling names, third-party-owned content, shared
+### Google Docs, Sheets and Slides
+
+Open the HTML shortcuts in **Grove Documents** inside your sync destination. They use your browser's signed-in Google account. Grove creates them for owned documents in the selected folders. Keep the folder and its hidden marker in place. Its contents stay local, including when two-way sync is enabled.
+
+After the first sync, choose a format with the same profile arguments. For example, to keep Office copies alongside the shortcuts, run
+
+```sh
+./bin/grove config set documents office \
+  --profile-dir "$HOME/.local/state/grove/my-initial-profile" \
+  --remote-root "$GROVE_REMOTE_ROOT" \
+  --local-dir "$HOME/grove-download" \
+  --token-file "$HOME/.config/grove/token.json"
+```
+
+| Setting | Next sync |
+| --- | --- |
+| `links` (default) | Browser shortcuts only |
+| `pdf` | Shortcuts and PDF copies |
+| `office` | Shortcuts and DOCX, XLSX or PPTX copies |
+
+The CLI and daemon share this setting. Each new Drive version gets a separate copy. Grove leaves local edits in place and regenerates missing current copies. Move an edited shortcut aside to restore the original. If an export fails, use the shortcut or switch back to `links`. The [Drive export API](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export) limits exports to 10 MB.
+
+Old copies and links remain after renames, exclusions or removal. Clean them up manually. Moving a copy into an ordinary synced folder makes it eligible for upload. A remote root item named `Grove Documents` or an occupied local folder of that name without the marker blocks sync. Grove also refuses to trash a folder containing a Google document.
+
+### Ordinary files and folders
+
+Grove rejects other Google-native files, Drive shortcuts, duplicate sibling names, third-party-owned content, shared
 drives, symlinks, and incompatible names. After initial population, the same command downloads remote additions and updates
 and follows safe file/folder renames and moves. Local edits, unexpected local
 entries, remote removals, type changes, occupied move targets, and cyclic

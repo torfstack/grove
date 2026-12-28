@@ -14,6 +14,10 @@ preservation, profile-scoped conflict state, and service methods consumed by the
 CLI and daemon; a future UI can use the same boundary. Drive does not provide conditional writes; see the spec
 for revision-retention and quota limits.
 
+## Google document collection
+
+The shared engine separates native documents during the scoped Drive scan. It publishes [local links and versioned exports](decisions/0044-google-documents.md) after ordinary reconciliation under the same profile lock. The collection is excluded from uploads and deletion planning. A fresh scan protects native descendants before trashing folders.
+
 ## Current authentication implementation
 
 `cmd/grove` wires Cobra commands in `internal/cli` to `internal/auth`. The auth
