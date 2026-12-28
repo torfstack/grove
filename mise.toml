@@ -69,3 +69,60 @@ run = [
 [tasks.package-linux]
 description = "Build a native Linux package (deb, rpm or arch) with a numeric version"
 run = "sh contrib/linux/package.sh"
+
+[tasks.test-desktop]
+description = "Test the Linux desktop with native Wails dependencies"
+run = "go test -count=1 -tags grove_desktop ./cmd/grove-desktop ./internal/desktop"
+
+[tasks.test-ui]
+description = "Check the desktop fixture at 420 and 760 pixels in headless Chromium"
+run = "python3 tests/desktop/check.py"
+
+[tasks.test-systemd]
+description = "Exercise a disposable desktop unit on the Linux user manager"
+run = """
+test "$(go env GOOS)" = linux || { echo "Requires Linux" >&2; exit 1; }
+GROVE_DESKTOP_SYSTEMD_TEST=1 go test -count=1 -v -run '^TestSystemdDesktopUserManager$' ./internal/desktop
+"""
+
+[tasks.test-reliability]
+description = "Exercise sustained sync, outages and daemon restart on Linux"
+run = """
+test "$(go env GOOS)" = linux || { echo "Requires Linux" >&2; exit 1; }
+set -e
+GROVE_RELIABILITY=1 go test -exec 'env TMPDIR=/dev/shm' -timeout 15m -count=1 -v -run '^TestSustainedSync$' ./internal/syncengine
+go test -count=1 -v -run '^TestGrovedProcessOwnershipAndSignals$' ./cmd/groved
+"""
+
+[tasks.test-login]
+description = "Check two console logins in disposable Debian (Linux, Docker)"
+run = "bash contrib/linux/check-login.sh"
+
+[tasks.test-packages]
+description = "Install and upgrade native Linux packages in Docker (x86_64)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+if (( $# == 0 )); then set -- debian ubuntu fedora arch; fi
+for target in "$@"; do
+    bash contrib/linux/release.sh "$target" 0.0.1 "$out"
+done
+"""
+
+[tasks.test-live-performance]
+description = "Measure dedicated Drive fixture performance with both live gates enabled"
+run = """
+if [ "${GROVE_LIVE_TEST:-}" != 1 ] || [ "${GROVE_PERFORMANCE_LIVE_TEST:-}" != 1 ]; then
+  echo "Set GROVE_LIVE_TEST=1 and GROVE_PERFORMANCE_LIVE_TEST=1 with dedicated test paths." >&2
+  exit 1
+fi
+for path in "${GROVE_TEST_TOKEN_FILE:-}" "${GROVE_TEST_RUNS_DIR:-}"; do
+  case "$path" in
+    /*) ;;
+    *) echo "Set absolute GROVE_TEST_TOKEN_FILE and GROVE_TEST_RUNS_DIR paths." >&2; exit 1 ;;
+  esac
+done
+go test -count=1 -timeout 35m -v -run '^TestDrivePerformanceLive$' ./tests/live
+"""

@@ -1,5 +1,14 @@
 # Project status
 
+## Test shortcuts
+
+[GROV-32](https://torfstack.atlassian.net/browse/GROV-32) adds seven
+[opt-in mise tasks](TESTBED.md#test-commands). Desktop Go tests, Chromium
+at 420 and 760 pixels, a disposable systemd unit, sustained sync and
+daemon recovery, and both console logins passed. Package checks use
+temporary output and the committed source. Live performance gate and
+argument checks used a stand-in for Go. No Drive requests were made.
+
 ## Graphical login and reboot
 
 [GROV-31](https://torfstack.atlassian.net/browse/GROV-31) adds

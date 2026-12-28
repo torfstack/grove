@@ -8,7 +8,7 @@ case "$target" in debian|ubuntu|fedora|arch) ;; *) exit 2 ;; esac
 [[ $(uname -m) == x86_64 ]]
 image=grove-release-$target
 docker build --target "$target" -t "$image" - < contrib/linux/release.Dockerfile
-out=$PWD/dist/$target
+out=${3:-$PWD/dist}/$target
 mkdir -p "$out"
 test -z "$(ls -A "$out")"
 git archive HEAD | docker run --rm -i \
