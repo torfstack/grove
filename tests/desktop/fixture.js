@@ -69,6 +69,8 @@ export async function checkDesktop() {
   await click("settings-open");
   check(el("upload-unlimited").checked && el("download-rate").value === "256", "Bandwidth settings");
   await click("account-open");
+  await click("reauthorize");
+  check(change.Action === "reauthorize" && el("reauthorize-result").textContent.includes("restored"), "Restore account access");
   await click("disconnect");
   check(document.activeElement === el("account-cancel"), "Disconnect confirmation");
   await click("account-cancel");

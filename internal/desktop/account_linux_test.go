@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/torfstack/grove/internal/auth"
+	"github.com/torfstack/grove/internal/daemon"
 	"github.com/torfstack/grove/internal/privatefs"
 	"github.com/torfstack/grove/internal/syncengine"
 	"golang.org/x/oauth2"
@@ -263,5 +264,107 @@ func TestCompleteInterruptedDisconnect(t *testing.T) {
 	}
 	if view := f.Status(f.ctx); view.Stage != "setup" || view.SignedIn {
 		t.Fatal("cleanup failed")
+	}
+}
+
+type rootTransport struct{ id string }
+
+func (r rootTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method != "GET" || req.URL.Path != "/drive/v3/files/root" || req.Header.Get("Authorization") != "Bearer renewed" {
+		return nil, errors.New("unexpected verification request")
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(fmt.Sprintf(`{"id":%q,"mimeType":"application/vnd.google-apps.folder","ownedByMe":true}`, r.id)))}, nil
+}
+
+func TestReauthorize(t *testing.T) {
+	for _, scenario := range []string{"same", "wrong", "denied", "cancel", "missing identity", "insufficient scope", "two-way"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := connected(t)
+			f.saved.MyDriveID = "my-drive"
+			if scenario == "missing identity" {
+				f.saved.MyDriveID = ""
+			}
+			if err := privatefs.WriteJSON(f.recordPath(), f.saved); err != nil {
+				t.Fatal(err)
+			}
+			root := "my-drive"
+			if scenario == "wrong" {
+				root = "another"
+			}
+			ctx := context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: rootTransport{root}})
+			scope, _ := auth.Scope("read-only")
+			if scenario == "two-way" || scenario == "insufficient scope" {
+				cfg, _, err := f.managerFixture.settings(ctx, f.saved)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg.Mode = daemon.ModeTwoWay
+				if err := cfg.SaveDesktop(); err != nil {
+					t.Fatal(err)
+				}
+				if scenario == "two-way" {
+					scope, _ = auth.Scope("read-write")
+				}
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = fmt.Fprintf(w, `{"access_token":"renewed","refresh_token":"new","token_type":"Bearer","scope":%q}`, scope)
+			}))
+			defer server.Close()
+			f.auth.Flow = auth.Flow{HTTPClient: server.Client(), Endpoint: oauth2.Endpoint{AuthURL: server.URL, TokenURL: server.URL}, RequireBrowser: true, OpenBrowser: func(ctx context.Context, raw string) error {
+				if scenario == "cancel" {
+					return context.Canceled
+				}
+				u, err := url.Parse(raw)
+				if err != nil {
+					return err
+				}
+				q := u.Query()
+				reply := url.Values{"state": {q.Get("state")}, "code": {"fixture"}}
+				if scenario == "denied" {
+					reply.Del("code")
+					reply.Set("error", "access_denied")
+				}
+				req, err := http.NewRequestWithContext(ctx, "GET", q.Get("redirect_uri")+"?"+reply.Encode(), nil)
+				if err != nil {
+					return err
+				}
+				resp, err := http.DefaultClient.Do(req)
+				if err != nil {
+					return err
+				}
+				return resp.Body.Close()
+			}}
+			path := f.token(f.saved)
+			read := func(p string) string {
+				b, err := os.ReadFile(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(b)
+			}
+			profile := filepath.Join(f.saved.ProfileDir, "state.json")
+			before, state := read(path), read(profile)
+			err := f.Change(ctx, Change{Action: "reauthorize"})
+			success := scenario == "same" || scenario == "two-way"
+			if (err == nil) != success {
+				t.Fatalf("unexpected result: %v", err)
+			}
+			if !success && read(path) != before {
+				t.Fatal("prior credentials changed")
+			}
+			if success {
+				granted, err := auth.LoadRecord(path)
+				if err != nil || granted.Token.AccessToken != "renewed" || granted.Scopes[0] != scope {
+					t.Fatal("incorrect grant")
+				}
+			}
+			if read(profile) != state || !f.active {
+				t.Fatal("profile or service changed")
+			}
+			if files, err := filepath.Glob(filepath.Join(f.dir, "consent-*")); err != nil || len(files) != 0 {
+				t.Fatal("temporary grant remains")
+			}
+		})
 	}
 }
