@@ -1,5 +1,9 @@
 # Project status
 
+## Local Linux packages
+
+[GROV-3](https://torfstack.atlassian.net/browse/GROV-3) adds [local builds](../contrib/linux/README.md) for Debian, Ubuntu, Fedora and Arch. [Decision 32](decisions/0032-linux-install.md) keeps the four commands in one package and preserves user-owned activation and data. [Lifecycle checks](TESTBED.md#native-linux-packages) passed on all four systems. The packages are unsigned. Public distribution, source setup migration and testing a real login cycle remain outside this work.
+
 ## Linux live acceptance
 
 [GROV-17](https://torfstack.atlassian.net/browse/GROV-17) passed on `11ff50b` with the dedicated Drive account. The [acceptance record](TESTBED.md#live-linux-sync-acceptance-on-2026-12-28) covers selected two-way sync, ignore rules and re-inclusion, bandwidth limits, cancellation and retry, daemon sync, conflict notification and resolution, and fresh setup after disconnect. All remote fixtures went to Trash and the temporary local runs were removed. The isolated window check covered the initial connection screen only.

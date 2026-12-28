@@ -49,3 +49,7 @@ run = [
   "go build -o bin/groved ./cmd/groved",
   "go build -tags grove_desktop -o bin/grove-desktop ./cmd/grove-desktop",
 ]
+
+[tasks.package-linux]
+description = "Build a native Linux package (deb, rpm or arch) with a numeric version"
+run = "sh contrib/linux/package.sh"

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Grove
+Comment=Sync files with Google Drive
+Exec=/usr/bin/grove-desktop
+Icon=org.grove.Desktop
+Terminal=false
+Categories=Network;FileTransfer;

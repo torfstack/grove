@@ -391,7 +391,9 @@ profiles on Linux. General CLI configuration reload and macOS background install
 
 ## Linux desktop setup and status
 
-Build the app on Linux with GTK4, WebKitGTK 6.0, pkg-config, and a C
+For a stable installation outside the checkout, [build a native package](contrib/linux/README.md) on Debian, Ubuntu, Fedora or Arch.
+
+For development, build the app on Linux with GTK4, WebKitGTK 6.0, pkg-config, and a C
 compiler. Run it from a graphical session with a systemd user manager.
 
 ```sh
