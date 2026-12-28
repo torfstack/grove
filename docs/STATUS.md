@@ -128,7 +128,7 @@ accounts remain unverified.
 
 ## Linux release readiness
 
-[GROV-43](https://torfstack.atlassian.net/browse/GROV-43) adds [release gates](decisions/0043-release-readiness.md), dependency notices and numeric version validation. Installation and upgrade checks passed for all four targets. Disposable signature checks rejected changed data and a changed manifest. Publisher licensing, signing and OAuth approval remain open.
+[GROV-43](https://torfstack.atlassian.net/browse/GROV-43) adds [release gates](decisions/0043-release-readiness.md), dependency notices and numeric version validation. Installation and upgrade checks passed for all four targets. Each now checks the installed `grove-desktop --version` against the requested diagnostics version. Disposable signature checks rejected changed data and a changed manifest. Publisher licensing, signing and OAuth approval remain open.
 
 ## Linux release builds
 

@@ -7,6 +7,7 @@ import (
 	"embed"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -141,9 +142,14 @@ func run() error {
 	number := flag.Int("account", 1, "desktop account (1 or 2)")
 	openStatus := flag.Bool("status", false, "show sync status")
 	trayOnly := flag.Bool("tray-only", false, "show the status icon without opening a window")
+	version := flag.Bool("version", false, "show the desktop version")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		return errors.New("unexpected positional argument")
+	}
+	if *version {
+		_, err := fmt.Println(desktop.Version())
+		return err
 	}
 	dir, err := userpaths.ConfigHome()
 	if err != nil {

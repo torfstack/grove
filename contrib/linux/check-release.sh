@@ -32,6 +32,7 @@ install_and_check() {
     esac
     [[ $installed == "$expected-1" || $installed == "$expected-1."* ]]
     sh contrib/linux/check-layout.sh /
+    [[ $(/usr/bin/grove-desktop --version) == "$expected" ]]
 }
 
 build 0.0.0
