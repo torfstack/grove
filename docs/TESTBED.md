@@ -424,6 +424,62 @@ locally. Close the window, confirm another attempt, and reopen to verify status.
 Exercise both login settings and remove the test service, its enablement link
 and the fixture data when done.
 
+### Packaged Linux desktop acceptance on 2026-12-28
+
+[GROV-27](https://torfstack.atlassian.net/browse/GROV-27) exercised the
+Arch package from `9b3b17e` with the dedicated Drive test account. This
+was a manual run through the packaged Wails window under Xvfb, the
+session's browser and folder portal, and the real systemd user manager.
+
+1. Build with `mise exec -- bash contrib/linux/package.sh arch 0.0.0`.
+   Extract into a fresh private directory and keep the sibling commands
+   together. Set `GROVE_GOOGLE_CLIENT_FILE` to the dedicated desktop
+   client outside Git. Keep credentials out of the package.
+2. Use an unused account slot and disposable XDG paths. Check the user
+   manager's `UnitPath` and the slot's unit, config and state before
+   starting. Stop if anything is already bound to that slot. Here
+   account 1 was active, so we used `--account 2` and the manager's
+   runtime unit directory with `XDG_CONFIG_HOME=$XDG_RUNTIME_DIR`.
+   Use a private state directory and empty destination outside Git.
+3. Give both baseline manifests the same unique fixture root name in a
+   private copy. Seed with the dedicated write grant. Choose download
+   only and authorize in the browser. Run `grove fixture inspect` with
+   the fresh read-only grant against that run to check ownership.
+4. Open the named fixture, choose it as root and select the empty local
+   folder. Check direction, root and destination on the review screen.
+   Login startup was checked by default. Turn it off for this temporary
+   unit. Start sync and verify the baseline with `grove fixture verify`.
+   Five files and three directories arrived. **Sync now** completed
+   with five skips and no transfers.
+5. Exit the desktop process. Verify the same daemon PID remains active.
+   Apply the incremental manifest using the locked `fixture.ApplyChanges`
+   call from the live incremental test with the original write grant.
+   Check the unit's fragment and executable before restarting it with
+   `systemctl --user restart groved@desktop2.service`. Verify the local
+   tree against the incremental manifest. Two downloads, one update
+   and three moves were recorded. Reopening the desktop showed the
+   active service and a successful subsequent sync with no transfers.
+6. Stop the disposable unit before remote cleanup. Check that it is
+   disabled, remove only its unit file and reload the user manager.
+   Run `grove fixture cleanup` with the dedicated write grant. Keep
+   recovery records until cleanup succeeds. Remove only test-owned
+   local paths and confirm the original service remains active.
+
+The sandbox temporarily created `/tmp/.git` above the disposable state
+directory. We reproduced a daemon exit with a desktop binding error
+when the marker appeared. The daemon revalidates the profile and
+registry paths when reading settings. Choose a stable private location
+outside sandbox-managed directories for repeat runs. Keep the Git
+safety check enabled. A clean restart without that marker completed a
+no-op sync and stayed active for the 65-second observation with the UI
+closed. All six files matched. Cleanup trashed 11 objects and removed the
+test unit and private files. The original account remained active.
+
+The separate user-manager test above passed with login startup both
+enabled and disabled. This run used an extracted package and an existing
+login session. It did not exercise a system-wide package transaction,
+logout, graphical login autostart or reboot.
+
 ### Live Linux desktop acceptance on 2026-12-26
 
 [GROV-2](https://torfstack.atlassian.net/browse/GROV-2) exercised commit

@@ -1,5 +1,16 @@
 # Project status
 
+## Packaged Linux desktop acceptance
+
+[GROV-27](https://torfstack.atlassian.net/browse/GROV-27) passed the
+[download-only desktop workflow](TESTBED.md#packaged-linux-desktop-acceptance-on-2026-12-28)
+using an extracted Arch package, browser consent and a real user service.
+The desktop verified a fresh setup, manual sync and status after restart.
+All six files matched after remote changes. A temporary Git marker above
+the test profile caused the daemon to exit. Restart succeeded once the
+marker disappeared. Cleanup removed the test unit and trashed all 11
+fixture objects. Graphical login autostart and reboot remain unverified.
+
 ## Live Drive performance
 
 [GROV-26](https://torfstack.atlassian.net/browse/GROV-26) adds a separately
