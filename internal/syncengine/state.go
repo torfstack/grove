@@ -175,7 +175,7 @@ func validateState(s State, binding Binding) (State, error) {
 }
 func saveState(profile string, state State) error {
 	state.Conflicts = normalizeConflicts(state.Conflicts)
-	return privatefs.WriteJSON(filepath.Join(profile, "state.json"), state)
+	return privatefs.WriteCompactJSON(filepath.Join(profile, "state.json"), state)
 }
 func within(parent, path string) bool {
 	rel, err := filepath.Rel(parent, path)

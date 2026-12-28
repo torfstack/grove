@@ -1,5 +1,15 @@
 # Project status
 
+## Large-tree performance
+
+[GROV-25](https://torfstack.atlassian.net/browse/GROV-25) reduces repeated
+[destination validation](decisions/0037-destination-validation.md) and
+profile serialization. [Measurements](TESTBED.md#large-tree-performance)
+cover the 1,000-file fixture and the previously timed-out variants.
+One-file updates took 24–28 ms on a memory-backed filesystem. The opt-in
+race workload passed in 145 seconds and the disk run in 255 seconds. The ordinary offline and race suites
+and lint passed. Live Drive performance remains unmeasured.
+
 ## Sustained sync and login recovery
 
 [GROV-24](https://torfstack.atlassian.net/browse/GROV-24) passed [offline acceptance](TESTBED.md#sustained-linux-sync)

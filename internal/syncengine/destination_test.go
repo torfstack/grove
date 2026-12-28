@@ -2,6 +2,7 @@ package syncengine
 
 import (
 	"context"
+	"fmt"
 	"github.com/torfstack/grove/internal/privatefs"
 	"os"
 	"os/exec"
@@ -275,5 +276,97 @@ func TestCrossRegistryProcessExclusion(t *testing.T) {
 		if err := cmd.Run(); err == nil {
 			t.Fatal("second process acquired an overlapping destination across registries")
 		}
+	}
+}
+
+func TestProbeSnapshotUsesExactLocalNames(t *testing.T) {
+	remote := Snapshot{Entries: []Entry{{Path: "a"}, {Path: "b"}}}
+	baseline := []Completed{{Path: "old", Kind: "file"}}
+	local := []LocalEntry{{Path: "a", Kind: "file"}, {Path: "b", Kind: "file"}, {Path: "old", Kind: "file"}}
+	if got := probeSnapshot(remote, baseline, local); len(got.Entries) != 0 {
+		t.Fatal("repeated full validation of existing names")
+	}
+	for _, changed := range []LocalEntry{{Path: "OLD", Kind: "file"}, {Path: "old", Kind: "folder"}, {Path: "other", Kind: "file"}} {
+		local[2] = changed
+		if got := probeSnapshot(remote, baseline, local); len(got.Entries) != 3 {
+			t.Fatal("omitted collision candidate")
+		}
+	}
+}
+
+func TestProbeFileGroupRecovery(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	profile := t.TempDir()
+	state := State{Version: 2}
+	var snapshot Snapshot
+	for i := range 130 {
+		snapshot.Entries = append(snapshot.Entries, Entry{Path: fmt.Sprintf("file-%03d", i)})
+	}
+	recovered := false
+	saves := 0
+	save := func() error {
+		saves++
+		return saveState(profile, state)
+	}
+	link := func(source, target string) error {
+		if filepath.Base(target) == "file-065" {
+			return os.ErrPermission
+		}
+		if filepath.Base(target) == "file-129" {
+			saved, err := loadState(profile, state.Binding)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if id, ok := saved.ProbeIdentities[target]; !ok || id != saved.ProbeIdentities[source] {
+				t.Fatal("link ownership not durable before creation")
+			}
+			if saves >= 20 {
+				t.Fatalf("too many journal saves: %d", saves)
+			}
+			// Simulate restart after only part of the final group was created.
+			if err := clearProbe(root, &saved, func() error { return saveState(profile, saved) }); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := root.Lstat(state.ProbePath); !os.IsNotExist(err) {
+				t.Fatal("probe survived recovery")
+			}
+			recovered = true
+			return os.ErrPermission
+		}
+		return root.Link(source, target)
+	}
+	if err := probeDestinationWithLink(root, snapshot, &state, save, link); err == nil {
+		t.Fatal("interruption ignored")
+	}
+	if !recovered {
+		t.Fatal("did not reach final group")
+	}
+}
+
+func TestProbeGroupPreservesUnownedEntry(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	state := State{Version: 2}
+	snapshot := Snapshot{Entries: []Entry{{Path: "a"}, {Path: "b"}}}
+	var foreign string
+	link := func(source, target string) error {
+		foreign = target
+		if err := root.WriteFile(target, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return root.Link(source, target)
+	}
+	if err := probeDestinationWithLink(root, snapshot, &state, func() error { return nil }, link); err == nil {
+		t.Fatal("unexpected file accepted")
+	}
+	if _, err := root.Lstat(foreign); err != nil {
+		t.Fatal("unowned file removed")
 	}
 }

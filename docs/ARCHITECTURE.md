@@ -77,6 +77,9 @@ properties; cleanup validates all descendants before child-first trash.
 `internal/syncengine` scans a complete supported remote tree, scans/hash-checks
 local files, plans deterministic operations, and executes sequentially under a
 profile and canonical destination lease. Root-confined operations reject symlinks.
+[Destination validation](decisions/0037-destination-validation.md) uses
+exact names and types from that scan, with full collision probes when
+needed. The engine saves ownership before linking groups of empty probes.
 A private journal tracks download intents, exclusive temporary paths, verified
 hashes, and completion. Unix hard-link publication cannot replace a destination;
 verified final files can be adopted after interrupted completion recording.
