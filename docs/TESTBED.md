@@ -657,7 +657,7 @@ The Debian run selected one folder, excluded its sibling, downloaded a file,
 changed the interval and uploaded a new file to the selected parent. After
 competing edits, the driver chose the Drive version and confirmed. The guest
 verified the bytes, restarted both processes, observed the saved interval
-and changed it again. Look for `GROVE_PACKAGE_PASS`. The VM disk and test
+and changed it again. The first window signals successful confirmation by saving a 15-second interval after it verifies zero remaining conflicts. Look for `GROVE_PACKAGE_PASS`. The VM disk and test
 package are discarded. Docker may keep reusable build images.
 
 ## Native Linux packages

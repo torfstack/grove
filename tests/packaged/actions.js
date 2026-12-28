@@ -29,9 +29,17 @@ async function exercisePackage() {
     await wait(() => visible(cloud()));
     cloud().click();
     await click("resolution-apply");
+    await wait(() => !el("resolution-apply").onclick);
+    if (el("error").textContent || (await call("Status")).Sync.profile?.conflict_count !== 0) {
+      throw new Error("Conflict resolution did not complete");
+    }
+    await click("settings-open");
+    await wait(() => visible(el("seconds")));
+    el("seconds").value = "15";
+    await click("interval-save");
   } else {
     await click("settings-open");
-    await wait(() => visible(el("seconds")) && el("seconds").value === "5");
+    await wait(() => visible(el("seconds")) && el("seconds").value === "15");
     el("seconds").value = "30";
     await click("interval-save");
   }

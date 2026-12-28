@@ -37,6 +37,8 @@ as_user systemctl --user stop groved@desktop.service
 as_user sh -c 'printf local >local/chosen/doc; printf second >remote'
 as_user systemctl --user start groved@desktop.service
 resolved() { test "$(cat local/chosen/doc)" = second; }
+# Only the first window changes the interval after confirming a conflict.
+wait_for interval 15s
 wait_for resolved
 echo GROVE_PACKAGE_RESOLVED
 kill -TERM "$(pgrep -u 1000 -x grove-desktop)"
