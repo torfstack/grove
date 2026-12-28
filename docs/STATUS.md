@@ -1,5 +1,14 @@
 # Project status
 
+## Sustained sync and login recovery
+
+[GROV-24](https://torfstack.atlassian.net/browse/GROV-24) passed [offline acceptance](TESTBED.md#sustained-linux-sync)
+for two 1,000-file profiles. Both completed 37 cycles with repeated
+outages and interrupted downloads. Six two-way edits uploaded once each.
+The conflict retained both versions. Separate checks passed for daemon
+restart, writer exclusion and two isolated Linux logins. These checks use
+synthetic Drive data. Graphical login autostart remains unverified.
+
 ## Simultaneous Google accounts
 
 [GROV-22](https://torfstack.atlassian.net/browse/GROV-22) adds [two independent windows](spec/000035-multiple-accounts-design.md)

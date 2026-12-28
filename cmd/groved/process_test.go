@@ -139,10 +139,14 @@ func processConfig(t *testing.T, profile string) string {
 
 func newProcessFixture(t *testing.T) *processFixture {
 	t.Helper()
+	return processFixtureAt(t, t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "registry"))
+}
+
+func processFixtureAt(t *testing.T, credentials, base, registry string) *processFixture {
+	t.Helper()
 	remote := &processDrive{data: "base", version: "1"}
 	server := httptest.NewServer(http.HandlerFunc(remote.serve))
 	t.Cleanup(server.Close)
-	credentials := t.TempDir()
 	client := filepath.Join(credentials, "client.json")
 	token := filepath.Join(credentials, "token.json")
 	if err := os.WriteFile(client, []byte(`{"installed":{"client_id":"test-client","client_secret":"synthetic-secret"}}`), 0600); err != nil {
@@ -155,9 +159,8 @@ func newProcessFixture(t *testing.T) *processFixture {
 	if err := auth.SaveRecord(token, auth.Record{Version: 1, ClientID: "test-client", ClientSecretPath: client, Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "synthetic-access", RefreshToken: "synthetic-refresh", TokenType: "Bearer", Expiry: time.Now().Add(time.Hour)}}); err != nil {
 		t.Fatal(err)
 	}
-	base := t.TempDir()
 	opts := syncengine.Options{ProfileDir: filepath.Join(base, "profile"), LocalDir: filepath.Join(base, "local"), RemoteRoot: "root", TokenFile: token}
-	service := processService(server.URL, filepath.Join(t.TempDir(), "registry"))
+	service := processService(server.URL, registry)
 	if _, err := service.Run(context.Background(), opts); err != nil {
 		t.Fatal(err)
 	}

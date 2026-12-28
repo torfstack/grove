@@ -664,3 +664,41 @@ Ubuntu 24.04, Fedora 45 and Arch x86-64. The containers installed 0.0.0,
 checked the layout and commands, upgraded to 0.0.2 and repeated those
 checks. All four checksums verified. The packages use the client picker.
 No tag or release was created.
+
+## Sustained Linux sync
+
+Run [GROV-24](spec/000037-sync-reliability-design.md) on Linux with Docker,
+the pinned Go toolchain and a private writable temporary directory outside
+Git. The larger fixture writes many profile snapshots. Use a memory-backed
+directory such as /dev/shm with ample space for this bounded run.
+
+```sh
+GROVE_RELIABILITY=1 go test -exec 'env TMPDIR=/dev/shm' -count=1 -v -run '^TestSustainedSync$' ./internal/syncengine
+go test -count=1 -run '^TestGrovedProcessOwnershipAndSignals$' ./cmd/groved
+bash contrib/linux/check-login.sh
+```
+
+On 2026-12-28 each profile populated 1,000 files, then ran for two minutes
+with a minimum of 12 cycles. Both completed 37 cycles with four injections
+of three offline attempts, an incomplete listing and an interrupted read.
+Each healthy retry converged. The final no-op made no transfers, and every
+local file matched the synthetic remote. The two-way case then preserved
+a conflicting edit on each side across two more passes.
+
+| Mode | Seconds including setup | Download attempts | Uploads | Process heap at completion |
+| --- | ---: | ---: | ---: | ---: |
+| Download | 126.81 | 1041 | 0 | 7,821,208 bytes |
+| Two-way | 132.59 | 1042 | 6 | 3,962,704 bytes |
+
+Heap samples include both parallel cases and are point measurements.
+An earlier run hit the private-path guard under /tmp. The isolated run
+above passed without changing the guard. No repeatable sync defect surfaced.
+
+The process test rejected a second writer, interrupted active transfers
+with SIGINT, SIGTERM and SIGKILL and recovered the edited file after restart.
+The login script starts two successive console logins in a disposable Debian
+container without external networking. Its shell profile starts the test
+helper in each session. The second session downloads changed bytes into the
+existing destination. This excludes graphical autostart and systemd boot.
+Go removes test directories and the script removes the test executable
+and container. No Google account or live Drive fixtures are used.
