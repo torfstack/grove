@@ -37,7 +37,7 @@ func (s Service) browseFolders(ctx context.Context, rootID, token string, resolv
 	}
 	open := s.OpenAPI
 	if open == nil {
-		open = defaultOpenAPI
+		open = s.defaultOpenAPI
 	}
 	api, closeSession, err := open(ctx, token, "read-only")
 	if err != nil {
@@ -193,7 +193,7 @@ func (s Service) ReplaceManagedSelection(ctx context.Context, profile string, ex
 func (s Service) verifySelection(ctx context.Context, opts Options, ids []string, rules ignoreRules) (err error) {
 	open := s.OpenAPI
 	if open == nil {
-		open = defaultOpenAPI
+		open = s.defaultOpenAPI
 	}
 	api, closeSession, err := open(ctx, opts.TokenFile, "read-only")
 	if err != nil {

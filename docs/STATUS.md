@@ -1,5 +1,9 @@
 # Project status
 
+## Desktop bandwidth limits
+
+[GROV-14](https://torfstack.atlassian.net/browse/GROV-14) adds [independent upload and download limits](spec/000030-bandwidth-design.md). [Decision 31](decisions/0031-bandwidth.md) covers aggregate pacing and live settings changes. Controlled-clock tests cover shared rates, unlimited mode, cancellation, retry and interrupted download recovery. Local lint, desktop build, mock settings and focused Drive race checks passed. The sandbox blocks loopback and treats temporary profiles as inside Git, so full regular and race verification relies on Linux CI. Live Drive and graphical desktop checks remain outstanding.
+
 ## Google account switching
 
 [GROV-13](https://torfstack.atlassian.net/browse/GROV-13) adds [confirmed disconnect and fresh setup](spec/000029-account-switch-design.md). [Decision 30](decisions/0030-account-switch.md) describes profile isolation and retryable credential cleanup. Offline tests cover account review, cancellation, service ownership, recovery guards, failed consent, interrupted cleanup and separate profile and token paths. A mock bridge exercised confirmation and reset. Real Google accounts, a graphical session and live systemd switching remain untested.

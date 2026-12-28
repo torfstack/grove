@@ -14,13 +14,15 @@ import (
 )
 
 type ClientOptions struct {
-	BaseURL  string
-	PageSize int
+	Bandwidth *Bandwidth
+	BaseURL   string
+	PageSize  int
 }
 type Client struct {
-	http     *http.Client
-	base     string
-	pageSize int
+	bandwidth *Bandwidth
+	http      *http.Client
+	base      string
+	pageSize  int
 }
 
 func NewClient(client *http.Client, opts ClientOptions) *Client {
@@ -32,7 +34,7 @@ func NewClient(client *http.Client, opts ClientOptions) *Client {
 	}
 	copy := *client
 	copy.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
-	return &Client{http: &copy, base: strings.TrimRight(opts.BaseURL, "/"), pageSize: opts.PageSize}
+	return &Client{bandwidth: opts.Bandwidth, http: &copy, base: strings.TrimRight(opts.BaseURL, "/"), pageSize: opts.PageSize}
 }
 
 const fields = "id,name,mimeType,parents,size,md5Checksum,version,modifiedTime,headRevisionId,driveId,ownedByMe,trashed,explicitlyTrashed,appProperties,capabilities(canDownload)"

@@ -56,7 +56,7 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 	if ctx.Err() != nil {
 		return nil
 	}
-	service := syncengine.Service{RegistryDir: cfg.RegistryDir, RecordActivity: cfg.Desktop}
+	service := syncengine.Service{Bandwidth: cfg.Bandwidth(), RegistryDir: cfg.RegistryDir, RecordActivity: cfg.Desktop}
 	if deps.InspectProfile == nil {
 		deps.InspectProfile = service.InspectProfile
 	}
@@ -165,6 +165,7 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 				}
 				return err
 			}
+			service.Bandwidth.Set(cfg.Limits)
 		}
 		attempt := func() (attemptErr error) {
 			if guard != nil {

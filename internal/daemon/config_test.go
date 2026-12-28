@@ -235,3 +235,17 @@ func TestConfigRegistryDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestBandwidthConfig(t *testing.T) {
+	profile := t.TempDir()
+	for _, raw := range []string{"-1", "1.5", "null", `"1"`, "1048577", "true"} {
+		data := fmt.Sprintf(`{"version":1,"desktop":true,"mode":"download","profile_dir":%q,"registry_dir":%q,"upload_kib_s":%s}`, profile, t.TempDir(), raw)
+		if _, err := LoadConfig(writeConfig(t, data)); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	data := fmt.Sprintf(`{"version":1,"mode":"download","profile_dir":%q,"download_kib_s":10}`, profile)
+	if _, err := LoadConfig(writeConfig(t, data)); err == nil {
+		t.Fatal("accepted desktop setting on a standalone schedule")
+	}
+}

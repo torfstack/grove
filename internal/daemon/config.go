@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/torfstack/grove/internal/drive"
 	"github.com/torfstack/grove/internal/privatefs"
 	"github.com/torfstack/grove/internal/syncengine"
 )
@@ -23,6 +24,7 @@ const (
 )
 
 type Config struct {
+	Limits             drive.Limits
 	Desktop            bool
 	Paused             bool
 	RequestID          uint64
@@ -157,7 +159,15 @@ func LoadConfig(path string) (Config, error) {
 			return Config{}, configError("request_id")
 		}
 	}
-	return Config{Desktop: desktop, Paused: paused, RequestID: id, RemotePollInterval: remoteInterval, WatchLocal: watch, ConfigPath: path, ProfileDir: profile, RegistryDir: registry, Mode: Mode(mode), Interval: interval}, nil
+	var limits drive.Limits
+	for key, target := range map[string]*int64{"upload_kib_s": &limits.UploadKiB, "download_kib_s": &limits.DownloadKiB} {
+		if raw, ok := fields[key]; ok {
+			if !desktop || string(raw) == "null" || json.Unmarshal(raw, target) != nil || !limits.Valid() {
+				return Config{}, configError(key)
+			}
+		}
+	}
+	return Config{Limits: limits, Desktop: desktop, Paused: paused, RequestID: id, RemotePollInterval: remoteInterval, WatchLocal: watch, ConfigPath: path, ProfileDir: profile, RegistryDir: registry, Mode: Mode(mode), Interval: interval}, nil
 }
 
 func configFields(data []byte) (map[string]json.RawMessage, error) {
@@ -177,7 +187,7 @@ func configFields(data []byte) (map[string]json.RawMessage, error) {
 			return nil, configError("JSON")
 		}
 		switch key {
-		case "desktop", "paused", "request_id", "version", "profile_dir", "registry_dir", "mode", "interval", "watch_local", "remote_poll_interval":
+		case "upload_kib_s", "download_kib_s", "desktop", "paused", "request_id", "version", "profile_dir", "registry_dir", "mode", "interval", "watch_local", "remote_poll_interval":
 		default:
 			return nil, configError("unknown field")
 		}

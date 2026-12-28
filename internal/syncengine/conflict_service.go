@@ -162,7 +162,7 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 	}
 	open := s.OpenAPI
 	if open == nil {
-		open = defaultOpenAPI
+		open = s.defaultOpenAPI
 	}
 	api, closeAPI, err := open(ctx, canonical.TokenFile, "read-only")
 	if err != nil {

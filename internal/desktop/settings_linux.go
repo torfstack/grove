@@ -10,6 +10,7 @@ import (
 
 	"github.com/torfstack/grove/internal/auth"
 	"github.com/torfstack/grove/internal/daemon"
+	"github.com/torfstack/grove/internal/drive"
 	"github.com/torfstack/grove/internal/privatefs"
 	"github.com/torfstack/grove/internal/syncengine"
 )
@@ -29,6 +30,7 @@ func (m *Systemd) settings(ctx context.Context, saved record) (daemon.Config, bo
 }
 
 type Change struct {
+	Limits     *drive.Limits
 	Action     string
 	Ignore     *syncengine.IgnorePreview
 	Resolution *Resolution
@@ -60,6 +62,12 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 		return m.setLogin(ctx, login, c.Action == "login-on")
 	case "pause", "resume", "sync":
 		return control(cfg, c.Action)
+	case "bandwidth":
+		if c.Limits == nil || !c.Limits.Valid() {
+			return errors.New("choose whole numbers from 0 to 1048576 KiB/s")
+		}
+		cfg.Limits = *c.Limits
+		return cfg.SaveDesktop()
 	case "interval":
 		if c.Seconds < 1 || c.Seconds > int64((1<<63-1)/time.Second) {
 			return errors.New("choose a positive interval in seconds")
@@ -74,6 +82,7 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 	defer func() { err = errors.Join(err, guard.Close()) }()
 	engine := s.engine
 	engine.RegistryDir = cfg.RegistryDir
+	engine.Bandwidth = cfg.Bandwidth()
 	summary, err := engine.InspectProfile(ctx, cfg.ProfileDir)
 	if err != nil || summary.Binding != (syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token(saved)}) {
 		return errors.New("cannot verify the sync profile")

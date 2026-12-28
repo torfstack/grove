@@ -175,7 +175,7 @@ func (s Service) RetryRecovery(ctx context.Context, opts Options) (report Recove
 	defer closeRecoveryResource(root.Close, &report, &err)
 	open := s.OpenAPI
 	if open == nil {
-		open = defaultOpenAPI
+		open = s.defaultOpenAPI
 	}
 	api, closeAPI, err := open(ctx, canonical.TokenFile, "read-write")
 	if err != nil {

@@ -129,7 +129,7 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 	}
 	open := s.OpenAPI
 	if open == nil {
-		open = defaultOpenAPI
+		open = s.defaultOpenAPI
 	}
 	access := "read-only"
 	if opts.TwoWay {

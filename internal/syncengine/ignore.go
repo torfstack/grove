@@ -132,7 +132,7 @@ func (s Service) PreviewIgnore(ctx context.Context, profile string, expected Bin
 	}
 	open := s.OpenAPI
 	if open == nil {
-		open = defaultOpenAPI
+		open = s.defaultOpenAPI
 	}
 	api, closeAPI, err := open(ctx, opts.TokenFile, "read-only")
 	if err != nil {
