@@ -4,6 +4,31 @@ These local pre-alpha packages are unsigned. Build from a trusted checkout
 on the target distribution and architecture. The examples use local test
 versions. There is no public repository or automatic updater.
 
+## Versioned builds
+
+The Linux release workflow runs a dry run for packaging PRs and manual
+dispatches. A push of a tag like `v0.1.0` builds that version from the
+tagged commit and stages a draft prerelease after all four upgrades pass.
+The packages are unsigned and use the Google client file picker. Review
+the release prerequisites in [decision 33](../../docs/decisions/0033-desktop-google-sign-in.md)
+before public distribution.
+
+Download only the matching package and checksum into an empty directory.
+Run `sha256sum -c ./*.sha256` there and check for OK. Choose one command
+on an x86-64 system, then follow the graphical setup instructions below.
+
+| Target | Install or upgrade |
+| --- | --- |
+| Debian 13 | `sudo apt install ./debian-grove_*.deb` |
+| Ubuntu 24.04 | `sudo apt install ./ubuntu-grove_*.deb` |
+| Fedora 45 | `sudo dnf install ./fedora-grove-*.rpm` |
+| Arch Linux | `sudo pacman -U ./arch-grove-*.pkg.tar.zst` |
+
+For a local dry run on x86-64 Linux with Docker and the pinned Go toolchain,
+run `mise exec -- bash contrib/linux/release.sh debian 0.0.2` from the
+repository root. Choose `ubuntu`, `fedora` or `arch` for the other targets.
+The script builds committed HEAD and needs an empty `dist/<target>` directory.
+
 ## Build and install
 
 Use a regular user with mise, the pinned Go toolchain (`mise install`),

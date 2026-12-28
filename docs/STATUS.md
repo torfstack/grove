@@ -23,6 +23,13 @@ accounts remain unverified.
 
 [GROV-19](https://torfstack.atlassian.net/browse/GROV-19) adds [persistent navigation and a sync dashboard](spec/000032-desktop-navigation-design.md). The display uses existing service ownership and attempt records. [Desktop checks](TESTBED.md#desktop-navigation) cover navigation, transfer counts, confirmation and unavailable services. The built window was checked with isolated XDG paths and simulated status. Live account changes and real network failure were outside the UI checks.
 
+## Linux release builds
+
+[GROV-23](https://torfstack.atlassian.net/browse/GROV-23) adds [versioned packages](spec/000036-linux-release-design.md).
+Local Docker dry runs installed 0.0.0, upgraded to 0.0.2 and verified
+layouts and SHA-256 checksums for all four distributions. Tagged pushes
+stage unsigned drafts. The release-writing step remains untested.
+
 ## Local Linux packages
 
 [GROV-3](https://torfstack.atlassian.net/browse/GROV-3) adds [local builds](../contrib/linux/README.md) for Debian, Ubuntu, Fedora and Arch. [Decision 32](decisions/0032-linux-install.md) keeps the four commands in one package and preserves user-owned activation and data. [Lifecycle checks](TESTBED.md#native-linux-packages) passed on all four systems. The packages are unsigned. Public distribution, source setup migration and testing a real login cycle remain outside this work.
