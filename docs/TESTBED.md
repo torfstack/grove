@@ -83,6 +83,26 @@ records without credentials for investigation.
 - Live tests are not part of the default offline test suite. Public CI receives
   no test account credentials by default.
 
+### Test commands
+
+Run `mise run <task>` from the repository root. See [mise.toml](../mise.toml)
+for tool versions and command definitions.
+
+| Task | Coverage |
+| --- | --- |
+| `test` | Default Go tests with live gates off |
+| `test-race` | Go tests with the race detector |
+| `test-ci` | [Git path and workflow job selection](decisions/0039-workflow-tests.md) |
+| `bench` | [Offline sync performance](#offline-sync-benchmarks) |
+| `test-login-reboot` | [Graphical startup and reboot in a disposable VM](#graphical-login-and-reboot) |
+| `test-live` | [Dedicated-account Drive acceptance](#completion-criteria-for-the-first-testbed-implementation) |
+
+Additional checks have their own instructions for [desktop sign-in](#configured-desktop-sign-in),
+[browser UI](#desktop-navigation), [user services](#linux-desktop-setup-acceptance),
+[sustained sync and console login](#sustained-linux-sync), [package lifecycle](#native-linux-packages)
+and [live performance](#live-drive-performance). Use the documented live
+gates and timeouts for the longer scenarios.
+
 ## Completion criteria for the first testbed implementation
 
 Authenticate as the test account, seed the baseline fixture, download it to an
@@ -758,6 +778,45 @@ helper in each session. The second session downloads changed bytes into the
 existing destination. This excludes graphical autostart and systemd boot.
 Go removes test directories and the script removes the test executable
 and container. No Google account or live Drive fixtures are used.
+
+## Graphical login and reboot
+
+[Design](spec/000041-login-reboot-design.md) · [Plan](implementation-plans/000041-login-reboot-plan.md)
+
+Run `mise run test-login-reboot` from the repository root on Linux
+x86-64 with Git, Docker and the pinned Go toolchain. The build downloads
+Debian packages and Go modules. Allow several GB of Docker storage.
+The disposable VM uses 2 GiB of RAM, two emulated CPUs and a 3 GiB disk.
+No host display, KVM device, systemd user manager or Google account is
+needed. The test is opt-in. Run it from a trusted checkout.
+
+The wrapper builds Grove from `git archive HEAD`, so commit source changes
+before testing them. The Dockerfiles and wrapper come from the working
+tree. Inside the build container the test changes the daemon's Drive
+endpoint to a loopback server. This build stays in temporary storage.
+The VM runs in a separate container without networking, host session
+mounts or access to host devices. Its virtual disk is discarded when the
+container exits. Docker retains cached images for subsequent builds.
+
+The fixture prepares a download profile and login settings. A systemd
+user unit starts sync. A separate XDG autostart entry runs
+`grove-desktop --tray-only` through dex in a LightDM X11 session. The
+test verifies that the mock watcher receives the tray registration and
+that the StatusNotifierItem responds on the session bus. It terminates
+the desktop and waits for another completed attempt from the same
+daemon PID. Before requesting a reboot the guest script checks the VM
+type, guest hostname and a test flag on the guest kernel command line.
+
+On the next boot the server checks the previous download before offering
+changed bytes. The session checks repeat. Look for `GROVE_GUEST_REBOOT`
+and `GROVE_GUEST_PASS` on the serial console. Success requires a different
+kernel boot ID, both expected revisions and a clean runner exit.
+
+The 2026-12-28 run passed on Debian 13 with LightDM, Openbox and the
+Xorg dummy driver. The guest reused the profile and advanced from
+revision 2 to 3. This covers configured startup and independence of the
+two processes. Physical display rendering, real panel behavior, Wayland
+sessions and live Google authorization are outside the simulation.
 
 ## Large-tree performance
 

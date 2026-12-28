@@ -1,5 +1,16 @@
 # Project status
 
+## Graphical login and reboot
+
+[GROV-31](https://torfstack.atlassian.net/browse/GROV-31) adds
+[`mise run test-login-reboot`](TESTBED.md#graphical-login-and-reboot).
+Debian 13 started the enabled user daemon and optional tray on both
+graphical logins. The same daemon kept syncing after desktop exit.
+A changed kernel boot ID and verified file revisions confirmed reboot
+and recovery. The guest uses a virtual X11 screen, a simulated tray
+host and synthetic Drive data. Physical machines and Wayland remain
+unverified.
+
 ## Offline sync benchmarks
 
 [GROV-30](https://torfstack.atlassian.net/browse/GROV-30) adds
@@ -36,7 +47,7 @@ The desktop verified a fresh setup, manual sync and status after restart.
 All six files matched after remote changes. A temporary Git marker above
 the test profile caused the daemon to exit. Restart succeeded once the
 marker disappeared. Cleanup removed the test unit and trashed all 11
-fixture objects. Graphical login autostart and reboot remain unverified.
+fixture objects. GROV-31 later exercised graphical login and reboot in a VM.
 
 ## Live Drive performance
 
@@ -65,7 +76,7 @@ for two 1,000-file profiles. Both completed 37 cycles with repeated
 outages and interrupted downloads. Six two-way edits uploaded once each.
 The conflict retained both versions. Separate checks passed for daemon
 restart, writer exclusion and two isolated Linux logins. These checks use
-synthetic Drive data. Graphical login autostart remains unverified.
+synthetic Drive data. See GROV-31 for graphical login coverage.
 
 ## Simultaneous Google accounts
 
