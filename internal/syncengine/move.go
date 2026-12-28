@@ -38,7 +38,7 @@ func (e *executor) inspectSubtree(ctx context.Context, path string, expected []C
 		return true, errors.New("cannot open moved subtree")
 	}
 	defer func() { _ = sub.Close() }()
-	local, err := scanLocal(ctx, sub, nil)
+	local, err := walkLocal(ctx, sub, nil, nil, nil, nil, false)
 	if err != nil {
 		return true, err
 	}

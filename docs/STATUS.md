@@ -2,7 +2,7 @@
 
 ## Google documents
 
-[GROV-35](https://torfstack.atlassian.net/browse/GROV-35) adds [browser links and optional PDF or Office copies](../README.md#google-docs-sheets-and-slides). Offline HTTP and filesystem tests cover unavailable and changing exports, local edits, exclusions, renames, collisions and parent deletion. Headless Chromium requested the intended Docs, Sheets and Slides URLs with requests intercepted before network access. Live Google export and browser sign-in remain unverified.
+[GROV-35](https://torfstack.atlassian.net/browse/GROV-35) adds [browser links and optional PDF or Office copies](../README.md#google-docs-sheets-and-slides). Offline HTTP and filesystem tests cover unavailable and changing exports, local edits, exclusions, renames, collisions and parent deletion. Headless Chromium requested the intended Docs, Sheets and Slides URLs with requests intercepted before network access. Codex review of 5da16d3 found that nested folders named `Grove Documents` blocked parent moves. The reservation now applies only to the destination root. Empty and populated nested move tests pass. Live Google export and browser sign-in remain unverified.
 
 ## Initial download concurrency
 

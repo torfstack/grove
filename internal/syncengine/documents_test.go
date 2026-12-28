@@ -297,3 +297,39 @@ func TestDocumentCollectionRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestDocumentCollectionNameInsideMovedFolder(t *testing.T) {
+	for _, mode := range []string{"empty", "populated"} {
+		t.Run(mode, func(t *testing.T) {
+			s, o, r := httpService(t)
+			folder := r.files["folder"]
+			child := folder
+			child.ID = "nested"
+			child.Name = documentDir
+			child.Parents = []string{folder.ID}
+			r.files[child.ID] = child
+			if mode == "populated" {
+				r.put("inside", "notes", child.ID, "mine")
+			}
+			r.files["test_doc"] = nativeFile()
+			if _, err := s.Run(t.Context(), o); err != nil {
+				t.Fatal(err)
+			}
+			folder.Name = "new"
+			r.files["folder"] = folder
+			if _, err := s.Run(t.Context(), o); err != nil {
+				t.Fatal(err)
+			}
+			nested := filepath.Join(o.LocalDir, "new", documentDir)
+			if info, err := os.Stat(nested); err != nil || !info.IsDir() {
+				t.Fatal("missing nested folder")
+			}
+			if mode == "populated" {
+				if b, err := os.ReadFile(filepath.Join(nested, "notes")); err != nil || string(b) != "mine" {
+					t.Fatal("nested content lost")
+				}
+			}
+			collectionFiles(t, o, "*.html", 2)
+		})
+	}
+}

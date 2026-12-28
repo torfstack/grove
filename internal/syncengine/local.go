@@ -18,6 +18,10 @@ func scanLocalScope(ctx context.Context, root *os.Root, ignored map[string]bool,
 	return scanLocalFiltered(ctx, root, ignored, includes, nil, nil)
 }
 func scanLocalFiltered(ctx context.Context, root *os.Root, ignored map[string]bool, includes func(string) bool, rules ignoreRules, hidden map[string]bool) ([]LocalEntry, error) {
+	return walkLocal(ctx, root, ignored, includes, rules, hidden, true)
+}
+
+func walkLocal(ctx context.Context, root *os.Root, ignored map[string]bool, includes func(string) bool, rules ignoreRules, hidden map[string]bool, destinationRoot bool) ([]LocalEntry, error) {
 	var entries []LocalEntry
 	err := fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -29,7 +33,7 @@ func scanLocalFiltered(ctx context.Context, root *os.Root, ignored map[string]bo
 		if path == "." {
 			return nil
 		}
-		if documentPath(path) {
+		if destinationRoot && documentPath(path) {
 			if path != documentDir || !d.IsDir() {
 				return errDocumentCollision
 			}
