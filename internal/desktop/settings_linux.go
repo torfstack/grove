@@ -30,12 +30,13 @@ func (m *Systemd) settings(ctx context.Context, saved record) (daemon.Config, bo
 }
 
 type Change struct {
-	Limits     *drive.Limits
-	Action     string
-	Ignore     *syncengine.IgnorePreview
-	Resolution *Resolution
-	Seconds    int64
-	FolderIDs  []string
+	expectedConnection string
+	Limits             *drive.Limits
+	Action             string
+	Ignore             *syncengine.IgnorePreview
+	Resolution         *Resolution
+	Seconds            int64
+	FolderIDs          []string
 }
 
 func (s *Setup) Change(ctx context.Context, c Change) (err error) {
@@ -48,6 +49,9 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 	m, ok := s.manager.(*Systemd)
 	if !ok || err != nil || !saved.Complete {
 		return errors.New("complete desktop setup first")
+	}
+	if c.expectedConnection != "" && connectionKey(saved) != c.expectedConnection {
+		return errors.New("desktop account changed")
 	}
 	cfg, login, err := m.settings(ctx, saved)
 	if err != nil {

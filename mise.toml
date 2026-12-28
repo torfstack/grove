@@ -134,3 +134,7 @@ run = "bash tests/packaged/run.sh"
 [tasks.test-wayland]
 description = "Check Grove in isolated GNOME and KDE Wayland guests"
 run = "bash tests/wayland/run.sh"
+
+[tasks.test-file-managers]
+description = "Exercise Nautilus and Dolphin add-ons on a disposable Debian desktop"
+run = "bash tests/filemanagers/run.sh"
