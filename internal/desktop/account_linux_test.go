@@ -368,3 +368,32 @@ func TestReauthorize(t *testing.T) {
 		})
 	}
 }
+
+func TestSetupRefusesReplacingCompletedProfile(t *testing.T) {
+	f := connected(t)
+	if err := f.Start(f.ctx, Request{Destination: "relative"}); err == nil || err.Error() != "setup already exists; continue it from status" {
+		t.Fatal("unexpected setup guard", err)
+	}
+	if err := os.WriteFile(f.managerFixture.configPath, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	status := f.Status(f.ctx)
+	if status.Stage != "error" || status.Destination != f.saved.Request.Destination || status.CanEdit || status.Message != "cannot verify desktop configuration" {
+		t.Fatalf("unverified settings: %q %q", status.Stage, status.Message)
+	}
+}
+
+func TestSettingsRejectStaleConnection(t *testing.T) {
+	f := connected(t)
+	before, err := os.ReadFile(f.managerFixture.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Change(f.ctx, Change{Action: "pause", expectedConnection: "stale"}); err == nil || err.Error() != "desktop account changed" {
+		t.Fatal("stale pause accepted", err)
+	}
+	after, err := os.ReadFile(f.managerFixture.configPath)
+	if err != nil || string(before) != string(after) {
+		t.Fatal("configuration changed")
+	}
+}
