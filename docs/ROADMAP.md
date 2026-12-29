@@ -1,5 +1,7 @@
 # Roadmap
 
+[GROV-106](https://torfstack.atlassian.net/browse/GROV-106) follows the [sync architecture audit](SYNC-ARCHITECTURE-AUDIT.md) with failure tests, state persistence fixes, executor decomposition, duplication review and boundary checks.
+
 The [Linux private beta](https://torfstack.atlassian.net/browse/GROV-33) starts with [initial download speed](spec/000042-initial-media-design.md), recovery and packaged desktop acceptance. Account recovery, Wayland checks, live account isolation, diagnostics and release readiness follow.
 
 [GROV-35](spec/000050-google-documents-design.md) adds local browser links and optional snapshots of owned Docs, Sheets and Slides. [GROV-34](spec/000051-file-managers-design.md) adds optional Nautilus and Dolphin integration on Debian 13. [Issue 83](https://github.com/torfstack/grove/issues/83) extends the optional packages to Ubuntu 24.04, Fedora 45 and Arch Linux.
