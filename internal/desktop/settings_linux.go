@@ -79,6 +79,10 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 		cfg.Interval = time.Duration(c.Seconds) * time.Second
 		return cfg.SaveDesktop()
 	}
+	return s.changeProfile(ctx, c, cfg, saved)
+}
+
+func (s *Setup) changeProfile(ctx context.Context, c Change, cfg daemon.Config, saved record) (err error) {
 	guard, err := cfg.LockSettings()
 	if err != nil {
 		return errors.New("wait for the current sync to finish and try again")
@@ -114,6 +118,10 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 		}
 		return nil
 	}
+	return s.changePopulatedProfile(ctx, c, cfg, saved, engine, summary)
+}
+
+func (s *Setup) changePopulatedProfile(ctx context.Context, c Change, cfg daemon.Config, saved record, engine syncengine.Service, summary syncengine.ProfileSummary) error {
 	if summary.RecoveryPending || summary.ConflictCount != 0 || !summary.PopulationComplete {
 		return errors.New("finish the initial download and resolve recovery or conflicts first")
 	}

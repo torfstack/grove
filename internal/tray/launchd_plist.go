@@ -44,38 +44,9 @@ func parseLaunchAgent(data []byte) (launchdPlist, error) {
 	if err != nil || root.Name.Local != "dict" {
 		return launchdPlist{}, fmt.Errorf("invalid launch agent plist")
 	}
-	values := map[string]any{}
-	for {
-		token, err := decoder.Token()
-		if err != nil {
-			return launchdPlist{}, fmt.Errorf("invalid launch agent plist")
-		}
-		if end, ok := token.(xml.EndElement); ok && end.Name.Local == "dict" {
-			break
-		}
-		keyStart, ok := token.(xml.StartElement)
-		if !ok || keyStart.Name.Local != "key" {
-			if isWhitespace(token) {
-				continue
-			}
-			return launchdPlist{}, fmt.Errorf("invalid launch agent plist")
-		}
-		var key string
-		if err := decoder.DecodeElement(&key, &keyStart); err != nil || key == "" {
-			return launchdPlist{}, fmt.Errorf("invalid launch agent plist")
-		}
-		if _, exists := values[key]; exists {
-			return launchdPlist{}, fmt.Errorf("duplicate launch agent key")
-		}
-		valueStart, err := nextPlistElement(decoder)
-		if err != nil {
-			return launchdPlist{}, fmt.Errorf("invalid launch agent plist")
-		}
-		value, err := readPlistValue(decoder, valueStart)
-		if err != nil {
-			return launchdPlist{}, err
-		}
-		values[key] = value
+	values, err := readAgentDict(decoder)
+	if err != nil {
+		return launchdPlist{}, err
 	}
 	if _, err := nextPlistEnd(decoder, "plist"); err != nil {
 		return launchdPlist{}, fmt.Errorf("invalid launch agent plist")
@@ -92,6 +63,47 @@ func parseLaunchAgent(data []byte) (launchdPlist, error) {
 			return launchdPlist{}, fmt.Errorf("invalid launch agent trailing data")
 		}
 	}
+	return agentFromValues(values)
+}
+
+func readAgentDict(decoder *xml.Decoder) (map[string]any, error) {
+	values := map[string]any{}
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return nil, fmt.Errorf("invalid launch agent plist")
+		}
+		if end, ok := token.(xml.EndElement); ok && end.Name.Local == "dict" {
+			break
+		}
+		keyStart, ok := token.(xml.StartElement)
+		if !ok || keyStart.Name.Local != "key" {
+			if isWhitespace(token) {
+				continue
+			}
+			return nil, fmt.Errorf("invalid launch agent plist")
+		}
+		var key string
+		if err := decoder.DecodeElement(&key, &keyStart); err != nil || key == "" {
+			return nil, fmt.Errorf("invalid launch agent plist")
+		}
+		if _, exists := values[key]; exists {
+			return nil, fmt.Errorf("duplicate launch agent key")
+		}
+		valueStart, err := nextPlistElement(decoder)
+		if err != nil {
+			return nil, fmt.Errorf("invalid launch agent plist")
+		}
+		value, err := readPlistValue(decoder, valueStart)
+		if err != nil {
+			return nil, err
+		}
+		values[key] = value
+	}
+	return values, nil
+}
+
+func agentFromValues(values map[string]any) (launchdPlist, error) {
 	for key := range values {
 		switch key {
 		case "Label", "ProgramArguments", "RunAtLoad", "KeepAlive", "ExitTimeOut":
@@ -191,31 +203,7 @@ func readPlistValue(decoder *xml.Decoder, start xml.StartElement) (any, error) {
 		}
 		return value, nil
 	case "array":
-		var values []string
-		for {
-			token, err := decoder.Token()
-			if err != nil {
-				return nil, fmt.Errorf("invalid launch agent array")
-			}
-			if end, ok := token.(xml.EndElement); ok && end.Name.Local == "array" {
-				return values, nil
-			}
-			valueStart, ok := token.(xml.StartElement)
-			if !ok {
-				if isWhitespace(token) {
-					continue
-				}
-				return nil, fmt.Errorf("invalid launch agent array")
-			}
-			if valueStart.Name.Local != "string" {
-				return nil, fmt.Errorf("invalid launch agent array value")
-			}
-			var value string
-			if err := decoder.DecodeElement(&value, &valueStart); err != nil || value == "" {
-				return nil, fmt.Errorf("invalid launch agent array value")
-			}
-			values = append(values, value)
-		}
+		return readPlistStrings(decoder)
 	case "true", "false":
 		if err := decoder.Skip(); err != nil {
 			return nil, fmt.Errorf("invalid launch agent boolean")
@@ -233,5 +221,33 @@ func readPlistValue(decoder *xml.Decoder, start xml.StartElement) (any, error) {
 		return parsed, nil
 	default:
 		return nil, fmt.Errorf("unsupported launch agent value")
+	}
+}
+
+func readPlistStrings(decoder *xml.Decoder) ([]string, error) {
+	var values []string
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return nil, fmt.Errorf("invalid launch agent array")
+		}
+		if end, ok := token.(xml.EndElement); ok && end.Name.Local == "array" {
+			return values, nil
+		}
+		valueStart, ok := token.(xml.StartElement)
+		if !ok {
+			if isWhitespace(token) {
+				continue
+			}
+			return nil, fmt.Errorf("invalid launch agent array")
+		}
+		if valueStart.Name.Local != "string" {
+			return nil, fmt.Errorf("invalid launch agent array value")
+		}
+		var value string
+		if err := decoder.DecodeElement(&value, &valueStart); err != nil || value == "" {
+			return nil, fmt.Errorf("invalid launch agent array value")
+		}
+		values = append(values, value)
 	}
 }

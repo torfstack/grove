@@ -346,3 +346,19 @@ func TestServiceStopUnavailableProfile(t *testing.T) {
 		t.Fatalf("wrong stop target: %s", got)
 	}
 }
+
+func TestManagerLostDuringPendingStart(t *testing.T) {
+	s, m, sample := newFakeManager(t)
+	ctx := testContext(t)
+	if err := s.Request(ctx, ActionStart, sample); err != nil {
+		t.Fatal(err)
+	}
+	<-m.requests
+	if _, err := m.conn.ReleaseName(managerName); err != nil {
+		t.Fatal(err)
+	}
+	view, err := s.Observe(ctx)
+	if err == nil || view.CanStart || view.CanStop || view.Reason != "user service manager unavailable" {
+		t.Fatalf("lost manager: %+v %v", view, err)
+	}
+}

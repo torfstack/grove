@@ -114,20 +114,7 @@ func (s *Service) Observe(ctx context.Context) (ServiceState, error) {
 	if err := s.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, managerName).Store(&owner); err != nil {
 		return s.unavailable("user service manager unavailable")
 	}
-	s.mu.Lock()
-	if s.owner != owner {
-		if s.pending != "" || s.requesting {
-			s.uncertain = true
-			s.reason = "service action outcome unknown"
-		}
-		s.owner = owner
-		s.pending = ""
-		s.tracked = ""
-		s.requesting = false
-		s.results = map[dbus.ObjectPath]string{}
-	}
-	subscribed := s.subscribed == owner
-	s.mu.Unlock()
+	subscribed := s.selectManager(owner)
 	manager := s.conn.Object(owner, managerPath)
 	if !subscribed {
 		if err := manager.CallWithContext(ctx, managerInterface+".Subscribe", 0).Err; err != nil {
@@ -146,6 +133,27 @@ func (s *Service) Observe(ctx context.Context) (ServiceState, error) {
 	if obj.CallWithContext(ctx, "org.freedesktop.DBus.Properties.GetAll", 0, managerName+".Unit").Store(&unitProps) != nil || obj.CallWithContext(ctx, "org.freedesktop.DBus.Properties.GetAll", 0, managerName+".Service").Store(&execProps) != nil {
 		return s.unavailable("service configuration unavailable")
 	}
+	return s.observeUnit(unitProps, execProps)
+}
+
+func (s *Service) selectManager(owner string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.owner != owner {
+		if s.pending != "" || s.requesting {
+			s.uncertain = true
+			s.reason = "service action outcome unknown"
+		}
+		s.owner = owner
+		s.pending = ""
+		s.tracked = ""
+		s.requesting = false
+		s.results = map[dbus.ObjectPath]string{}
+	}
+	return s.subscribed == owner
+}
+
+func (s *Service) observeUnit(unitProps, execProps map[string]dbus.Variant) (ServiceState, error) {
 	if unitProps["Id"].Value() != s.unit {
 		return s.unavailable("service unit does not match")
 	}
@@ -178,6 +186,10 @@ func (s *Service) Observe(ctx context.Context) (ServiceState, error) {
 	if err := dbus.Store([]any{unitProps["Job"].Value()}, &job); err != nil {
 		return s.unavailable("service job unavailable")
 	}
+	return s.reconcileJob(state, job)
+}
+
+func (s *Service) reconcileJob(state string, job serviceJob) (ServiceState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wasUncertain := s.uncertain

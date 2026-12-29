@@ -146,3 +146,37 @@ func TestDesktopPauseRows(t *testing.T) {
 		}
 	}
 }
+
+func TestTrayStatusPrecedence(t *testing.T) {
+	opts := Options{Control: func(context.Context, Action) error { return nil }}
+	for _, tc := range []struct {
+		phase, headline                 string
+		offline, conflict, resume, sync bool
+	}{
+		{"paused", "Last sync failed", false, false, true, false},
+		{"syncing", "Syncing (last recorded)", false, false, false, true},
+		{"syncing", "Needs attention", false, true, false, true},
+		{"paused", "Status unavailable", true, true, false, false},
+	} {
+		t.Run(tc.headline, func(t *testing.T) {
+			s := healthy()
+			s.Status.LastRecorded.Phase = tc.phase
+			s.Status.LastRecorded.Outcome = "failed"
+			if tc.conflict {
+				s.Status.Profile.ConflictCount = 1
+			}
+			memory, _ := Reduce(Memory{}, s, ServiceState{}, opts)
+			if tc.offline {
+				s.Err = errors.New("offline")
+			}
+			_, v := Reduce(memory, s, ServiceState{}, opts)
+			enabled := map[Action]bool{}
+			for _, r := range v.Rows {
+				enabled[r.Action] = r.Enabled
+			}
+			if v.Rows[1].Label != tc.headline || enabled[ActionResume] != tc.resume || enabled[ActionSync] != tc.sync || tc.offline && enabled[ActionPause] {
+				t.Fatalf("view: %+v", v)
+			}
+		})
+	}
+}

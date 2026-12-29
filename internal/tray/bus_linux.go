@@ -147,58 +147,64 @@ func (b *Bus) watch(ctx context.Context) {
 	owner := ""
 	call := b.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, watcherName)
 	_ = call.Store(&owner)
-	type registration struct {
-		owner string
-		err   error
+	b.watchOwner(ctx, owner, sigs, hostTick, report)
+}
+
+type registration struct {
+	owner string
+	err   error
+}
+
+func (b *Bus) register(ctx context.Context, target string, results chan<- registration) context.CancelFunc {
+	if target == "" {
+		log.Print("grove-tray: waiting for a tray host")
+		return nil
 	}
+	requestCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+
+	b.wg.Add(1)
+	go func() {
+		defer b.wg.Done()
+		err := b.conn.Object(target, "/StatusNotifierWatcher").CallWithContext(requestCtx, watcherName+".RegisterStatusNotifierItem", 0, string(itemPath)).Err
+		stop()
+		select {
+		case results <- registration{target, err}:
+		case <-ctx.Done():
+		}
+	}()
+	return stop
+}
+
+func (b *Bus) checkHost(ctx context.Context, owner string, registered bool, report func(bool)) {
+	if !registered || b.opts.HostChanged == nil {
+		return
+	}
+	requestCtx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	var value dbus.Variant
+	err := b.conn.Object(owner, "/StatusNotifierWatcher").CallWithContext(requestCtx,
+		"org.freedesktop.DBus.Properties.Get", 0, watcherName, "IsStatusNotifierHostRegistered").Store(&value)
+	ready, _ := value.Value().(bool)
+	report(err == nil && ready)
+}
+
+func (b *Bus) watchOwner(ctx context.Context, owner string, sigs <-chan *dbus.Signal, hostTick <-chan time.Time, report func(bool)) {
 	results := make(chan registration, 8)
 	var cancel context.CancelFunc
 	var retry <-chan time.Time
 	var timer *time.Timer
 	backoff := 200 * time.Millisecond
-	start := func() {
-		if owner == "" {
-			return
-		}
-		requestCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-		cancel = stop
-		target := owner
-		b.wg.Add(1)
-		go func() {
-			defer b.wg.Done()
-			err := b.conn.Object(target, "/StatusNotifierWatcher").CallWithContext(requestCtx, watcherName+".RegisterStatusNotifierItem", 0, string(itemPath)).Err
-			stop()
-			select {
-			case results <- registration{target, err}:
-			case <-ctx.Done():
-			}
-		}()
-	}
-	defer func() {
+	stop := func() {
 		if cancel != nil {
 			cancel()
 		}
 		if timer != nil {
 			timer.Stop()
 		}
-	}()
-	if owner == "" {
-		log.Print("grove-tray: waiting for a tray host")
 	}
+	defer stop()
 	registered := false
-	checkHost := func() {
-		if !registered || b.opts.HostChanged == nil {
-			return
-		}
-		requestCtx, cancel := context.WithTimeout(ctx, time.Second)
-		defer cancel()
-		var value dbus.Variant
-		err := b.conn.Object(owner, "/StatusNotifierWatcher").CallWithContext(requestCtx,
-			"org.freedesktop.DBus.Properties.Get", 0, watcherName, "IsStatusNotifierHostRegistered").Store(&value)
-		ready, _ := value.Value().(bool)
-		report(err == nil && ready)
-	}
-	start()
+	cancel = b.register(ctx, owner, results)
 	for {
 		select {
 		case <-ctx.Done():
@@ -213,37 +219,29 @@ func (b *Bus) watch(ctx context.Context) {
 			if !ok {
 				continue
 			}
-			if cancel != nil {
-				cancel()
-			}
-			if timer != nil {
-				timer.Stop()
-			}
+			stop()
 			retry = nil
 			registered = false
 			report(false)
 			owner = next
 			backoff = 200 * time.Millisecond
-			if owner == "" {
-				log.Print("grove-tray: waiting for a tray host")
-			}
-			start()
+			cancel = b.register(ctx, owner, results)
 		case r := <-results:
 			if r.owner != owner {
 				continue
 			}
 			registered = r.err == nil
-			checkHost()
+			b.checkHost(ctx, owner, registered, report)
 			if r.err != nil && owner != "" {
 				timer = time.NewTimer(backoff)
 				retry = timer.C
 				backoff = min(backoff*2, 5*time.Second)
 			}
 		case <-hostTick:
-			checkHost()
+			b.checkHost(ctx, owner, registered, report)
 		case <-retry:
 			retry = nil
-			start()
+			cancel = b.register(ctx, owner, results)
 		}
 	}
 }

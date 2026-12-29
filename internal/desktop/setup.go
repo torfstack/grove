@@ -270,17 +270,24 @@ func (s *Setup) Start(ctx context.Context, req Request) (err error) {
 			saved.RegistryDir = s.engine.RegistryDir
 		}
 	}
-	if s.configRoot != "" && (overlaps(s.configRoot, req.Destination) || overlaps(s.stateDir, req.Destination)) {
-		return errors.New("destination overlaps Grove configuration or state")
-	}
-	for _, directory := range []string{s.dir, saved.ProfileDir, saved.RegistryDir} {
-		if overlaps(directory, req.Destination) {
-			return errors.New("destination overlaps desktop configuration or state")
-		}
+	if err := s.checkDestinationOverlap(saved, req.Destination); err != nil {
+		return err
 	}
 	saved.MyDriveID = tree.RootID
 	saved.Request = req
 	return s.finish(ctx, saved)
+}
+
+func (s *Setup) checkDestinationOverlap(saved record, destination string) error {
+	if s.configRoot != "" && (overlaps(s.configRoot, destination) || overlaps(s.stateDir, destination)) {
+		return errors.New("destination overlaps Grove configuration or state")
+	}
+	for _, directory := range []string{s.dir, saved.ProfileDir, saved.RegistryDir} {
+		if overlaps(directory, destination) {
+			return errors.New("destination overlaps desktop configuration or state")
+		}
+	}
+	return nil
 }
 
 func (s *Setup) Retry(ctx context.Context) (err error) {
@@ -390,6 +397,18 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 			return err
 		}
 	}
+	if err := s.verifyPreparedProfile(ctx, engine, saved); err != nil {
+		return err
+	}
+	if err := s.manager.Ensure(ctx, saved.ProfileDir, saved.RegistryDir, saved.Request.mode(), req.AtLogin); err != nil {
+		return err
+	}
+	saved.Complete = true
+	return privatefs.WriteJSON(s.recordPath(), saved)
+}
+
+func (s *Setup) verifyPreparedProfile(ctx context.Context, engine syncengine.Service, saved record) error {
+	req := saved.Request
 	summary, err := engine.InspectProfile(ctx, saved.ProfileDir)
 	if errors.Is(err, privatefs.ErrLocked) {
 		return errors.New("profile is busy; wait for sync and try again")
@@ -409,11 +428,7 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 			return errors.New("initial download incomplete, retry setup before enabling uploads")
 		}
 	}
-	if err := s.manager.Ensure(ctx, saved.ProfileDir, saved.RegistryDir, saved.Request.mode(), req.AtLogin); err != nil {
-		return err
-	}
-	saved.Complete = true
-	return privatefs.WriteJSON(s.recordPath(), saved)
+	return nil
 }
 
 func (s *Setup) canEdit(saved record) bool {
@@ -478,24 +493,29 @@ func (s *Setup) Status(ctx context.Context) Status {
 		view.Draft = &saved.Request
 	}
 	if saved.Prepared {
-		view.Stage = "service"
-		view.Sync, err = daemon.Inspect(ctx, saved.ProfileDir, s.engine)
-		if err != nil {
-			view.Message = "Profile status unavailable. Check the user service and Grove recovery status."
-		}
-		if profile := view.Sync.Profile; profile != nil {
-			view.RecoveryPath = profile.RecoveryPath
-			view.ConflictPaths = profile.ConflictPaths
-		}
-		view.Service, err = s.manager.State(ctx, saved.ProfileDir, saved.RegistryDir, saved.Request.mode())
-		if err != nil {
-			view.Message = "Could not read the Grove user service."
-		}
+		s.readServiceStatus(ctx, saved, &view)
 	}
 	if saved.Complete {
 		view.Stage = "ready"
 	}
 	return view
+}
+
+func (s *Setup) readServiceStatus(ctx context.Context, saved record, view *Status) {
+	var err error
+	view.Stage = "service"
+	view.Sync, err = daemon.Inspect(ctx, saved.ProfileDir, s.engine)
+	if err != nil {
+		view.Message = "Profile status unavailable. Check the user service and Grove recovery status."
+	}
+	if profile := view.Sync.Profile; profile != nil {
+		view.RecoveryPath = profile.RecoveryPath
+		view.ConflictPaths = profile.ConflictPaths
+	}
+	view.Service, err = s.manager.State(ctx, saved.ProfileDir, saved.RegistryDir, saved.Request.mode())
+	if err != nil {
+		view.Message = "Could not read the Grove user service."
+	}
 }
 
 func overlaps(first, second string) bool {

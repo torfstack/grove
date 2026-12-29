@@ -40,6 +40,10 @@ func TestLaunchdUnknownOrMismatchedJob(t *testing.T) {
 	}
 	for name, output := range map[string][]byte{
 		"unknown layout":        []byte("service is running\n"),
+		"duplicate state":       []byte(strings.Replace(string(valid), "state = running", "state = running\nstate = running", 1)),
+		"duplicate path":        []byte(strings.Replace(string(valid), "path = ", "path = /other\npath = ", 1)),
+		"duplicate program":     []byte(strings.Replace(string(valid), "program = ", "program = /other\nprogram = ", 1)),
+		"duplicate arguments":   []byte(strings.Replace(string(valid), "arguments = {", "arguments = {\n}\narguments = {", 1)),
 		"wrong label":           valid,
 		"unknown state":         []byte(strings.Replace(string(valid), "state = running", "state = maybe", 1)),
 		"missing program":       []byte(strings.Replace(string(valid), "\tprogram = /Applications/Grove.app/Contents/Helpers/groved\n", "", 1)),

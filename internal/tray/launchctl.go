@@ -35,13 +35,20 @@ func parseLaunchctlJob(output []byte, label string) (launchdJob, error) {
 	}
 
 	job := launchdJob{Target: target, Label: label}
-	var sawState, sawPath, sawProgram, sawArguments bool
+	if err := job.parseBody(lines[1:]); err != nil {
+		return launchdJob{}, err
+	}
+	return job, nil
+}
+
+func (job *launchdJob) parseBody(lines []string) error {
 	depth := 1
-	for i := 1; i < len(lines); i++ {
-		line := strings.TrimSpace(strings.TrimSuffix(lines[i], "\r"))
+	for len(lines) > 0 {
+		line := strings.TrimSpace(strings.TrimSuffix(lines[0], "\r"))
+		lines = lines[1:]
 		if depth == 0 {
 			if line != "" {
-				return launchdJob{}, fmt.Errorf("unexpected launchctl trailing data")
+				return fmt.Errorf("unexpected launchctl trailing data")
 			}
 			continue
 		}
@@ -49,80 +56,85 @@ func parseLaunchctlJob(output []byte, label string) (launchdJob, error) {
 			depth--
 			continue
 		}
-		if depth != 1 {
-			if strings.HasSuffix(line, " = {") {
-				depth++
-			}
-			continue
-		}
-		if line != "arguments = {" && strings.HasSuffix(line, " = {") {
+		if strings.HasSuffix(line, " = {") && (depth != 1 || line != "arguments = {") {
 			depth++
 			continue
 		}
-		if strings.HasPrefix(line, "state = ") {
-			if sawState {
-				return launchdJob{}, fmt.Errorf("duplicate launchctl state")
-			}
-			job.State = strings.TrimPrefix(line, "state = ")
-			switch job.State {
-			case "running", "not running", "waiting", "exited", "spawn scheduled", "throttled", "uninitialized":
-			default:
-				return launchdJob{}, fmt.Errorf("unknown launchctl state")
-			}
-			sawState = true
+		if depth != 1 {
 			continue
 		}
-		if strings.HasPrefix(line, "program = ") {
-			if sawProgram {
-				return launchdJob{}, fmt.Errorf("duplicate launchctl program")
+		if line == "arguments = {" {
+			if job.Arguments != nil {
+				return fmt.Errorf("duplicate launchctl arguments")
 			}
-			job.Program = strings.TrimPrefix(line, "program = ")
-			if job.Program == "" {
-				return launchdJob{}, fmt.Errorf("empty launchctl program")
+			var err error
+			job.Arguments, lines, err = parseLaunchArguments(lines)
+			if err != nil {
+				return err
 			}
-			sawProgram = true
-			continue
-		}
-		if strings.HasPrefix(line, "path = ") {
-			if sawPath {
-				return launchdJob{}, fmt.Errorf("duplicate launchctl path")
-			}
-			job.Path = strings.TrimPrefix(line, "path = ")
-			if job.Path == "" {
-				return launchdJob{}, fmt.Errorf("empty launchctl path")
-			}
-			sawPath = true
-			continue
-		}
-		if line != "arguments = {" {
-			continue
-		}
-		if sawArguments {
-			return launchdJob{}, fmt.Errorf("duplicate launchctl arguments")
-		}
-		sawArguments = true
-		closed := false
-		for i++; i < len(lines); i++ {
-			argumentLine := strings.TrimSuffix(lines[i], "\r")
-			argument := strings.TrimSpace(argumentLine)
-			if argument == "}" {
-				closed = true
-				break
-			}
-			argument = strings.TrimLeft(argumentLine, "\t ")
-			if argument == "" || strings.TrimSpace(argument) != argument {
-				return launchdJob{}, fmt.Errorf("invalid launchctl argument")
-			}
-			job.Arguments = append(job.Arguments, argument)
-		}
-		if !closed {
-			return launchdJob{}, fmt.Errorf("unterminated launchctl arguments")
+		} else if err := job.parseField(line); err != nil {
+			return err
 		}
 	}
-	if depth != 0 || !sawState || !sawPath || !sawProgram || !sawArguments || len(job.Arguments) == 0 || job.Arguments[0] != job.Program {
-		return launchdJob{}, fmt.Errorf("incomplete launchctl job")
+	if depth != 0 || job.State == "" || job.Path == "" || job.Program == "" || len(job.Arguments) == 0 || job.Arguments[0] != job.Program {
+		return fmt.Errorf("incomplete launchctl job")
 	}
-	return job, nil
+	return nil
+}
+
+func (job *launchdJob) parseField(line string) error {
+	if strings.HasPrefix(line, "state = ") {
+		if job.State != "" {
+			return fmt.Errorf("duplicate launchctl state")
+		}
+		job.State = strings.TrimPrefix(line, "state = ")
+		switch job.State {
+		case "running", "not running", "waiting", "exited", "spawn scheduled", "throttled", "uninitialized":
+		default:
+			return fmt.Errorf("unknown launchctl state")
+		}
+
+		return nil
+	}
+	if strings.HasPrefix(line, "program = ") {
+		if job.Program != "" {
+			return fmt.Errorf("duplicate launchctl program")
+		}
+		job.Program = strings.TrimPrefix(line, "program = ")
+		if job.Program == "" {
+			return fmt.Errorf("empty launchctl program")
+		}
+
+		return nil
+	}
+	if strings.HasPrefix(line, "path = ") {
+		if job.Path != "" {
+			return fmt.Errorf("duplicate launchctl path")
+		}
+		job.Path = strings.TrimPrefix(line, "path = ")
+		if job.Path == "" {
+			return fmt.Errorf("empty launchctl path")
+		}
+
+		return nil
+	}
+	return nil
+}
+
+func parseLaunchArguments(lines []string) ([]string, []string, error) {
+	args := []string{}
+	for i, line := range lines {
+		raw := strings.TrimSuffix(line, "\r")
+		if strings.TrimSpace(raw) == "}" {
+			return args, lines[i+1:], nil
+		}
+		arg := strings.TrimLeft(raw, "\t ")
+		if arg == "" || strings.TrimSpace(arg) != arg {
+			return nil, nil, fmt.Errorf("invalid launchctl argument")
+		}
+		args = append(args, arg)
+	}
+	return nil, nil, fmt.Errorf("unterminated launchctl arguments")
 }
 
 func launchdServiceNotFound(output []byte, label string, uid uint32) bool {

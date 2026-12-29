@@ -95,13 +95,7 @@ func (s *Setup) Disconnect(ctx context.Context, reviewed Account, confirmed bool
 			return err
 		}
 		defer func() { err = errors.Join(err, token.Close()) }()
-		if reviewed != current {
-			return errors.New("account changed, review before disconnecting")
-		}
-		if err = ctx.Err(); err != nil {
-			return err
-		}
-		if err = m.stopAccount(ctx, saved); err != nil {
+		if err := m.stopReviewedAccount(ctx, saved, reviewed, current); err != nil {
 			return err
 		}
 	}
@@ -120,20 +114,34 @@ func (s *Setup) Disconnect(ctx context.Context, reviewed Account, confirmed bool
 			return err
 		}
 	}
-	if _, err = os.Lstat(m.configPath); !errors.Is(err, os.ErrNotExist) {
+	return s.removeStoppedAccount(m, saved, path)
+}
+
+func (m *Systemd) stopReviewedAccount(ctx context.Context, saved record, reviewed, current Account) error {
+	if reviewed != current {
+		return errors.New("account changed, review before disconnecting")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return m.stopAccount(ctx, saved)
+}
+
+func (s *Setup) removeStoppedAccount(m *Systemd, saved record, path string) error {
+	if _, err := os.Lstat(m.configPath); !errors.Is(err, os.ErrNotExist) {
 		cfg, loadErr := daemon.LoadConfig(m.configPath)
 		if loadErr != nil || !cfg.Desktop || cfg.ProfileDir != saved.ProfileDir || cfg.RegistryDir != saved.RegistryDir || !m.matchesFiles(saved.ProfileDir, saved.RegistryDir, cfg.Mode) {
 			return errors.New("cannot verify stopped service configuration")
 		}
 	}
-	if err = removeAccountFile(m.configPath); err != nil {
+	if err := removeAccountFile(m.configPath); err != nil {
 		return err
 	}
-	if err = removeAccountFile(path); err != nil {
+	if err := removeAccountFile(path); err != nil {
 		return err
 	}
 	var id [16]byte
-	if _, err = rand.Read(id[:]); err != nil {
+	if _, err := rand.Read(id[:]); err != nil {
 		return errors.New("cannot create new desktop connection")
 	}
 	return privatefs.WriteJSON(s.recordPath(), record{Generation: hex.EncodeToString(id[:]), RegistryDir: saved.RegistryDir})

@@ -330,7 +330,8 @@ func TestTrayProcessDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := waitChild(t, c); err != nil {
-		t.Fatal(err)
+		data, _ := os.ReadFile(c.log)
+		t.Fatalf("tray exit after SIGTERM: %v %s", err, data)
 	}
 	active, err := privatefs.ProbeLease(filepath.Join(profile, "daemon.lock"))
 	if err != nil || !active {
