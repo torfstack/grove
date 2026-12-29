@@ -11,7 +11,7 @@ case "$1" in
         ;;
     fedora)
         bash -ec "$build"
-        rpm -U dist/*.rpm
+        dnf install -y dist/*.rpm
         plugins=/usr/lib64/qt6/plugins/kf6
         remove=(rpm -e)
         ;;
@@ -25,7 +25,7 @@ case "$1" in
 esac
 test -x /usr/lib/grove/grove-files
 test -s /usr/share/nautilus-python/extensions/grove.py
-for plugin in "$plugins/overlayicon/groveoverlay.so" "$plugins/kfileitemaction/groveactions.so"; do
+for plugin in "$plugins/overlayicon/libgroveoverlay.so" "$plugins/kfileitemaction/libgroveactions.so"; do
     test -s "$plugin"
     deps=$(ldd "$plugin")
     [[ $deps != *"not found"* ]]
@@ -34,5 +34,5 @@ done
 test -x /usr/bin/grove-desktop
 test ! -e /usr/lib/grove/grove-files
 test ! -e /usr/share/nautilus-python/extensions/grove.py
-test ! -e "$plugins/overlayicon/groveoverlay.so"
-test ! -e "$plugins/kfileitemaction/groveactions.so"
+test ! -e "$plugins/overlayicon/libgroveoverlay.so"
+test ! -e "$plugins/kfileitemaction/libgroveactions.so"
