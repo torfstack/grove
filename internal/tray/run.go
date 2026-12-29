@@ -230,16 +230,23 @@ func (r *trayLoop) loop(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			r.controlActive = false
-			if controlErr != nil {
-				r.controlError = "service action failed or outcome unknown"
-			}
-			if err := r.publish(); err != nil {
+			if err := r.finishControl(controlErr); err != nil {
 				return err
 			}
-			r.requestRefresh()
 		}
 	}
+	return nil
+}
+
+func (r *trayLoop) finishControl(controlErr error) error {
+	r.controlActive = false
+	if controlErr != nil {
+		r.controlError = "service action failed or outcome unknown"
+	}
+	if err := r.publish(); err != nil {
+		return err
+	}
+	r.requestRefresh()
 	return nil
 }
 
