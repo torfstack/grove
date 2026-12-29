@@ -216,31 +216,42 @@ func BuildDeletionResolutionPlan(remote Snapshot, local []LocalEntry, state Stat
 	return Plan{}, errors.New("remote deletion conflict identity is missing")
 }
 
+func (conflict Conflict) restorationBaseline() []Completed {
+	if conflict.Deletion {
+		return conflict.DeletionSubtree
+	}
+	return []Completed{conflict.Baseline}
+}
+
+func (conflict Conflict) restorationEntries(local []LocalEntry) ([]LocalEntry, error) {
+	filtered := make([]LocalEntry, 0, len(local))
+	for _, entry := range local {
+		if conflict.Deletion && containsPath(conflict.Path, entry.Path) {
+			return nil, errors.New("local deletion conflict path reappeared during restoration")
+		}
+		if !conflict.Deletion && entry.Path == conflict.Path {
+			if entry.Kind != "file" || entry.SHA256 != conflict.LocalSHA256 || entry.Size != conflict.LocalSize {
+				return nil, errors.New("local conflict candidate changed during restoration")
+			}
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	for _, entry := range conflict.restorationBaseline() {
+		if entry.RemoteID != "" {
+			filtered = append(filtered, LocalEntry{Path: entry.Path, Kind: entry.Kind, SHA256: entry.SHA256, Size: entry.Size})
+		}
+	}
+	return filtered, nil
+}
+
 func BuildRestorationPlan(remote Snapshot, local []LocalEntry, state State) (Plan, error) {
-	synthetic := append([]LocalEntry(nil), local...)
+	synthetic := local
 	for _, conflict := range state.Conflicts {
-		filtered := make([]LocalEntry, 0, len(synthetic))
-		for _, entry := range synthetic {
-			if conflict.Deletion && containsPath(conflict.Path, entry.Path) {
-				return Plan{}, errors.New("local deletion conflict path reappeared during restoration")
-			}
-			if !conflict.Deletion && entry.Path == conflict.Path {
-				if entry.Kind != "file" || entry.SHA256 != conflict.LocalSHA256 || entry.Size != conflict.LocalSize {
-					return Plan{}, errors.New("local conflict candidate changed during restoration")
-				}
-				continue
-			}
-			filtered = append(filtered, entry)
-		}
-		synthetic = filtered
-		baselines := []Completed{conflict.Baseline}
-		if conflict.Deletion {
-			baselines = conflict.DeletionSubtree
-		}
-		for _, entry := range baselines {
-			if entry.RemoteID != "" {
-				synthetic = append(synthetic, LocalEntry{Path: entry.Path, Kind: entry.Kind, SHA256: entry.SHA256, Size: entry.Size})
-			}
+		var err error
+		synthetic, err = conflict.restorationEntries(synthetic)
+		if err != nil {
+			return Plan{}, err
 		}
 	}
 	plan, err := BuildPlan(remote, synthetic, state)
@@ -255,11 +266,7 @@ func BuildRestorationPlan(remote Snapshot, local []LocalEntry, state State) (Pla
 				break
 			}
 		}
-		baselines := []Completed{conflict.Baseline}
-		if conflict.Deletion {
-			baselines = conflict.DeletionSubtree
-		}
-		plan.Operations = withoutSubtreeOperations(plan.Operations, baselines, paths...)
+		plan.Operations = withoutSubtreeOperations(plan.Operations, conflict.restorationBaseline(), paths...)
 	}
 	return plan, nil
 }

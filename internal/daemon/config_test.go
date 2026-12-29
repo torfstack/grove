@@ -249,3 +249,32 @@ func TestBandwidthConfig(t *testing.T) {
 		t.Fatal("accepted desktop setting on a standalone schedule")
 	}
 }
+
+func TestDesktopConfigFields(t *testing.T) {
+	profile, registry := t.TempDir(), t.TempDir()
+	base := strings.TrimSuffix(configText(profile, "download", "1s"), "}")
+	withRegistry := base + fmt.Sprintf(`,"registry_dir":%q`, registry)
+	desktop := withRegistry + `,"desktop":true`
+	valid := desktop + `,"paused":true,"request_id":9,"upload_kib_s":10,"download_kib_s":20}`
+	cfg, err := LoadConfig(writeConfig(t, valid))
+	if err != nil || !cfg.Desktop || !cfg.Paused || cfg.RequestID != 9 || cfg.Limits.UploadKiB != 10 || cfg.Limits.DownloadKiB != 20 {
+		t.Fatalf("valid desktop settings lost: %+v %v", cfg, err)
+	}
+	for _, tc := range []struct{ prefix, extra, field string }{
+		{base, `"desktop":true`, "desktop"},
+		{withRegistry, `"desktop":false`, "desktop"},
+		{withRegistry, `"paused":false`, "paused"},
+		{withRegistry, `"request_id":1`, "request_id"},
+		{desktop, `"watch_local":true`, "desktop"},
+		{desktop, `"remote_poll_interval":"10s"`, "desktop"},
+		{desktop, `"paused":null`, "paused"},
+		{desktop, `"request_id":null`, "request_id"},
+		{desktop, `"request_id":-1`, "request_id"},
+		{desktop, `"request_id":"private"`, "request_id"},
+	} {
+		got, err := LoadConfig(writeConfig(t, tc.prefix+","+tc.extra+"}"))
+		if err == nil || err.Error() != configError(tc.field).Error() || got != (Config{}) {
+			t.Errorf("expected safe %s rejection for %s, got %v", tc.field, tc.extra, err)
+		}
+	}
+}

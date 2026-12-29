@@ -2,7 +2,7 @@
 
 ## Coding guidelines and enforcement
 
-[Issue 99](https://github.com/torfstack/grove/issues/99) covers the [contributor guide](CODING.md), [lint audit](decisions/0051-coding-checks.md) and CI checks for default and Linux desktop builds. Run `mise run lint` and, with native Linux dependencies, `mise run lint-desktop`. Complexity limits and JavaScript linting remain deferred.
+[Issue 99](https://github.com/torfstack/grove/issues/99) covers the [contributor guide](CODING.md), [lint audit](decisions/0051-coding-checks.md) and CI checks for default and Linux desktop builds. Run `mise run lint` and, with native Linux dependencies, `mise run lint-desktop`. [Issue 101](https://github.com/torfstack/grove/issues/101) adds [coverage and maintainability reports](CODING.md#coverage-and-maintainability), targeted Go checks and ESLint. The first refactors simplify fixture dispatch, daemon configuration and conflict restoration. The [baseline and follow-ups](decisions/0052-maintainability.md) prioritize journal validation next.
 
 ## Initial Drive latency
 

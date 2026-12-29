@@ -25,13 +25,17 @@ mise run test
 mise run test-race
 mise run vet
 mise run lint
+mise run metrics
+mise run coverage
 ```
 
 Formatting uses `mise run fmt` (gofmt). The pinned golangci-lint checks formatting,
 unchecked errors, suspicious code, unused code, and ineffective assignments.
 Its explicit rule set in `.golangci.yml` includes tests and protects engine import boundaries.
-The lint task also runs actionlint and ShellCheck. On Linux with native Wails
-dependencies, run `mise run lint-desktop` as well. See the [coding guide](docs/CODING.md).
+Lint also runs actionlint, ShellCheck and ESLint. The first run installs locked
+JavaScript tools with npm. Metrics compares production functions with the base
+revision. Coverage reports statement totals by package. For Linux with native
+Wails dependencies, see the [desktop checks and comparison commands](docs/CODING.md#coverage-and-maintainability).
 
 See the [test command table](docs/TESTBED.md#test-commands) for opt-in desktop,
 service, reliability, package and live Drive checks.

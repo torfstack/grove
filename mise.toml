@@ -1,4 +1,5 @@
 [tools]
+node = "26.15.1"
 actionlint = "1.7.9"
 shellcheck = "0.11.0"
 go = "1.27.2"
@@ -8,16 +9,25 @@ act = "0.2.99"
 
 [tasks.fmt]
 description = "Format Go source"
-run = "gofmt -w cmd internal tests"
+run = "gofmt -w cmd internal tests .github/metrics"
 
 [tasks.vet]
 description = "Check Go code with vet"
 run = "go vet ./..."
 
+[tasks.install-js-lint]
+description = "Install the locked ESLint tools"
+sources = [".github/js/package.json", ".github/js/package-lock.json"]
+outputs = [".github/js/node_modules/.bin/eslint"]
+run = "npm ci --prefix .github/js --ignore-scripts --no-audit --no-fund"
+
 [tasks.lint]
+depends = ["install-js-lint"]
 description = "Check Go, shell scripts and GitHub workflows"
 run = [
-  "golangci-lint run --config .golangci.yml ./...",
+  "golangci-lint run --config .golangci.yml ./... ./.github/metrics",
+  "bash .github/lint-js.sh",
+  "shellcheck --severity=warning .github/lint-js.sh",
   "actionlint -shellcheck='' -pyflakes=''",
   "find contrib tests -type f -name '*.sh' -exec shellcheck --severity=warning {} +",
 ]
@@ -26,9 +36,25 @@ run = [
 description = "Lint the Linux desktop build with native Wails dependencies"
 run = "golangci-lint run --config .golangci.yml --build-tags=grove_desktop ./..."
 
+[tasks.metrics]
+description = "Reject production maintainability regressions against the base"
+run = "python3 .github/quality.py --metrics"
+
+[tasks.metrics-desktop]
+description = "Compare maintainability including tagged desktop code"
+run = "python3 .github/quality.py --metrics --desktop"
+
 [tasks.test]
 description = "Run offline tests"
 run = "go test ./..."
+
+[tasks.coverage]
+description = "Run offline tests and summarize Go statement coverage"
+run = "python3 .github/quality.py"
+
+[tasks.coverage-desktop]
+description = "Measure tagged Linux desktop packages separately"
+run = "python3 .github/quality.py --desktop"
 
 [tasks.bench]
 description = "Benchmark offline sync on flat and nested trees"
@@ -46,6 +72,8 @@ run = "bash tests/guest/run.sh"
 description = "Test GitHub Actions job selection with local Git and act"
 run = [
   "python3 .github/test_changes.py",
+  "python3 -B .github/test_quality.py",
+  "go test ./.github/metrics",
   "python3 -B .github/test_workflows.py",
 ]
 

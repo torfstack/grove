@@ -525,3 +525,38 @@ func TestBuildTwoWayPlanDoesNotAutoResolveMultiCandidateConflict(t *testing.T) {
 		t.Fatalf("multi-candidate conflict was auto-resolved: plan=%+v err=%v", plan, err)
 	}
 }
+
+func TestRestorationRejectsLocalChanges(t *testing.T) {
+	conflict := Conflict{Path: "doc", LocalSHA256: "original", LocalSize: 3}
+	for _, entry := range []LocalEntry{
+		{Path: "doc", Kind: "file", Size: 3, SHA256: "changed"},
+		{Path: "doc", Kind: "file", Size: 4, SHA256: "original"},
+		{Path: "doc", Kind: "folder", Size: 3, SHA256: "original"},
+	} {
+		plan, err := BuildRestorationPlan(Snapshot{}, []LocalEntry{entry}, State{Conflicts: []Conflict{conflict}})
+		if err == nil || err.Error() != "local conflict candidate changed during restoration" || len(plan.Operations) != 0 {
+			t.Fatalf("changed candidate: %v %v", plan, err)
+		}
+	}
+	conflict.Deletion = true
+	for _, path := range []string{"doc", "doc/new"} {
+		plan, err := BuildRestorationPlan(Snapshot{}, []LocalEntry{{Path: path}}, State{Conflicts: []Conflict{conflict}})
+		if err == nil || err.Error() != "local deletion conflict path reappeared during restoration" || len(plan.Operations) != 0 {
+			t.Fatalf("reappeared path: %v %v", plan, err)
+		}
+	}
+}
+
+func TestRestorationKeepsUnrelatedDownload(t *testing.T) {
+	doc := Entry{Path: "doc", Remote: file("a", "doc")}
+	other := Entry{Path: "other", Remote: file("b", "other")}
+	baseline := completedEntry(doc, "original")
+	doc.Remote.Version = "2"
+	local := []LocalEntry{{Path: "doc", Kind: "file", SHA256: "edited", Size: 3}}
+	state := State{Completed: []Completed{baseline}, Conflicts: []Conflict{{Path: "doc", RemoteID: "a", Baseline: baseline, LocalSHA256: "edited", LocalSize: 3}}}
+	remote := Snapshot{Entries: []Entry{doc, other}}
+	plan, err := BuildRestorationPlan(remote, local, state)
+	if err != nil || len(plan.Operations) != 1 || plan.Operations[0].Kind != OpDownload || plan.Operations[0].Entry.Path != "other" || local[0].SHA256 != "edited" {
+		t.Fatalf("restoration affected unrelated work or changed local input: %+v %v", plan, err)
+	}
+}

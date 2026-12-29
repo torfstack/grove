@@ -4,6 +4,7 @@
 *.test
 *.prof
 /coverage.out
+/coverage-desktop.out
 /coverage.html
 
 # Local editor and agent state
@@ -31,3 +32,4 @@ Thumbs.db
 /groved
 /mise.local.toml
 /google_client_secret.json
+/.github/js/node_modules/

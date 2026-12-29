@@ -22,9 +22,12 @@ jobs:
     name: Linux checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      GROVE_QUALITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Test changed path detection
         run: python3 .github/test_changes.py
@@ -37,10 +40,12 @@ jobs:
           mise run fmt
           git diff --exit-code
           mise run lint
+      - name: Compare maintainability
+        run: mise run metrics
       - name: D-Bus protocol test prerequisite
         run: command -v dbus-daemon
-      - name: Tests
-        run: mise run test
+      - name: Offline tests and coverage
+        run: mise run coverage
       - name: Race tests
         run: mise run test-race
       - name: Build
@@ -51,13 +56,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev desktop-file-utils dpkg-dev python3-yaml
       - name: Lint Linux desktop
         run: mise run lint-desktop
+      - name: Compare desktop maintainability
+        run: mise run metrics-desktop
       - name: Test workflow job selection
         if: needs.changes.outputs.workflows != 'false'
         run: mise run test-ci
       - name: Build Linux desktop
         run: mise run build-desktop
       - name: Check desktop sign-in and session
-        run: mise exec -- go test -tags grove_desktop ./cmd/grove-desktop
+        run: mise run coverage-desktop
       - name: Verify Linux package layout
         run: |
           printf '%s\n' '{"installed":{"client_id":"test.apps.googleusercontent.com","client_secret":"fixture"}}' > "$RUNNER_TEMP/fixture.json"

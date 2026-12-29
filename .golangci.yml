@@ -12,7 +12,19 @@ linters:
     - gocritic
     - nolintlint
     - predeclared
+    - revive
+    - errorlint
   settings:
+    revive:
+      rules:
+        - name: error-return
+        - name: error-naming
+        - name: context-keys-type
+        - name: unexported-return
+    errorlint:
+      errorf: true
+      asserts: false
+      comparison: false
     depguard:
       rules:
         engine:
