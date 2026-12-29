@@ -48,6 +48,17 @@ func (e *executor) stageDownload(ctx context.Context, entry Entry, path string) 
 		}
 		return "", err
 	}
+	hash, err := e.writeDownload(ctx, entry, f)
+	if err != nil {
+		return "", err
+	}
+	if err = f.Close(); err != nil {
+		return "", errors.New("cannot close downloaded file")
+	}
+	return hash, nil
+}
+
+func (e *executor) writeDownload(ctx context.Context, entry Entry, f *os.File) (string, error) {
 	md5hash := md5.New()
 	sha := sha256.New()
 	counter := &countWriter{writer: io.MultiWriter(f, md5hash, sha)}
@@ -66,9 +77,6 @@ func (e *executor) stageDownload(ctx context.Context, entry Entry, path string) 
 	}
 	if err = f.Sync(); err != nil {
 		return "", errors.New("cannot sync downloaded file")
-	}
-	if err = f.Close(); err != nil {
-		return "", errors.New("cannot close downloaded file")
 	}
 	return hex.EncodeToString(sha.Sum(nil)), nil
 }

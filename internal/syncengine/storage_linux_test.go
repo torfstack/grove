@@ -97,7 +97,7 @@ func TestPublicationCrash(t *testing.T) {
 		}
 		defer func() { _ = root.Close() }()
 		api := downloader()
-		ex := executor{root: root, api: api, state: &State{Version: 2}}
+		ex := executor{root: root, api: api, state: &State{Version: 2}, anonymous: os.Getenv("GROVE_TEST_ANONYMOUS") == "1"}
 		ex.save = func() error {
 			p := ex.state.Pending
 			if p == nil && phase == "after" {
@@ -113,8 +113,11 @@ func TestPublicationCrash(t *testing.T) {
 		}
 		t.Fatal(ex.execute(t.Context(), Operation{Kind: OpDownload, Entry: Entry{Path: "file.txt", Remote: api.children[0]}}))
 	}
-	for _, phase := range []string{"before", "after"} {
-		t.Run(phase, func(t *testing.T) {
+	for _, tc := range []struct{ mode, phase string }{
+		{"named", "before"}, {"named", "after"}, {"anonymous", "before"}, {"anonymous", "after"},
+	} {
+		mode, phase := tc.mode, tc.phase
+		t.Run(mode+"/"+phase, func(t *testing.T) {
 			dir := t.TempDir()
 			dest := filepath.Join(dir, "destination")
 			exe, err := os.Executable()
@@ -124,6 +127,10 @@ func TestPublicationCrash(t *testing.T) {
 			cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestPublicationCrash$")
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "GROVE_TEST_CRASH_PHASE="+phase)
+			if mode == "anonymous" {
+				requireAnonymous(t, dir)
+				cmd.Env = append(cmd.Env, "GROVE_TEST_ANONYMOUS=1")
+			}
 			out, err := cmd.CombinedOutput()
 			if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 73 {
 				t.Fatalf("crash point missed: %v %s", err, out)
@@ -132,6 +139,14 @@ func TestPublicationCrash(t *testing.T) {
 			state, err := loadState(profile, Binding{})
 			if err != nil || state.Pending == nil || state.Pending.Phase != "verified" {
 				t.Fatalf("missing verified intent: %v", err)
+			}
+			if mode == "anonymous" && (state.Pending.TempPath != "" || state.Pending.TempIdentity == nil) {
+				t.Fatal("missing anonymous identity")
+			}
+			if mode == "anonymous" && phase == "before" {
+				if files, err := os.ReadDir(dest); err != nil || len(files) != 0 {
+					t.Fatal("anonymous stage survived exit")
+				}
 			}
 			root, err := os.OpenRoot(dest)
 			if err != nil {

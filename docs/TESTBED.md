@@ -1075,7 +1075,27 @@ The summary counted 1,151 calls in 7.009 s. A separate per-thread trace grouped 
 | Destination directories and files | 307 | 1.887 s |
 | Registry file and directory | 2 | 0.021 s |
 
-Each ordinary initial download records intent, the temporary file identity, verification and completion. Each profile replacement syncs the new state file and the directory after rename. That accounts for 808 calls across 101 downloads before setup and finalization. [Initial checkpoints](decisions/0047-initial-checkpoints.md) reduced serialization while preserving these recovery boundaries. Any proposal to reduce flushes needs crash tests at the affected boundaries.
+Each named initial download records intent, the temporary file identity, verification and completion. Each profile replacement syncs the new state file and the directory after rename. That accounts for 808 calls across 101 downloads before setup and finalization. [Initial checkpoints](decisions/0047-initial-checkpoints.md) reduced serialization while preserving these recovery boundaries.
+
+### Anonymous staging on Linux
+
+[Issue 95](https://github.com/torfstack/grove/issues/95) uses [unnamed files](decisions/0049-anonymous-download.md) on supporting Linux filesystems. Run the same [storage benchmark and trace](#reproduce-the-local-storage-cost) as above. On the same ext4 filesystem the three offline runs took 3.962, 3.968 and 3.989 s. The median fell from 7.047 to 3.968 s. The trace counted 646 sync calls, down from 1,151. Each unnamed file avoids two profile replacements and one temporary directory sync. The file contents, verified record, published directory entry and completion remain durable.
+
+A temporary test overlay disabled anonymous staging in the two control runs and varied the existing read window. Each trial used fresh local state and the same dedicated 101-file fixture. Each verified all local bytes with 205 requests and no retries or refreshes.
+
+| Staging in trial order | Read window | Initial time |
+| --- | ---: | ---: |
+| Named | 16 | 8.783 s |
+| Anonymous | 16 | 7.183 s |
+| Anonymous | 32 | 6.629 s |
+| Anonymous | 32 | 5.775 s |
+| Anonymous | 16 | 7.200 s |
+| Named | 16 | 8.448 s |
+| Anonymous | 16 | 6.488 s |
+
+These are samples from one host and network. Keep the 16-file default pending more evidence about the tradeoff between latency and wasted transfers after failure. The five-second goal remains open.
+
+Run `mise exec -- go test -v -run '^Test(AnonymousDownload|PublicationCrash|ActivityDownloadAndRetry)$' ./internal/syncengine`. On Linux, check that the anonymous cases ran on a supporting filesystem. The subprocess tests exit after the verified save and after publication before the completion save. Physical power loss remains untested.
 
 ### Comparing initial read windows
 

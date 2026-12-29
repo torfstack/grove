@@ -17,6 +17,7 @@ type executor struct {
 	remoteRoot    string
 	api           drive.API
 	reads         *mediaQueue
+	anonymous     bool
 	mutation      drive.SyncMutationAPI
 	resumeUploads bool
 	state         *State
@@ -97,6 +98,13 @@ func (e *executor) execute(ctx context.Context, op Operation) error {
 	}
 	if _, err := e.root.Lstat(entry.Path); !errors.Is(err, os.ErrNotExist) {
 		return errors.New("destination already exists or cannot be inspected")
+	}
+	if e.anonymous && op.Kind == OpDownload && len(op.Before) == 0 && entry.Remote.Size >= 0 && entry.Remote.Size <= maxBufferedFile {
+		handled, err := e.anonymousDownload(ctx, entry)
+		if handled || err != nil {
+			return err
+		}
+		e.anonymous = false
 	}
 	p := &Pending{Entry: entry, Phase: "intent", SelectionRevision: e.state.selectionRevision()}
 	if op.Kind == "download" {

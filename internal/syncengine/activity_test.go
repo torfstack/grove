@@ -9,11 +9,24 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/torfstack/grove/internal/drive"
 	"github.com/torfstack/grove/internal/privatefs"
 )
 
 func TestActivityDownloadAndRetry(t *testing.T) {
+	t.Run("default", func(t *testing.T) { checkActivityRetry(t, false) })
+	t.Run("named", func(t *testing.T) { checkActivityRetry(t, true) })
+}
+
+func checkActivityRetry(t *testing.T, named bool) {
 	s, opts, remote := httpService(t)
+	if named {
+		open := s.OpenAPI
+		s.OpenAPI = func(ctx context.Context, token, access string) (drive.API, func() error, error) {
+			api, closeSession, err := open(ctx, token, access)
+			return struct{ drive.API }{api}, closeSession, err
+		}
+	}
 	s.RecordActivity = true
 	remote.failDownloadID = "a"
 	if _, err := s.Run(t.Context(), opts); err == nil {
@@ -46,7 +59,10 @@ func TestActivityDownloadAndRetry(t *testing.T) {
 			got[a.Direction+"/"+a.Outcome+"/"+a.Reason] = true
 		}
 	}
-	for _, want := range []string{"download/failed/unverified", "download/completed/", "sync/skipped/unchanged", "recovery/completed/"} {
+	if named && !summary.RecoveryPending || got["recovery/completed/"] != summary.RecoveryPending {
+		t.Fatalf("recovery activity disagrees with pending work: %+v", rows)
+	}
+	for _, want := range []string{"download/failed/unverified", "download/completed/", "sync/skipped/unchanged"} {
 		if !got[want] {
 			t.Fatalf("missing %s in %+v", want, rows)
 		}
