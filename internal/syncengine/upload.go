@@ -52,30 +52,9 @@ func (e *executor) stageUpload(ctx context.Context, entry LocalEntry) (_ uploadS
 	if err := ctx.Err(); err != nil {
 		return uploadStage{}, err
 	}
-	if err := rootPath(e.root, entry.Path); err != nil {
-		return uploadStage{}, err
-	}
-	sourceInfo, err := e.root.Lstat(entry.Path)
-	if err != nil || !sourceInfo.Mode().IsRegular() || sourceInfo.Size() != entry.Size {
-		return uploadStage{}, errors.New("local upload source changed")
-	}
-	sourceIdentity, err := fileIdentity(sourceInfo)
+	source, sourceIdentity, err := e.openUploadSource(entry)
 	if err != nil {
 		return uploadStage{}, err
-	}
-	source, err := e.root.Open(entry.Path)
-	if err != nil {
-		return uploadStage{}, errors.New("cannot open local upload source")
-	}
-	openedInfo, err := source.Stat()
-	if err != nil || !openedInfo.Mode().IsRegular() || openedInfo.Size() != entry.Size {
-		_ = source.Close()
-		return uploadStage{}, errors.New("local upload source changed")
-	}
-	openedIdentity, err := fileIdentity(openedInfo)
-	if err != nil || openedIdentity != sourceIdentity {
-		_ = source.Close()
-		return uploadStage{}, errors.New("local upload source changed")
 	}
 	defer closeResult(source.Close, &retErr)
 	profileRoot, err := os.OpenRoot(e.profileDir)
@@ -124,6 +103,35 @@ func (e *executor) stageUpload(ctx context.Context, entry LocalEntry) (_ uploadS
 		return uploadStage{}, failedPrivately("local upload source changed while staging", err)
 	}
 	return uploadStage{Path: name, Identity: identity, SHA256: entry.SHA256, MD5: hex.EncodeToString(md5sum.Sum(nil)), Size: count}, nil
+}
+
+func (e *executor) openUploadSource(entry LocalEntry) (*os.File, FileIdentity, error) {
+	if err := rootPath(e.root, entry.Path); err != nil {
+		return nil, FileIdentity{}, err
+	}
+	sourceInfo, err := e.root.Lstat(entry.Path)
+	if err != nil || !sourceInfo.Mode().IsRegular() || sourceInfo.Size() != entry.Size {
+		return nil, FileIdentity{}, errors.New("local upload source changed")
+	}
+	sourceIdentity, err := fileIdentity(sourceInfo)
+	if err != nil {
+		return nil, FileIdentity{}, err
+	}
+	source, err := e.root.Open(entry.Path)
+	if err != nil {
+		return nil, FileIdentity{}, errors.New("cannot open local upload source")
+	}
+	openedInfo, err := source.Stat()
+	if err != nil || !openedInfo.Mode().IsRegular() || openedInfo.Size() != entry.Size {
+		_ = source.Close()
+		return nil, FileIdentity{}, errors.New("local upload source changed")
+	}
+	openedIdentity, err := fileIdentity(openedInfo)
+	if err != nil || openedIdentity != sourceIdentity {
+		_ = source.Close()
+		return nil, FileIdentity{}, errors.New("local upload source changed")
+	}
+	return source, sourceIdentity, nil
 }
 
 type contextReader struct {
