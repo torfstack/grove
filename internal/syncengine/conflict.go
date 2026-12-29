@@ -133,89 +133,18 @@ func validateConflicts(conflicts []Conflict, completed []Completed, requireStage
 	seenIDs := make(map[string]bool, len(conflicts))
 	seenPaths := make(map[string]bool, len(conflicts))
 	for _, c := range conflicts {
-		baseline, tracked := byID[c.RemoteID]
 		if !safeRelative(c.Path) || c.ID == "" || c.ID != conflictID(c) || seenIDs[c.ID] || seenPaths[c.Path] {
 			return errors.New("invalid pending conflict identity")
 		}
 		if c.Deletion {
-			if err := validateDeletionConflict(c, byID, requireStages); err != nil {
+			if err := validateDeletionSelection(c, byID, requireStages, seenPaths); err != nil {
 				return err
 			}
-			if c.SelectedSide != "" && c.SelectedSide != SideLocal && c.SelectedSide != SideCloud {
-				return errors.New("invalid pending conflict selection")
-			}
-			if c.SelectedCandidate != 0 {
-				return errors.New("deletion conflict cannot select a cloud revision ordinal")
-			}
 			seenIDs[c.ID] = true
-			for _, entry := range c.DeletionSubtree {
-				if seenPaths[entry.Path] {
-					return errors.New("overlapping pending conflict paths")
-				}
-				seenPaths[entry.Path] = true
-			}
 			continue
 		}
-		if c.Baseline.RemoteID != "" {
-			if !tracked || c.Baseline != baseline || c.Path != baseline.Path || baseline.Kind != "file" {
-				return errors.New("pending conflict does not match baseline")
-			}
-		} else if tracked {
-			return errors.New("new-file conflict unexpectedly has a baseline")
-		}
-		if !validHash(c.LocalSHA256, 32) || c.LocalSize < 0 || c.RemoteID == "" || c.RemoteVersion == "" || !validHash(c.RemoteMD5, 16) || c.RemoteSize < 0 {
-			return errors.New("invalid pending conflict fingerprint")
-		}
-		if requireStages && (!safeRelative(c.LocalStagePath) || !strings.HasPrefix(filepath.Base(c.LocalStagePath), ".grove-upload-") || c.LocalStageIdentity == nil || c.LocalStageIdentity.Inode == 0) {
-			return errors.New("invalid pending conflict candidate stages")
-		}
-		if c.CandidateSetVersion == 0 {
-			if len(c.CloudCandidates) != 0 {
-				return errors.New("unversioned conflict has cloud candidate set")
-			}
-			if requireStages && (!safeRelative(c.CloudStagePath) || !strings.HasPrefix(filepath.Base(c.CloudStagePath), ".grove-cloud-conflict-") || c.CloudStageIdentity == nil || c.CloudStageIdentity.Inode == 0 || !validHash(c.CloudSHA256, 32)) {
-				return errors.New("invalid pending conflict candidate stages")
-			}
-			if c.CloudRevisionID != "" && (!validHash(c.CloudMD5, 16) || c.CloudSize < 0) {
-				return errors.New("invalid pending cloud revision fingerprint")
-			}
-		} else if c.CandidateSetVersion != 1 || len(c.CloudCandidates) == 0 {
-			return errors.New("invalid cloud candidate set version")
-		} else {
-			seenRevisions := make(map[string]bool, len(c.CloudCandidates))
-			seenStages := make(map[string]bool, len(c.CloudCandidates))
-			for i, candidate := range c.CloudCandidates {
-				if candidate.RevisionID == "" || seenRevisions[candidate.RevisionID] || !validHash(candidate.MD5, 16) || !validHash(candidate.SHA256, 32) || candidate.Size < 0 || !safeRelative(candidate.StagePath) || !strings.HasPrefix(filepath.Base(candidate.StagePath), ".grove-cloud-conflict-") || seenStages[candidate.StagePath] || candidate.StageIdentity == nil || candidate.StageIdentity.Inode == 0 {
-					return errors.New("invalid cloud conflict candidate")
-				}
-				if candidate.ModifiedTime != "" {
-					if _, err := time.Parse(time.RFC3339Nano, candidate.ModifiedTime); err != nil {
-						return errors.New("invalid cloud candidate timestamp")
-					}
-				}
-				if i > 0 && !cloudCandidateLess(c.CloudCandidates[i-1], candidate) {
-					return errors.New("cloud conflict candidates are not in stable order")
-				}
-				seenRevisions[candidate.RevisionID] = true
-				seenStages[candidate.StagePath] = true
-			}
-			first := c.CloudCandidates[0]
-			if (c.CloudRevisionID != "" && c.CloudRevisionID != first.RevisionID) || (c.CloudMD5 != "" && c.CloudMD5 != first.MD5) || (c.CloudSize != 0 && c.CloudSize != first.Size) || (c.CloudSHA256 != "" && c.CloudSHA256 != first.SHA256) || (c.CloudStagePath != "" && c.CloudStagePath != first.StagePath) || (c.CloudStageIdentity != nil && *c.CloudStageIdentity != *first.StageIdentity) {
-				return errors.New("legacy cloud candidate fields disagree with candidate set")
-			}
-			if requireStages {
-				for _, candidate := range c.CloudCandidates {
-					if !validHash(candidate.SHA256, 32) {
-						return errors.New("invalid cloud candidate stage fingerprint")
-					}
-				}
-			}
-		}
-		if c.SelectedSide != "" && c.SelectedSide != SideLocal && c.SelectedSide != SideCloud {
-			return errors.New("invalid pending conflict selection")
-		}
-		if c.SelectedCandidate < 0 || (c.SelectedSide == SideLocal && c.SelectedCandidate != 0) || (c.SelectedSide == SideCloud && len(conflictCandidates(c)) > 0 && c.SelectedCandidate > len(conflictCandidates(c))) {
-			return fmt.Errorf("invalid selected conflict candidate ordinal %d", c.SelectedCandidate)
+		if err := validateFileConflict(c, byID, requireStages); err != nil {
+			return err
 		}
 		seenIDs[c.ID] = true
 		seenPaths[c.Path] = true
@@ -223,6 +152,102 @@ func validateConflicts(conflicts []Conflict, completed []Completed, requireStage
 	return nil
 }
 
+func validateDeletionSelection(c Conflict, byID map[string]Completed, requireStages bool, seenPaths map[string]bool) error {
+	if err := validateDeletionConflict(c, byID, requireStages); err != nil {
+		return err
+	}
+	if c.SelectedSide != "" && c.SelectedSide != SideLocal && c.SelectedSide != SideCloud {
+		return errors.New("invalid pending conflict selection")
+	}
+	if c.SelectedCandidate != 0 {
+		return errors.New("deletion conflict cannot select a cloud revision ordinal")
+	}
+	for _, entry := range c.DeletionSubtree {
+		if seenPaths[entry.Path] {
+			return errors.New("overlapping pending conflict paths")
+		}
+		seenPaths[entry.Path] = true
+	}
+	return nil
+
+}
+
+func validateFileConflict(c Conflict, byID map[string]Completed, requireStages bool) error {
+	baseline, tracked := byID[c.RemoteID]
+	if c.Baseline.RemoteID != "" {
+		if !tracked || c.Baseline != baseline || c.Path != baseline.Path || baseline.Kind != "file" {
+			return errors.New("pending conflict does not match baseline")
+		}
+	} else if tracked {
+		return errors.New("new-file conflict unexpectedly has a baseline")
+	}
+	if !validHash(c.LocalSHA256, 32) || c.LocalSize < 0 || c.RemoteID == "" || c.RemoteVersion == "" || !validHash(c.RemoteMD5, 16) || c.RemoteSize < 0 {
+		return errors.New("invalid pending conflict fingerprint")
+	}
+	if requireStages && (!safeRelative(c.LocalStagePath) || !strings.HasPrefix(filepath.Base(c.LocalStagePath), ".grove-upload-") || c.LocalStageIdentity == nil || c.LocalStageIdentity.Inode == 0) {
+		return errors.New("invalid pending conflict candidate stages")
+	}
+	if err := validateCloudSet(c, requireStages); err != nil {
+		return err
+	}
+	if c.SelectedSide != "" && c.SelectedSide != SideLocal && c.SelectedSide != SideCloud {
+		return errors.New("invalid pending conflict selection")
+	}
+	if c.SelectedCandidate < 0 || (c.SelectedSide == SideLocal && c.SelectedCandidate != 0) || (c.SelectedSide == SideCloud && len(conflictCandidates(c)) > 0 && c.SelectedCandidate > len(conflictCandidates(c))) {
+		return fmt.Errorf("invalid selected conflict candidate ordinal %d", c.SelectedCandidate)
+	}
+	return nil
+
+}
+
+func validateCloudSet(c Conflict, requireStages bool) error {
+	if c.CandidateSetVersion == 0 {
+		if len(c.CloudCandidates) != 0 {
+			return errors.New("unversioned conflict has cloud candidate set")
+		}
+		if requireStages && (!safeRelative(c.CloudStagePath) || !strings.HasPrefix(filepath.Base(c.CloudStagePath), ".grove-cloud-conflict-") || c.CloudStageIdentity == nil || c.CloudStageIdentity.Inode == 0 || !validHash(c.CloudSHA256, 32)) {
+			return errors.New("invalid pending conflict candidate stages")
+		}
+		if c.CloudRevisionID != "" && (!validHash(c.CloudMD5, 16) || c.CloudSize < 0) {
+			return errors.New("invalid pending cloud revision fingerprint")
+		}
+		return nil
+	}
+	if c.CandidateSetVersion != 1 || len(c.CloudCandidates) == 0 {
+		return errors.New("invalid cloud candidate set version")
+	}
+	if err := validateCloudCandidates(c.CloudCandidates); err != nil {
+		return err
+	}
+	first := c.CloudCandidates[0]
+	if (c.CloudRevisionID != "" && c.CloudRevisionID != first.RevisionID) || (c.CloudMD5 != "" && c.CloudMD5 != first.MD5) || (c.CloudSize != 0 && c.CloudSize != first.Size) || (c.CloudSHA256 != "" && c.CloudSHA256 != first.SHA256) || (c.CloudStagePath != "" && c.CloudStagePath != first.StagePath) || (c.CloudStageIdentity != nil && *c.CloudStageIdentity != *first.StageIdentity) {
+		return errors.New("legacy cloud candidate fields disagree with candidate set")
+	}
+	return nil
+
+}
+
+func validateCloudCandidates(candidates []CloudCandidate) error {
+	seenRevisions := make(map[string]bool, len(candidates))
+	seenStages := make(map[string]bool, len(candidates))
+	for i, candidate := range candidates {
+		if candidate.RevisionID == "" || seenRevisions[candidate.RevisionID] || !validHash(candidate.MD5, 16) || !validHash(candidate.SHA256, 32) || candidate.Size < 0 || !safeRelative(candidate.StagePath) || !strings.HasPrefix(filepath.Base(candidate.StagePath), ".grove-cloud-conflict-") || seenStages[candidate.StagePath] || candidate.StageIdentity == nil || candidate.StageIdentity.Inode == 0 {
+			return errors.New("invalid cloud conflict candidate")
+		}
+		if candidate.ModifiedTime != "" {
+			if _, err := time.Parse(time.RFC3339Nano, candidate.ModifiedTime); err != nil {
+				return errors.New("invalid cloud candidate timestamp")
+			}
+		}
+		if i > 0 && !cloudCandidateLess(candidates[i-1], candidate) {
+			return errors.New("cloud conflict candidates are not in stable order")
+		}
+		seenRevisions[candidate.RevisionID] = true
+		seenStages[candidate.StagePath] = true
+	}
+	return nil
+
+}
 func validateDeletionConflict(c Conflict, completed map[string]Completed, requireStages bool) error {
 	if !requireStages || c.Baseline.RemoteID == "" || c.RemoteID != c.Baseline.RemoteID || c.Path != c.Baseline.Path || !reflect.DeepEqual(completed[c.RemoteID], c.Baseline) || len(c.DeletionSubtree) == 0 {
 		return errors.New("invalid deletion conflict baseline")
@@ -230,6 +255,13 @@ func validateDeletionConflict(c Conflict, completed map[string]Completed, requir
 	if c.LocalSHA256 != "" || c.LocalSize != 0 || c.LocalStagePath != "" || c.LocalStageIdentity != nil || c.CloudStagePath != "" || c.CloudStageIdentity != nil || c.CloudSHA256 != "" || c.CloudRevisionID != "" || c.CloudMD5 != "" || c.CloudSize != 0 || c.CandidateSetVersion != 0 || len(c.CloudCandidates) != 0 || c.RemoteVersion == "" {
 		return errors.New("deletion conflict contains content candidates")
 	}
+	if err := validateDeletedEntries(c, completed); err != nil {
+		return err
+	}
+	return validateLiveDeletionEntries(c)
+}
+
+func validateDeletedEntries(c Conflict, completed map[string]Completed) error {
 	seenIDs, seenPaths := map[string]bool{}, map[string]bool{}
 	rootSeen := false
 	for i, entry := range c.DeletionSubtree {
@@ -247,6 +279,11 @@ func validateDeletionConflict(c Conflict, completed map[string]Completed, requir
 	if !rootSeen {
 		return errors.New("deletion conflict subtree lacks its root")
 	}
+	return nil
+
+}
+
+func validateLiveDeletionEntries(c Conflict) error {
 	remoteIDs, remotePaths := map[string]bool{}, map[string]bool{}
 	remoteRoot := Completed{}
 	for i, entry := range c.DeletionRemoteSubtree {
@@ -277,4 +314,5 @@ func validateDeletionConflict(c Conflict, completed map[string]Completed, requir
 		}
 	}
 	return nil
+
 }

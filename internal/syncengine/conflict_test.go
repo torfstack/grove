@@ -287,3 +287,21 @@ func TestLoadStateAcceptsVersionedCloudCandidateSet(t *testing.T) {
 		t.Fatalf("candidate count = %d, want 1", field.Len())
 	}
 }
+
+func TestMoveMustAvoidBothDeletionPaths(t *testing.T) {
+	conflict := Conflict{Deletion: true, Path: "old", RemoteID: "folder", DeletionRemoteSubtree: []Completed{{Path: "renamed", RemoteID: "folder"}}}
+	for _, tc := range []struct {
+		path, id string
+		allowed  bool
+	}{
+		{"old/child", "other", false},
+		{"renamed/child", "other", false},
+		{"unrelated", "folder", false},
+		{"unrelated", "other", true},
+	} {
+		j := Journal{Operation: Operation{Kind: OpMove, Entry: Entry{Path: "new"}, Before: []Completed{{Path: tc.path, RemoteID: tc.id}}}}
+		if journalAllowsConflicts(&j, []Conflict{conflict}) != tc.allowed {
+			t.Errorf("path %q identity %q", tc.path, tc.id)
+		}
+	}
+}
