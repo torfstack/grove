@@ -13,32 +13,37 @@ import (
 
 func newRecovery(services Services) *cobra.Command {
 	cmd := &cobra.Command{Use: "recovery", Short: "Inspect, retry, or export interrupted uploads", Args: noArgs}
-	for _, name := range []string{"inspect", "retry"} {
-		name := name
-		sub := &cobra.Command{Use: name, Short: map[string]string{"inspect": "Inspect recorded recovery state offline", "retry": "Retry only the pending transaction"}[name], Args: noArgs}
-		var opts syncengine.Options
-		addProfileFlags(sub, &opts)
-		sub.RunE = func(command *cobra.Command, _ []string) error {
-			if err := requireProfileOptions(opts); err != nil {
-				return err
-			}
-			run := services.InspectRecovery
-			if name == "retry" {
-				run = services.RetryRecovery
-			}
-			if run == nil {
-				return errors.New("recovery service unavailable")
-			}
-			report, err := run(command.Context(), opts)
-			if err == nil || report.Pending {
-				if writeErr := writeRecoveryReport(command.OutOrStdout(), report); writeErr != nil {
-					return displayRecoveryError(writeErr)
-				}
-			}
-			return displayRecoveryError(err)
+	cmd.AddCommand(
+		newRecoveryReportCommand("inspect", "Inspect recorded recovery state offline", services.InspectRecovery),
+		newRecoveryReportCommand("retry", "Retry only the pending transaction", services.RetryRecovery),
+		newRecoveryExport(services),
+	)
+	return cmd
+}
+
+func newRecoveryReportCommand(name, description string, run func(context.Context, syncengine.Options) (syncengine.RecoveryReport, error)) *cobra.Command {
+	sub := &cobra.Command{Use: name, Short: description, Args: noArgs}
+	var opts syncengine.Options
+	addProfileFlags(sub, &opts)
+	sub.RunE = func(command *cobra.Command, _ []string) error {
+		if err := requireProfileOptions(opts); err != nil {
+			return err
 		}
-		cmd.AddCommand(sub)
+		if run == nil {
+			return errors.New("recovery service unavailable")
+		}
+		report, err := run(command.Context(), opts)
+		if err == nil || report.Pending {
+			if writeErr := writeRecoveryReport(command.OutOrStdout(), report); writeErr != nil {
+				return displayRecoveryError(writeErr)
+			}
+		}
+		return displayRecoveryError(err)
 	}
+	return sub
+}
+
+func newRecoveryExport(services Services) *cobra.Command {
 	var opts syncengine.Options
 	var export syncengine.RecoveryExportOptions
 	var candidate string
@@ -66,8 +71,7 @@ func newRecovery(services Services) *cobra.Command {
 		_, err := fmt.Fprintln(command.OutOrStdout(), "Exported verified candidate; pending recovery is unchanged")
 		return displayRecoveryError(err)
 	}
-	cmd.AddCommand(sub)
-	return cmd
+	return sub
 }
 
 func writeRecoveryReport(w io.Writer, r syncengine.RecoveryReport) error {

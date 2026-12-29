@@ -1,8 +1,12 @@
 # Project status
 
+## Maintainability cleanup
+
+[GROV-56](https://torfstack.atlassian.net/browse/GROV-56) tracks 65 production functions at `b63983d`. [GROV-58](https://github.com/torfstack/grove/issues/103) separates CLI conflict commands and recovery dispatch. Maximum cognitive scores in the two groups fell from 54 and 29 to 21 and 11. CLI coverage rose from 85.3% to 87.5%. The new tests caught inverted deletion labels and lost pending reports in an isolated copy. Next, verify fixture manifests, run records and local content.
+
 ## Coding guidelines and enforcement
 
-[Issue 99](https://github.com/torfstack/grove/issues/99) covers the [contributor guide](CODING.md), [lint audit](decisions/0051-coding-checks.md) and CI checks for default and Linux desktop builds. Run `mise run lint` and, with native Linux dependencies, `mise run lint-desktop`. [Issue 101](https://github.com/torfstack/grove/issues/101) adds [coverage and maintainability reports](CODING.md#coverage-and-maintainability), targeted Go checks and ESLint. The first refactors simplify fixture dispatch, daemon configuration and conflict restoration. The [baseline and follow-ups](decisions/0052-maintainability.md) prioritize journal validation next.
+[Issue 99](https://github.com/torfstack/grove/issues/99) covers the [contributor guide](CODING.md), [lint audit](decisions/0051-coding-checks.md) and CI checks for default and Linux desktop builds. Run `mise run lint` and, with native Linux dependencies, `mise run lint-desktop`. [Issue 101](https://github.com/torfstack/grove/issues/101) adds [coverage and maintainability reports](CODING.md#coverage-and-maintainability), targeted Go checks and ESLint. The first refactors simplify fixture dispatch, daemon configuration and conflict restoration. The [baseline and follow-ups](decisions/0052-maintainability.md) identify journal validation as a high-risk follow-up.
 
 ## Initial Drive latency
 

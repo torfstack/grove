@@ -52,6 +52,11 @@ func newConfig(services Services) *cobra.Command {
 
 func newConflicts(services Services) *cobra.Command {
 	cmd := &cobra.Command{Use: "conflicts", Short: "Inspect and resolve sync conflicts", Args: noArgs}
+	cmd.AddCommand(newConflictShow(services), newConflictList(services), newConflictResolve(services))
+	return cmd
+}
+
+func newConflictList(services Services) *cobra.Command {
 	list := &cobra.Command{Use: "list", Short: "List pending conflicts", Args: noArgs}
 	var listOpts syncengine.Options
 	addProfileFlags(list, &listOpts)
@@ -77,6 +82,10 @@ func newConflicts(services Services) *cobra.Command {
 		}
 		return nil
 	}
+	return list
+}
+
+func newConflictShow(services Services) *cobra.Command {
 	show := &cobra.Command{Use: "show <id>", Short: "Show conflict candidate details", Args: cobra.ExactArgs(1)}
 	var showOpts syncengine.Options
 	addProfileFlags(show, &showOpts)
@@ -109,7 +118,10 @@ func newConflicts(services Services) *cobra.Command {
 		}
 		return nil
 	}
-	cmd.AddCommand(show)
+	return show
+}
+
+func newConflictResolve(services Services) *cobra.Command {
 	resolve := &cobra.Command{Use: "resolve <id>", Short: "Choose a conflict candidate", Args: cobra.ExactArgs(1)}
 	var resolveOpts syncengine.Options
 	var keep string
@@ -150,8 +162,7 @@ func newConflicts(services Services) *cobra.Command {
 		_, err := fmt.Fprintf(command.OutOrStdout(), "Resolved conflict %s using %s\n", args[0], choice)
 		return err
 	}
-	cmd.AddCommand(list, resolve)
-	return cmd
+	return resolve
 }
 
 func requireProfileOptions(opts syncengine.Options) error {
