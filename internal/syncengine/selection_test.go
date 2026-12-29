@@ -112,3 +112,24 @@ func TestExcludedDuplicateNamesDoNotBlockSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectionRejectsMismatchedParentAndIncompleteDescendants(t *testing.T) {
+	folder := drive.File{ID: "child", Name: "child", MIMEType: drive.FolderMIME, OwnedByMe: true, Parents: []string{"root"}}
+	for _, badParent := range []bool{false, true} {
+		child := file("file", "file")
+		child.Parents = []string{"child"}
+		if badParent {
+			folder.Parents = []string{"other"}
+		}
+		api := selectionAPI{pages: map[string]map[string]drive.Page{
+			drive.ChildrenQuery("root"):  {"": {Files: []drive.File{folder}}},
+			drive.ChildrenQuery("child"): {"": {Files: []drive.File{child}, NextToken: "last"}, "last": {Incomplete: !badParent}},
+		}}
+		if got, err := discoverSelectionFolders(t.Context(), api, "root"); err == nil || len(got) != 0 {
+			t.Fatalf("folders %+v, error %v", got, err)
+		}
+		if got, err := Scan(t.Context(), api, "root"); err == nil || len(got.Entries) != 0 {
+			t.Fatalf("snapshot %+v, error %v", got, err)
+		}
+	}
+}

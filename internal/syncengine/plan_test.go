@@ -560,3 +560,28 @@ func TestRestorationKeepsUnrelatedDownload(t *testing.T) {
 		t.Fatalf("restoration affected unrelated work or changed local input: %+v %v", plan, err)
 	}
 }
+
+func TestDeletionResolutionRevalidatesBothSides(t *testing.T) {
+	changed := file("a", "a")
+	changed.Version, changed.HeadRevisionID, changed.MD5 = "2", "rev-2", md5Text("changed")
+	snapshot := Snapshot{Entries: []Entry{{Path: "a", Remote: changed}}}
+	state := State{Completed: []Completed{completed()}, PopulationComplete: true}
+	first, err := BuildTwoWayPlan(snapshot, nil, state)
+	if err != nil || len(first.Operations) != 1 || first.Operations[0].Conflict == nil {
+		t.Fatalf("expected deletion conflict: %+v %v", first, err)
+	}
+	c := *first.Operations[0].Conflict
+	c.SelectedSide = SideLocal
+	state.Conflicts = []Conflict{c}
+	plan, err := BuildDeletionResolutionPlan(snapshot, nil, state, c.ID)
+	if err != nil || len(plan.Operations) != 1 || plan.Operations[0].Kind != OpTrash || plan.Operations[0].Entry.Remote.ID != "a" {
+		t.Fatalf("reviewed deletion: %+v %v", plan, err)
+	}
+	if got, err := BuildDeletionResolutionPlan(snapshot, []LocalEntry{{Path: "a", Kind: "file"}}, state, c.ID); err == nil || len(got.Operations) != 0 {
+		t.Fatal("trashed after local file returned")
+	}
+	snapshot.Entries[0].Remote.HeadRevisionID = "later"
+	if got, err := BuildDeletionResolutionPlan(snapshot, nil, state, c.ID); err == nil || len(got.Operations) != 0 {
+		t.Fatal("trashed unreviewed revision")
+	}
+}

@@ -219,3 +219,16 @@ func TestIgnoreCollisionOutsideSelection(t *testing.T) {
 		t.Fatal("changed excluded file")
 	}
 }
+
+func TestIgnoreRecursiveSuffixRequiresDescendant(t *testing.T) {
+	rules, err := compileIgnore("src/**")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rules.matches("src", true) || rules.matches("other/src/file", false) || !rules.matches("src/a/b", false) {
+		t.Fatal("recursive suffix lost its root or matched the directory itself")
+	}
+	if _, err := compileIgnore("# first\n\nsrc/**a"); err == nil || err.Error() != "unsupported ignore pattern on line 3" {
+		t.Fatalf("pattern error: %v", err)
+	}
+}

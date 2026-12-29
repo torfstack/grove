@@ -61,87 +61,105 @@ func scanRemote(ctx context.Context, api drive.API, rootID string, scope map[str
 	if root.ID != rootID || root.MIMEType != drive.FolderMIME || !root.OwnedByMe || root.DriveID != "" || root.Trashed || root.ExplicitlyTrashed {
 		return Snapshot{}, errors.New("remote root must be an owned My Drive folder")
 	}
-	seen := map[string]bool{rootID: true}
-	out := Snapshot{}
-	verified := make(map[string]bool)
-	var walk func(string, string, bool) error
-	walk = func(id, path string, full bool) error {
-		files, err := drive.ListAll(ctx, api, drive.ChildrenQuery(id))
-		if err != nil {
-			return err
-		}
-		names := map[string]bool{}
-		counts := make(map[string]int)
-		for _, file := range files {
-			counts[file.Name]++
-		}
-		sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
-		for _, f := range files {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			child := filepath.Join(path, f.Name)
-			target, needed := scope[child]
-			if !full && !needed {
-				continue
-			}
-			if ignore != nil && privatefs.SafeName(f.Name) && ignore(child, f.MIMEType == drive.FolderMIME) {
-				if needed {
-					return errors.New("ignore rule would hide a selected folder or its parent")
-				}
-				if f.MIMEType == drive.FolderMIME {
-					if out.ignorePathKinds == nil {
-						out.ignorePathKinds = map[string]bool{}
-					}
-					out.ignorePathKinds[child] = true
-				}
-				continue
-			}
-			if needed {
-				if target.ID != f.ID || f.MIMEType != drive.FolderMIME || counts[f.Name] != 1 {
-					return errors.New("selected folder ancestry changed during scan")
-				}
-				verified[child] = true
-			}
-			if !privatefs.SafeName(f.Name) || names[f.Name] || counts[f.Name] != 1 || seen[f.ID] || f.ID == "" {
-				return errors.New("unsafe or duplicate remote name or identity")
-			}
-			names[f.Name] = true
-			seen[f.ID] = true
-			if !f.OwnedByMe || f.DriveID != "" || f.Trashed || f.ExplicitlyTrashed || len(f.Parents) != 1 || f.Parents[0] != id {
-				return errors.New("unsupported remote ownership or parent")
-			}
-			if documentPath(child) || f.Name == documentMarker {
-				return errDocumentCollision
-			}
-			if _, ok := editors[f.MIMEType]; ok {
-				if !documentID.MatchString(f.ID) || !documentVersion.MatchString(f.Version) || f.MD5 != "" {
-					return errors.New("invalid Google document metadata")
-				}
-				out.documents = append(out.documents, Entry{Path: child, Remote: f})
-				continue
-			}
-			if f.MIMEType != drive.FolderMIME {
-				sum, err := hex.DecodeString(f.MD5)
-				if strings.HasPrefix(f.MIMEType, "application/vnd.google-apps.") || !f.HasSize || f.Size < 0 || !f.CanDownload || err != nil || len(sum) != 16 || f.Version == "" {
-					return errors.New("unsupported remote file or missing metadata")
-				}
-			}
-			entry := Entry{Path: filepath.Join(path, f.Name), Remote: f}
-			out.Entries = append(out.Entries, entry)
-			if f.MIMEType == drive.FolderMIME {
-				if err = walk(f.ID, entry.Path, full || target.Path != ""); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}
-	if err = walk(rootID, "", scope == nil); err != nil {
+	scan := remoteScan{api: api, scope: scope, ignore: ignore, seen: map[string]bool{rootID: true}, verified: make(map[string]bool)}
+	if err := scan.walk(ctx, rootID, "", scope == nil); err != nil {
 		return Snapshot{}, err
 	}
-	if len(verified) != len(scope) {
+	if len(scan.verified) != len(scope) {
 		return Snapshot{}, errors.New("selected folder ancestry changed during scan")
 	}
-	return out, nil
+	return scan.out, nil
+}
+
+type remoteScan struct {
+	api            drive.API
+	scope          map[string]SelectionFolder
+	ignore         ignoreMatch
+	seen, verified map[string]bool
+	out            Snapshot
+}
+
+func (s *remoteScan) walk(ctx context.Context, id, path string, full bool) error {
+	files, err := drive.ListAll(ctx, s.api, drive.ChildrenQuery(id))
+	if err != nil {
+		return err
+	}
+	counts := make(map[string]int)
+	for _, file := range files {
+		counts[file.Name]++
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
+	for _, f := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		child := filepath.Join(path, f.Name)
+		target, needed := s.scope[child]
+		if !full && !needed {
+			continue
+		}
+		if s.ignore != nil && privatefs.SafeName(f.Name) && s.ignore(child, f.MIMEType == drive.FolderMIME) {
+			if needed {
+				return errors.New("ignore rule would hide a selected folder or its parent")
+			}
+			if f.MIMEType == drive.FolderMIME {
+				s.hideFolder(child)
+			}
+			continue
+		}
+		if err := s.addEntry(id, child, f, counts[f.Name]); err != nil {
+			return err
+		}
+		if f.MIMEType == drive.FolderMIME {
+			if err := s.walk(ctx, f.ID, child, full || target.Path != ""); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *remoteScan) hideFolder(child string) {
+	if s.out.ignorePathKinds == nil {
+		s.out.ignorePathKinds = map[string]bool{}
+	}
+	s.out.ignorePathKinds[child] = true
+
+}
+
+func (s *remoteScan) addEntry(id, child string, f drive.File, count int) error {
+	target, needed := s.scope[child]
+	if needed {
+		if target.ID != f.ID || f.MIMEType != drive.FolderMIME || count != 1 {
+			return errors.New("selected folder ancestry changed during scan")
+		}
+		s.verified[child] = true
+	}
+	if !privatefs.SafeName(f.Name) || count != 1 || s.seen[f.ID] || f.ID == "" {
+		return errors.New("unsafe or duplicate remote name or identity")
+	}
+	s.seen[f.ID] = true
+	if !f.OwnedByMe || f.DriveID != "" || f.Trashed || f.ExplicitlyTrashed || len(f.Parents) != 1 || f.Parents[0] != id {
+		return errors.New("unsupported remote ownership or parent")
+	}
+	if documentPath(child) || f.Name == documentMarker {
+		return errDocumentCollision
+	}
+	if _, ok := editors[f.MIMEType]; ok {
+		if !documentID.MatchString(f.ID) || !documentVersion.MatchString(f.Version) || f.MD5 != "" {
+			return errors.New("invalid Google document metadata")
+		}
+		s.out.documents = append(s.out.documents, Entry{Path: child, Remote: f})
+		return nil
+	}
+	if f.MIMEType != drive.FolderMIME {
+		sum, err := hex.DecodeString(f.MD5)
+		if strings.HasPrefix(f.MIMEType, "application/vnd.google-apps.") || !f.HasSize || f.Size < 0 || !f.CanDownload || err != nil || len(sum) != 16 || f.Version == "" {
+			return errors.New("unsupported remote file or missing metadata")
+		}
+	}
+	entry := Entry{Path: child, Remote: f}
+	s.out.Entries = append(s.out.Entries, entry)
+	return nil
+
 }
