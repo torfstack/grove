@@ -1,5 +1,9 @@
 # Project status
 
+## Architecture audit
+
+[GROV-107](https://torfstack.atlassian.net/browse/GROV-107) found [a conflict rollback defect](SYNC-ARCHITECTURE-AUDIT.md) in a temporary test. After a rejected save, two in-memory entries can reference the same conflict. No on-disk corruption was demonstrated. [GROV-131](https://torfstack.atlassian.net/browse/GROV-131) tracks the unresolved fix. Next, add failure and restart coverage before changing persistence.
+
 ## Maintainability cleanup
 
 [GROV-56](https://torfstack.atlassian.net/browse/GROV-56) tracks 65 production functions at `b63983d`. [GROV-58](https://github.com/torfstack/grove/issues/103) separates CLI conflict commands and recovery dispatch. Maximum cognitive scores in the two groups fell from 54 and 29 to 21 and 11. CLI coverage rose from 85.3% to 87.5%. The new tests caught inverted deletion labels and lost pending reports in an isolated copy.
