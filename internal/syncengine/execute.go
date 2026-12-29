@@ -88,32 +88,18 @@ func (e *executor) executeNext(ctx context.Context, activity *activityLog, ops [
 }
 
 func (e *executor) execute(ctx context.Context, op Operation) error {
-	if op.Kind == OpRecord {
-		if len(op.Before) != 1 {
-			return errors.New("invalid metadata update baseline")
-		}
-		if err := e.requireFile(ctx, op.Entry.Path, op.Before[0]); err != nil {
-			return err
-		}
-		next := *e.state
-		if err := applyBaseline(&next, op.Before, []Completed{completedEntry(op.Entry, op.Before[0].SHA256)}); err != nil {
-			return err
-		}
-		return e.persist(next)
-	}
-	if op.Kind == OpMove {
+	switch op.Kind {
+	case OpRecord:
+		return e.recordMetadata(ctx, op)
+	case OpMove:
 		return e.move(ctx, op)
-	}
-	if op.Kind == OpTrash {
+	case OpTrash:
 		return e.trash(ctx, op)
-	}
-	if op.Kind == OpReplace {
+	case OpReplace:
 		return e.replace(ctx, op)
-	}
-	if op.Kind == OpUpload || op.Kind == OpCreate {
+	case OpUpload, OpCreate:
 		return e.upload(ctx, op)
-	}
-	if op.Kind == OpConflict {
+	case OpConflict:
 		if err := e.recordConflict(ctx, op); err != nil {
 			return fmt.Errorf("record conflict: %w", err)
 		}
@@ -124,10 +110,29 @@ func (e *executor) execute(ctx context.Context, op Operation) error {
 			return fmt.Errorf("resolve conflict: %w", err)
 		}
 		return nil
-	}
-	if op.Kind == "skip" {
+	case OpSkip:
 		return nil
+	default:
+		return e.populate(ctx, op)
 	}
+}
+
+func (e *executor) recordMetadata(ctx context.Context, op Operation) error {
+	if len(op.Before) != 1 {
+		return errors.New("invalid metadata update baseline")
+	}
+	if err := e.requireFile(ctx, op.Entry.Path, op.Before[0]); err != nil {
+		return err
+	}
+	next := *e.state
+	if err := applyBaseline(&next, op.Before, []Completed{completedEntry(op.Entry, op.Before[0].SHA256)}); err != nil {
+		return err
+	}
+	return e.persist(next)
+
+}
+
+func (e *executor) populate(ctx context.Context, op Operation) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -149,7 +154,7 @@ func (e *executor) execute(ctx context.Context, op Operation) error {
 		e.anonymous = false
 	}
 	p := &Pending{Entry: entry, Phase: "intent", SelectionRevision: e.state.selectionRevision()}
-	if op.Kind == "download" {
+	if op.Kind == OpDownload {
 		if len(op.Before) == 1 {
 			p.RestoreBaseline = &op.Before[0]
 		}
@@ -163,7 +168,7 @@ func (e *executor) execute(ctx context.Context, op Operation) error {
 	if err := e.save(); err != nil {
 		return err
 	}
-	if op.Kind == "mkdir" {
+	if op.Kind == OpMkdir {
 		if err := e.root.Mkdir(entry.Path, 0700); err != nil {
 			return errors.New("cannot create destination directory")
 		}
@@ -172,9 +177,13 @@ func (e *executor) execute(ctx context.Context, op Operation) error {
 		}
 		return e.finish(entry, "")
 	}
-	if op.Kind != "download" {
+	if op.Kind != OpDownload {
 		return errors.New("unknown sync operation")
 	}
+	return e.publishDownload(ctx, entry, p)
+}
+
+func (e *executor) publishDownload(ctx context.Context, entry Entry, p *Pending) error {
 	hash, err := e.stageDownload(ctx, entry, p.TempPath)
 	if err != nil {
 		return err
@@ -195,6 +204,7 @@ func (e *executor) execute(ctx context.Context, op Operation) error {
 		return err
 	}
 	return e.finish(entry, p.VerifiedSHA256)
+
 }
 
 type countWriter struct {

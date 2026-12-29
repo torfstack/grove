@@ -242,3 +242,38 @@ func TestRemoteMovedDuringDownload(t *testing.T) {
 		t.Fatal("stale remote path published")
 	}
 }
+
+func TestFailedIntentLeavesDestinationUntouched(t *testing.T) {
+	for _, kind := range []OperationKind{OpDownload, OpMkdir} {
+		t.Run(string(kind), func(t *testing.T) {
+			root, err := os.OpenRoot(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = root.Close() }()
+			api := downloader()
+			state := State{}
+			failed := errors.New("intent not saved")
+			ex := executor{root: root, api: api, state: &state, save: func() error { return failed }}
+			op := Operation{Kind: kind, Entry: Entry{Path: "file.txt", Remote: api.children[0]}}
+			if err := ex.execute(t.Context(), op); !errors.Is(err, failed) {
+				t.Fatalf("save failure: %v", err)
+			}
+			entries, err := os.ReadDir(root.Name())
+			if err != nil || len(entries) != 0 || api.downloads != 0 || state.Pending == nil || state.Pending.Phase != "intent" {
+				t.Fatalf("entries %v downloads %d pending %+v error %v", entries, api.downloads, state.Pending, err)
+			}
+		})
+	}
+}
+
+func TestTrashRecoveryRejectsDifferentRemoteIdentity(t *testing.T) {
+	api := downloader()
+	before := baselineFile("file.txt", "reviewed", api.data)
+	state := State{Completed: []Completed{before}, Transaction: &Journal{Phase: "trash-intent", Operation: Operation{Kind: OpTrash, Entry: Entry{Path: before.Path, Remote: file(before.RemoteID, before.Path)}, Before: []Completed{before}}}}
+	ex := executor{api: api, state: &state, save: func() error { t.Fatal("saved changed identity"); return nil }}
+	err := ex.recoverTrash(t.Context())
+	if err == nil || err.Error() != "remote trash identity is not confirmed; transaction remains blocked" || state.Transaction == nil {
+		t.Fatalf("unexpected recovery result: %v", err)
+	}
+}

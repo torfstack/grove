@@ -126,38 +126,9 @@ func (e *executor) upload(ctx context.Context, op Operation) error {
 		return errors.New("two-way sync requires a mutation-capable Drive API")
 	}
 	if op.Kind == OpCreate {
-		ids, err := e.mutation.GenerateIDs(ctx, 1)
-		if err != nil {
+		if err := e.allocateUpload(ctx, &op); err != nil {
 			return err
 		}
-		if len(ids) != 1 || ids[0] == "" {
-			return errors.New("drive returned an invalid create ID")
-		}
-		parentID := e.remoteRoot
-		parentPath := filepath.Dir(op.Local.Path)
-		if parentPath != "." {
-			found := false
-			for _, baseline := range e.state.Completed {
-				if baseline.Path == parentPath && baseline.Kind == "folder" {
-					parentID, found = baseline.RemoteID, true
-					break
-				}
-			}
-			if !found {
-				return errors.New("local upload parent is not tracked")
-			}
-		}
-		marker := nonce()
-		if marker == "" {
-			return errors.New("cannot create upload operation identity")
-		}
-		name := filepath.Base(op.Local.Path)
-		mime := binaryUploadMIME
-		if op.Local.Kind == "folder" {
-			mime = drive.FolderMIME
-		}
-		op.Entry = Entry{Path: op.Local.Path, Remote: drive.File{ID: ids[0], Name: name, MIMEType: mime, Parents: []string{parentID}, OwnedByMe: true}}
-		op.OperationMarker = marker
 	}
 	if op.Kind == OpUpload {
 		if len(op.Before) != 1 || op.Entry.Remote.HeadRevisionID == "" || op.Entry.Remote.ModifiedTime == "" {
@@ -186,85 +157,125 @@ func (e *executor) upload(ctx context.Context, op Operation) error {
 		input.ParentID = op.Entry.Remote.Parents[0]
 		input.Properties = map[string]string{"grove_operation": op.OperationMarker}
 	}
-	var result drive.File
-	if op.Local.Kind == "file" {
-		stageRoot, err := os.OpenRoot(e.profileDir)
-		if err != nil {
-			return errors.New("cannot open upload stage")
+	result, err := e.sendUpload(ctx, op, &j, input)
+	if err != nil {
+		return err
+	}
+	return e.finishUpload(ctx, op, j, input, result)
+}
+
+func (e *executor) allocateUpload(ctx context.Context, op *Operation) error {
+	ids, err := e.mutation.GenerateIDs(ctx, 1)
+	if err != nil {
+		return err
+	}
+	if len(ids) != 1 || ids[0] == "" {
+		return errors.New("drive returned an invalid create ID")
+	}
+	parentID := e.remoteRoot
+	parentPath := filepath.Dir(op.Local.Path)
+	if parentPath != "." {
+		found := false
+		for _, baseline := range e.state.Completed {
+			if baseline.Path == parentPath && baseline.Kind == "folder" {
+				parentID, found = baseline.RemoteID, true
+				break
+			}
 		}
-		stage, err := stageRoot.Open(j.StagePath)
-		if err != nil {
-			_ = stageRoot.Close()
-			return errors.New("cannot open upload stage")
+		if !found {
+			return errors.New("local upload parent is not tracked")
 		}
-		if op.Kind == OpUpload {
-			wasKept, pinErr := e.preflightRevisionWasKept(ctx, op.Entry.Remote.ID, j.PreflightRevisionID)
-			if pinErr != nil {
-				_ = stage.Close()
-				_ = stageRoot.Close()
-				return pinErr
-			}
-			j.PreflightPinWasKept = &wasKept
-			j.Phase = "pin-intent"
-			if err = e.journal(j); err != nil {
-				_ = stage.Close()
-				_ = stageRoot.Close()
-				return err
-			}
-			if err = e.mutation.SetRevisionKeepForever(ctx, op.Entry.Remote.ID, j.PreflightRevisionID, true); err != nil {
-				_ = stage.Close()
-				_ = stageRoot.Close()
-				return err
-			}
-			j.PinnedRevisionID = j.PreflightRevisionID
-			j.Phase = "pinned"
-			if err = e.journal(j); err != nil {
-				_ = stage.Close()
-				_ = stageRoot.Close()
-				return err
-			}
-			if e.state.filtered() {
-				if err = e.verifyWriteParent(ctx, op.Entry); err == nil {
-					err = e.currentUploadRemote(ctx, op.Entry)
-				}
-				if err != nil {
-					_ = stage.Close()
-					_ = stageRoot.Close()
-					return err
-				}
-			}
-			j.Phase = "upload-intent"
-			if err = e.journal(j); err != nil {
-				_ = stage.Close()
-				_ = stageRoot.Close()
-				return err
-			}
-			result, err = e.mutation.UpdateContent(ctx, op.Entry.Remote.ID, drive.Update{ContentChanged: true}, stage, j.StageSize)
-		} else {
-			j.Phase = "create-intent"
-			if err = e.journal(j); err != nil {
-				_ = stage.Close()
-				_ = stageRoot.Close()
-				return err
-			}
-			result, err = e.mutation.CreateWithID(ctx, j.AllocatedID, input, stage, j.StageSize)
-		}
-		stageCloseErr := stage.Close()
-		rootCloseErr := stageRoot.Close()
-		if err != nil || stageCloseErr != nil || rootCloseErr != nil {
-			return failedPrivately("remote upload outcome is uncertain", err, stageCloseErr, rootCloseErr)
-		}
-	} else {
+	}
+	marker := nonce()
+	if marker == "" {
+		return errors.New("cannot create upload operation identity")
+	}
+	name := filepath.Base(op.Local.Path)
+	mime := binaryUploadMIME
+	if op.Local.Kind == "folder" {
+		mime = drive.FolderMIME
+	}
+	op.Entry = Entry{Path: op.Local.Path, Remote: drive.File{ID: ids[0], Name: name, MIMEType: mime, Parents: []string{parentID}, OwnedByMe: true}}
+	op.OperationMarker = marker
+	return nil
+
+}
+
+func (e *executor) sendUpload(ctx context.Context, op Operation, j *Journal, input drive.Create) (drive.File, error) {
+	if op.Local.Kind != "file" {
 		j.Phase = "create-intent"
-		if err := e.journal(j); err != nil {
-			return err
+		if err := e.journal(*j); err != nil {
+			return drive.File{}, err
 		}
 		created, createErr := e.mutation.CreateWithID(ctx, j.AllocatedID, input, nil, 0)
 		if createErr != nil {
-			return failedPrivately("remote folder creation outcome is uncertain", createErr)
+			return drive.File{}, failedPrivately("remote folder creation outcome is uncertain", createErr)
 		}
-		result = created
+		return created, nil
 	}
+	stageRoot, err := os.OpenRoot(e.profileDir)
+	if err != nil {
+		return drive.File{}, errors.New("cannot open upload stage")
+	}
+	stage, err := stageRoot.Open(j.StagePath)
+	if err != nil {
+		_ = stageRoot.Close()
+		return drive.File{}, errors.New("cannot open upload stage")
+	}
+	if err = e.prepareUploadWrite(ctx, op, j); err != nil {
+		_ = stage.Close()
+		_ = stageRoot.Close()
+		return drive.File{}, err
+	}
+	var result drive.File
+	if op.Kind == OpUpload {
+		result, err = e.mutation.UpdateContent(ctx, op.Entry.Remote.ID, drive.Update{ContentChanged: true}, stage, j.StageSize)
+	} else {
+		result, err = e.mutation.CreateWithID(ctx, j.AllocatedID, input, stage, j.StageSize)
+	}
+	stageCloseErr := stage.Close()
+	rootCloseErr := stageRoot.Close()
+	if err != nil || stageCloseErr != nil || rootCloseErr != nil {
+		return drive.File{}, failedPrivately("remote upload outcome is uncertain", err, stageCloseErr, rootCloseErr)
+	}
+	return result, nil
+}
+
+func (e *executor) prepareUploadWrite(ctx context.Context, op Operation, j *Journal) error {
+	if op.Kind != OpUpload {
+		j.Phase = "create-intent"
+		return e.journal(*j)
+	}
+	wasKept, err := e.preflightRevisionWasKept(ctx, op.Entry.Remote.ID, j.PreflightRevisionID)
+	if err != nil {
+		return err
+	}
+	j.PreflightPinWasKept = &wasKept
+	j.Phase = "pin-intent"
+	if err = e.journal(*j); err != nil {
+		return err
+	}
+	if err = e.mutation.SetRevisionKeepForever(ctx, op.Entry.Remote.ID, j.PreflightRevisionID, true); err != nil {
+		return err
+	}
+	j.PinnedRevisionID = j.PreflightRevisionID
+	j.Phase = "pinned"
+	if err = e.journal(*j); err != nil {
+		return err
+	}
+	if e.state.filtered() {
+		if err = e.verifyWriteParent(ctx, op.Entry); err == nil {
+			err = e.currentUploadRemote(ctx, op.Entry)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	j.Phase = "upload-intent"
+	return e.journal(*j)
+}
+
+func (e *executor) finishUpload(ctx context.Context, op Operation, j Journal, input drive.Create, result drive.File) error {
 	if op.Kind == OpCreate && result.MIMEType != input.MIMEType {
 		return e.verifyAndFinishCreate(ctx, j, result)
 	}
@@ -289,40 +300,50 @@ func (e *executor) upload(ctx context.Context, op Operation) error {
 		return err
 	}
 	if op.Kind == OpUpload {
-		revisions, err := e.mutation.ListRevisions(ctx, result.ID)
-		if err != nil {
-			return fmt.Errorf("cannot verify uploaded revision history: %w", err)
-		}
-		foundOld, foundHead := false, false
-		competitors, historyVerified := competingRevisionIDs(revisions, j.Operation.Entry.Remote.ModifiedTime, j.PreflightRevisionID, result.HeadRevisionID)
-		for _, revision := range revisions {
-			foundOld = foundOld || revision.ID == j.PreflightRevisionID
-			foundHead = foundHead || revision.ID == result.HeadRevisionID
-		}
-		if !foundOld || !foundHead || result.HeadRevisionID == "" {
-			return errors.New("uploaded revision history is incomplete")
-		}
-		if len(competitors) > 0 || !historyVerified {
-			j.CompetingRevisionIDs = competitors
-			j.RevisionHistoryUnverified = !historyVerified
-			if err = e.journal(j); err != nil {
-				return err
-			}
-			for _, revisionID := range competitors {
-				if err = e.mutation.SetRevisionKeepForever(ctx, result.ID, revisionID, true); err != nil {
-					return &RecoveryError{Message: "cannot preserve concurrent remote revision; upload recovery is pending", Cause: err}
-				}
-			}
-			if !historyVerified {
-				return blockedRecovery("history-incomplete")
-			}
-			return e.captureCompetingRevisions(ctx, j, revisions)
-		}
+		return e.finishUploadedRevision(ctx, j, result)
 	}
+	return e.commitUpload(ctx, j)
+}
+
+func (e *executor) finishUploadedRevision(ctx context.Context, j Journal, result drive.File) error {
+	revisions, err := e.mutation.ListRevisions(ctx, result.ID)
+	if err != nil {
+		return fmt.Errorf("cannot verify uploaded revision history: %w", err)
+	}
+	foundOld, foundHead := false, false
+	competitors, historyVerified := competingRevisionIDs(revisions, j.Operation.Entry.Remote.ModifiedTime, j.PreflightRevisionID, result.HeadRevisionID)
+	for _, revision := range revisions {
+		foundOld = foundOld || revision.ID == j.PreflightRevisionID
+		foundHead = foundHead || revision.ID == result.HeadRevisionID
+	}
+	if !foundOld || !foundHead || result.HeadRevisionID == "" {
+		return errors.New("uploaded revision history is incomplete")
+	}
+	if len(competitors) > 0 || !historyVerified {
+		j.CompetingRevisionIDs = competitors
+		j.RevisionHistoryUnverified = !historyVerified
+		if err = e.journal(j); err != nil {
+			return err
+		}
+		for _, revisionID := range competitors {
+			if err = e.mutation.SetRevisionKeepForever(ctx, result.ID, revisionID, true); err != nil {
+				return &RecoveryError{Message: "cannot preserve concurrent remote revision; upload recovery is pending", Cause: err}
+			}
+		}
+		if !historyVerified {
+			return blockedRecovery("history-incomplete")
+		}
+		return e.captureCompetingRevisions(ctx, j, revisions)
+	}
+	return e.commitUpload(ctx, j)
+}
+
+func (e *executor) commitUpload(ctx context.Context, j Journal) error {
 	if err := e.commitJournal(j); err != nil {
 		return err
 	}
 	return e.cleanupRecoveredUpload(ctx, *e.state.Transaction)
+
 }
 
 func (e *executor) preflightRevisionWasKept(ctx context.Context, fileID, revisionID string) (bool, error) {

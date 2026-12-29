@@ -12,7 +12,9 @@
 
 [Scanning and planning](https://github.com/torfstack/grove/issues/110) brings nine more functions within the limits. Nested incomplete listings produce no snapshot. Deletion resolution checks local reappearance and rejects changes to the reviewed revision.
 
-[Conflict handling](https://github.com/torfstack/grove/issues/111) brings five more functions within the limits. Tests verify that a replaced cloud stage cannot overwrite local edits and that revision metadata changes invalidate captured evidence. Next, separate transfer and trash execution.
+[Conflict handling](https://github.com/torfstack/grove/issues/111) brings five more functions within the limits. Tests verify that a replaced cloud stage cannot overwrite local edits and that revision metadata changes invalidate captured evidence.
+
+[Execution](https://github.com/torfstack/grove/issues/112) brings five more functions within the limits. Tests check that intent is durable before publication and that a mismatched remote identity cannot clear trash recovery. Next, simplify recovery and locked sync orchestration.
 
 ## Coding guidelines and enforcement
 

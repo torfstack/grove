@@ -16,6 +16,30 @@ func (e uncertainTrashError) Error() string { return "remote trash outcome is un
 func (e uncertainTrashError) Unwrap() error { return e.cause }
 
 func (e *executor) trash(ctx context.Context, op Operation) error {
+	if err := e.checkTrashOperation(op); err != nil {
+		return err
+	}
+	if err := e.journal(Journal{Operation: op, Phase: "intent"}); err != nil {
+		return err
+	}
+	if err := e.checkTrashDestination(ctx, op); err != nil {
+		return e.retireUnsentTrash(err)
+	}
+	j := *e.state.Transaction
+	j.Phase = "trash-intent"
+	if err := e.journal(j); err != nil {
+		return err
+	}
+	if err := e.mutation.Trash(ctx, op.Entry.Remote.ID); err != nil {
+		if errors.Is(err, drive.ErrMutationRejected) {
+			return e.retireUnsentTrash(err)
+		}
+		return uncertainTrashError{cause: err}
+	}
+	return e.recoverTrash(ctx)
+}
+
+func (e *executor) checkTrashOperation(op Operation) error {
 	if e.mutation == nil {
 		return errors.New("two-way sync requires a mutation-capable Drive API")
 	}
@@ -37,16 +61,18 @@ func (e *executor) trash(ctx context.Context, op Operation) error {
 			return errors.New("tracked deletion descendant moved outside the reviewed remote subtree")
 		}
 	}
-	if err := e.journal(Journal{Operation: op, Phase: "intent"}); err != nil {
-		return err
-	}
+	return nil
+
+}
+
+func (e *executor) checkTrashDestination(ctx context.Context, op Operation) error {
 	snapshot, err := e.state.scan(ctx, e.api, e.remoteRoot)
 	if err != nil {
-		return e.retireUnsentTrash(err)
+		return err
 	}
 	for _, doc := range snapshot.documents {
 		if containsPath(op.Entry.Path, doc.Path) {
-			return e.retireUnsentTrash(errors.New("cannot trash a folder containing Google documents"))
+			return errors.New("cannot trash a folder containing Google documents")
 		}
 	}
 	remoteByID := make(map[string]Entry, len(snapshot.Entries))
@@ -55,34 +81,23 @@ func (e *executor) trash(ctx context.Context, op Operation) error {
 	}
 	root, ok := remoteByID[op.Entry.Remote.ID]
 	if !ok || root.Path != op.Entry.Path || !sameDeletionRemoteSubtree(op.RemoteSubtree, remoteDeletionSubtree(snapshot.Entries, op.Entry.Path)) {
-		return e.retireUnsentTrash(errPendingRemoteChanged)
+		return errPendingRemoteChanged
 	}
 	if err := e.verifyWriteParent(ctx, op.Entry); err != nil {
-		return e.retireUnsentTrash(err)
-	}
-	if err := e.currentRemote(ctx, op.Entry); err != nil {
-		return e.retireUnsentTrash(err)
-	}
-	if err := rootPath(e.root, op.Before[0].Path); err != nil {
-		return e.retireUnsentTrash(err)
-	}
-	if _, err := e.root.Lstat(op.Before[0].Path); !errors.Is(err, os.ErrNotExist) {
-		return e.retireUnsentTrash(errors.New("local deletion path reappeared or cannot be inspected"))
-	}
-	j := *e.state.Transaction
-	j.Phase = "trash-intent"
-	if err := e.journal(j); err != nil {
 		return err
 	}
-	if err := e.mutation.Trash(ctx, op.Entry.Remote.ID); err != nil {
-		if errors.Is(err, drive.ErrMutationRejected) {
-			return e.retireUnsentTrash(err)
-		}
-		return uncertainTrashError{cause: err}
+	if err := e.currentRemote(ctx, op.Entry); err != nil {
+		return err
 	}
-	return e.recoverTrash(ctx)
-}
+	if err := rootPath(e.root, op.Before[0].Path); err != nil {
+		return err
+	}
+	if _, err := e.root.Lstat(op.Before[0].Path); !errors.Is(err, os.ErrNotExist) {
+		return errors.New("local deletion path reappeared or cannot be inspected")
+	}
+	return nil
 
+}
 func (e *executor) retireUnsentTrash(cause error) error {
 	if err := e.clearJournal(); err != nil {
 		return err
@@ -111,6 +126,18 @@ func (e *executor) recoverTrash(ctx context.Context) error {
 		}
 		return errors.New("remote trash outcome is not confirmed; transaction remains blocked")
 	}
+	if err := e.verifyTrashedSubtree(ctx, j, current); err != nil {
+		return err
+	}
+	if j.Phase != "committed" {
+		if err := e.commitJournal(j); err != nil {
+			return err
+		}
+	}
+	return e.clearJournal()
+}
+
+func (e *executor) verifyTrashedSubtree(ctx context.Context, j Journal, current drive.File) error {
 	byPath := make(map[string]Completed, len(j.Operation.RemoteSubtree))
 	for _, entry := range j.Operation.RemoteSubtree {
 		byPath[entry.Path] = entry
@@ -138,12 +165,8 @@ func (e *executor) recoverTrash(ctx context.Context) error {
 			return errors.New("trashed remote descendant changed; transaction remains blocked")
 		}
 	}
-	if j.Phase != "committed" {
-		if err := e.commitJournal(j); err != nil {
-			return err
-		}
-	}
-	return e.clearJournal()
+	return nil
+
 }
 
 func trashedFingerprintMatches(current drive.File, expected Completed, parentID string) bool {
