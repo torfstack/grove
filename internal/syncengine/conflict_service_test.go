@@ -763,3 +763,43 @@ func hashText(value string) string {
 }
 
 func md5Text(value string) string { return md5Hex([]byte(value)) }
+
+func TestInstallRejectsMissingReplacedOrEditedStage(t *testing.T) {
+	for _, mode := range []string{"missing", "replaced", "edited"} {
+		t.Run(mode, func(t *testing.T) {
+			profile, local := t.TempDir(), t.TempDir()
+			root, err := os.OpenRoot(local)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = root.Close() }()
+			if err := root.WriteFile("a", []byte("local"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			stage, identity := createConflictTestStage(t, profile, ".grove-cloud-conflict-stage", []byte("cloud"))
+			path := filepath.Join(profile, stage)
+			if mode != "edited" {
+				if err := os.Rename(path, path+".saved"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode != "missing" {
+				content := "cloud"
+				if mode == "edited" {
+					content = "other"
+				}
+				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c := Conflict{Path: "a", LocalSHA256: hashText("local"), LocalSize: 5, SelectedSide: SideCloud, SelectedCandidate: 1, CandidateSetVersion: 1, CloudCandidates: []CloudCandidate{{RevisionID: "rev", StagePath: stage, StageIdentity: &identity, Size: 5, SHA256: hashText("cloud"), MD5: md5Text("cloud")}}}
+			ex := executor{profileDir: profile, root: root, state: &State{}, save: func() error { return nil }}
+			if err := ex.installCloudCandidate(t.Context(), c, drive.File{}); err == nil {
+				t.Fatal("installed invalid stage")
+			}
+			if data, err := root.ReadFile("a"); err != nil || string(data) != "local" {
+				t.Fatalf("local edit lost: %v", err)
+			}
+		})
+	}
+}

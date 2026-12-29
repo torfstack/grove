@@ -961,3 +961,34 @@ func TestCreateAcceptsDriveNormalizedMIME(t *testing.T) {
 		t.Fatal("normalized create did not commit the verified baseline")
 	}
 }
+
+func TestCaptureRejectsChangedRevisionBeforeTouchingStage(t *testing.T) {
+	dir := t.TempDir()
+	path := ".grove-cloud-conflict-owned"
+	full := filepath.Join(dir, path)
+	if err := os.WriteFile(full, []byte("saved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := fileIdentity(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := CloudCandidate{RevisionID: "other", StagePath: path, StageIdentity: &identity, SHA256: hashText("saved"), MD5: md5Text("saved"), Size: 5}
+	j := Journal{After: []Completed{{HeadRevisionID: "head"}}, CandidateCaptures: []CandidateCapture{{Phase: "captured", Candidate: c}}}
+	ex := executor{profileDir: dir}
+	rev := drive.Revision{ID: c.RevisionID, MD5: c.MD5, HasSize: true, Size: c.Size}
+	if err := ex.captureCompetingRevision(t.Context(), &j, rev); err != nil {
+		t.Fatal(err)
+	}
+	rev.MD5 = md5Text("other")
+	if err := ex.captureCompetingRevision(t.Context(), &j, rev); err == nil {
+		t.Fatal("accepted changed revision")
+	}
+	if data, err := os.ReadFile(full); err != nil || string(data) != "saved" {
+		t.Fatal("lost saved stage")
+	}
+}
