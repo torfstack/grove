@@ -7,3 +7,5 @@ client and bandwidth limiter. Only the executor touches local files,
 verifies hashes, fetches fresh metadata and changes the journal.
 A failure can waste up to three later reads. Restart fetches those
 bytes again. Incremental plans and large files keep streaming.
+
+[Decision 46](0046-verified-reads.md) updates the window and verification scheduling while retaining the same payload budget.

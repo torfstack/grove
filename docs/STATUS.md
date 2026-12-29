@@ -10,7 +10,13 @@
 
 [GROV-35](https://torfstack.atlassian.net/browse/GROV-35) adds [browser links and optional PDF or Office copies](../README.md#google-docs-sheets-and-slides). Offline HTTP and filesystem tests cover unavailable and changing exports, local edits, exclusions, renames, collisions and parent deletion. Headless Chromium requested the intended Docs, Sheets and Slides URLs with requests intercepted before network access. Codex review of 5da16d3 found that nested folders named `Grove Documents` blocked parent moves. The reservation now applies only to the destination root. Empty and populated nested move tests pass. Live Google export and browser sign-in remain unverified.
 
-## Initial download concurrency
+## Initial download verification
+
+[Issue 85](https://github.com/torfstack/grove/issues/85) overlaps [post-transfer metadata reads](decisions/0046-verified-reads.md) while retaining ordered publication, one writer and a 4 MiB payload cap. With eight files and simulated 100 ms media and metadata calls, a four-file window took 400 ms versus 900 ms with serial verification. [Local scaling tests](TESTBED.md#initial-read-scaling) point to repeated profile serialization as the next bottleneck on large trees.
+
+The [live comparison](TESTBED.md#comparing-initial-read-windows) took 8.858 s with the selected 16-file window versus 34.186 s on the previous engine in a separate run. A 32-file window took 8.796 s. Both made 205 requests and passed local verification. The five-second target remains open.
+
+## Earlier initial download concurrency results
 
 [GROV-36](https://torfstack.atlassian.net/browse/GROV-36) overlaps [small media reads](decisions/0040-initial-media.md). Eight simulated 100 ms responses took 200 ms versus 800 ms serially, with eight media calls in both cases. This isolates media latency. Live Drive performance has not been remeasured.
 

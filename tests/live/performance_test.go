@@ -21,23 +21,31 @@ import (
 const performanceFiles = 101
 
 type requestCounts struct {
-	base                   http.RoundTripper
-	lists, metadata, media atomic.Int64
+	base                              http.RoundTripper
+	lists, metadata, media            atomic.Int64
+	listTime, metadataTime, mediaTime atomic.Int64
 }
 
 func (c *requestCounts) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Method != http.MethodGet {
 		return nil, errors.New("unexpected write during download measurement")
 	}
+	start := time.Now()
+	var elapsed *atomic.Int64
 	switch {
 	case req.URL.Query().Get("alt") == "media":
 		c.media.Add(1)
+		elapsed = &c.mediaTime
 	case req.URL.Path == "/drive/v3/files":
 		c.lists.Add(1)
+		elapsed = &c.listTime
 	default:
 		c.metadata.Add(1)
+		elapsed = &c.metadataTime
 	}
-	return c.base.RoundTrip(req)
+	resp, err := c.base.RoundTrip(req)
+	elapsed.Add(int64(time.Since(start)))
+	return resp, err
 }
 
 func performanceManifest(t *testing.T, base string, changed bool) fixture.Verified {
@@ -81,6 +89,7 @@ func measureDownload(t *testing.T, ctx context.Context, opts syncengine.Options,
 	}
 	lists, metadata, media := counts.lists.Load(), counts.metadata.Load(), counts.media.Load()
 	t.Logf("%s elapsed=%v requests=%d lists=%d metadata=%d media=%d", phase, elapsed.Round(time.Millisecond), lists+metadata+media, lists, metadata, media)
+	t.Logf("%s summed time to headers list=%v metadata=%v media=%v", phase, time.Duration(counts.listTime.Load()).Round(time.Millisecond), time.Duration(counts.metadataTime.Load()).Round(time.Millisecond), time.Duration(counts.mediaTime.Load()).Round(time.Millisecond))
 	if result.Downloaded != want || lists < 2 || media < int64(want) || (want == 0 && media != 0) {
 		t.Fatalf("unexpected %s transfers or pagination", phase)
 	}
@@ -144,6 +153,19 @@ func TestDrivePerformanceLive(t *testing.T) {
 	}
 	if opts.RemoteRoot == "" {
 		t.Fatal("missing fixture root")
+	}
+	if os.Getenv("GROVE_PERFORMANCE_SWEEP") == "1" {
+		for _, window := range []int{4, 8, 16, 32} {
+			trial := opts
+			trial.InitialReadWindow = window
+			name := fmt.Sprintf("window-%d", window)
+			trial.ProfileDir = filepath.Join(base, name, "profile")
+			trial.LocalDir = filepath.Join(base, name, "local")
+			if err := os.Mkdir(filepath.Dir(trial.LocalDir), 0700); err != nil {
+				t.Fatal("cannot prepare trial")
+			}
+			measureDownload(t, ctx, trial, initial, name, performanceFiles)
+		}
 	}
 	measureDownload(t, ctx, opts, initial, "initial", performanceFiles)
 	err = fixtureAPI(ctx, cfg.Token, runDir, "read-write", func(api drive.API) error {

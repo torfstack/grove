@@ -327,10 +327,14 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	var queue *mediaQueue
 	if client, ok := api.(*drive.Client); ok && !state.PopulationComplete && !opts.TwoWay {
 		reads, cancel := context.WithCancel(ctx)
-		queue = &mediaQueue{API: client, ctx: reads, pending: make(map[string]*mediaBuffer)}
+		window := opts.InitialReadWindow
+		if window <= 0 || window > maxMediaWindow {
+			window = defaultMediaWindow
+		}
+		queue = &mediaQueue{window: window, client: client, ctx: reads, pending: make(map[string]*mediaBuffer)}
 		defer queue.workers.Wait()
 		defer cancel()
-		ex.api = queue
+		ex.reads = queue
 	}
 	completed := trackTransfers(plan, state.Conflicts, opts.progress)
 	for index := 0; index < len(plan.Operations); index++ {

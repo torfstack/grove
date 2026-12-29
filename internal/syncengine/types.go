@@ -203,6 +203,7 @@ type CandidateCapture struct {
 }
 type Plan struct{ Operations []Operation }
 type Options struct {
+	InitialReadWindow                           int
 	recordActivity                              bool
 	progress                                    func(PendingTransfers)
 	InitialFolderIDs                            []string
