@@ -133,3 +133,56 @@ func TestVerifyExactTree(t *testing.T) {
 		t.Fatal("accepted wrong content")
 	}
 }
+
+func TestFixtureValidationRejectsInvalidRoots(t *testing.T) {
+	root := Entry{ID: "first", Name: "first", Kind: "folder"}
+	other := Entry{ID: "other", Name: "other", Kind: "folder"}
+	for _, entries := range [][]Entry{{root, other}, {{ID: "f", Name: "f", Kind: "file"}}, {{ID: "f", Name: "f", Kind: "folder", Parent: "missing"}}} {
+		if _, err := manifestPaths(Manifest{Version: 1, Entries: entries}); err == nil {
+			t.Fatal("accepted invalid root")
+		}
+	}
+}
+
+func TestFixtureValidationRejectsInvalidObject(t *testing.T) {
+	_, dir, r := seedFake(t)
+	last := len(r.Objects) - 1
+	for _, change := range []func(*Object){
+		func(o *Object) { o.Status = "unknown" },
+		func(o *Object) { o.RemoteID = "" },
+		func(o *Object) { o.RemoteID = r.Objects[0].RemoteID },
+		func(o *Object) { o.LogicalID = "foreign" },
+		func(o *Object) { o.ParentID = "foreign" },
+	} {
+		bad := r
+		bad.Objects = append([]Object(nil), r.Objects...)
+		change(&bad.Objects[last])
+		if err := saveRun(dir, bad); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadRun(dir); err == nil {
+			t.Fatal("accepted invalid object")
+		}
+	}
+}
+
+func TestFixtureValidationPreservesEditedFile(t *testing.T) {
+	v := baseline(t)
+	dir := materialize(t, v)
+	path := filepath.Join(dir, "nested", "hello.txt")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data[0] ^= 1
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := VerifyLocal(context.Background(), v, dir)
+	if err == nil || err.Error() != "fixture file hash mismatch" || report != (Report{}) {
+		t.Fatalf("invalid result %v %v", report, err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(data) {
+		t.Fatal("verification changed local content")
+	}
+}

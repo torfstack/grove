@@ -81,18 +81,25 @@ func membership(ctx context.Context, api drive.API, r Run) (map[string]drive.Fil
 		}
 		result[o.LogicalID] = f
 		if e.Kind == "folder" {
-			children, err := drive.ListAll(ctx, api, drive.ChildrenQuery(f.ID))
-			if err != nil {
+			if err := checkFixtureChildren(ctx, api, f.ID, known); err != nil {
 				return nil, err
-			}
-			for _, child := range children {
-				if !known[child.ID] {
-					return nil, errors.New("unrecorded fixture descendant; cleanup refused")
-				}
 			}
 		}
 	}
 	return result, nil
+}
+
+func checkFixtureChildren(ctx context.Context, api drive.API, folder string, known map[string]bool) error {
+	children, err := drive.ListAll(ctx, api, drive.ChildrenQuery(folder))
+	if err != nil {
+		return err
+	}
+	for _, child := range children {
+		if !known[child.ID] {
+			return errors.New("unrecorded fixture descendant; cleanup refused")
+		}
+	}
+	return nil
 }
 
 // Inspect requires the caller to hold the run lock before opening a token session.

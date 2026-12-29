@@ -2,7 +2,9 @@
 
 ## Maintainability cleanup
 
-[GROV-56](https://torfstack.atlassian.net/browse/GROV-56) tracks 65 production functions at `b63983d`. [GROV-58](https://github.com/torfstack/grove/issues/103) separates CLI conflict commands and recovery dispatch. Maximum cognitive scores in the two groups fell from 54 and 29 to 21 and 11. CLI coverage rose from 85.3% to 87.5%. The new tests caught inverted deletion labels and lost pending reports in an isolated copy. Next, verify fixture manifests, run records and local content.
+[GROV-56](https://torfstack.atlassian.net/browse/GROV-56) tracks 65 production functions at `b63983d`. [GROV-58](https://github.com/torfstack/grove/issues/103) separates CLI conflict commands and recovery dispatch. Maximum cognitive scores in the two groups fell from 54 and 29 to 21 and 11. CLI coverage rose from 85.3% to 87.5%. The new tests caught inverted deletion labels and lost pending reports in an isolated copy.
+
+[Fixture cleanup](https://github.com/torfstack/grove/issues/105) brings six more functions within the limits. Fixture coverage rose from 82.0% to 85.4%. Tests exercise changed ownership, foreign descendants on later pages and retry after uncertain writes. Next, simplify desktop and tray behavior.
 
 ## Coding guidelines and enforcement
 

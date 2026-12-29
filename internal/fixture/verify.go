@@ -28,8 +28,12 @@ func VerifyLocal(ctx context.Context, v Verified, localDir string) (Report, erro
 	for _, e := range v.Manifest.Entries {
 		expected[paths[e.ID]] = e
 	}
+	return verifyLocalTree(ctx, localDir, expected)
+}
+
+func verifyLocalTree(ctx context.Context, localDir string, expected map[string]Entry) (Report, error) {
 	report := Report{}
-	err = filepath.WalkDir(localDir, func(path string, d fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(localDir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return errors.New("cannot inspect local fixture")
 		}
@@ -57,22 +61,8 @@ func VerifyLocal(ctx context.Context, v Verified, localDir string) (Report, erro
 			}
 			return nil
 		}
-		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() || info.Size() != e.Size {
-			return errors.New("fixture file size or type mismatch")
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			return errors.New("cannot open local fixture file")
-		}
-		hash := sha256.New()
-		_, readErr := io.Copy(hash, f)
-		closeErr := f.Close()
-		if readErr != nil || closeErr != nil {
-			return errors.New("cannot read local fixture file")
-		}
-		if hex.EncodeToString(hash.Sum(nil)) != e.SHA256 {
-			return errors.New("fixture file hash mismatch")
+		if err := verifyLocalFile(path, d, e); err != nil {
+			return err
 		}
 		report.Files++
 		return nil
@@ -84,4 +74,25 @@ func VerifyLocal(ctx context.Context, v Verified, localDir string) (Report, erro
 		return Report{}, errors.New("missing local fixture entries")
 	}
 	return report, nil
+}
+
+func verifyLocalFile(path string, d fs.DirEntry, e Entry) error {
+	info, err := d.Info()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != e.Size {
+		return errors.New("fixture file size or type mismatch")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return errors.New("cannot open local fixture file")
+	}
+	hash := sha256.New()
+	_, readErr := io.Copy(hash, f)
+	closeErr := f.Close()
+	if readErr != nil || closeErr != nil {
+		return errors.New("cannot read local fixture file")
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != e.SHA256 {
+		return errors.New("fixture file hash mismatch")
+	}
+	return nil
 }

@@ -160,3 +160,59 @@ func TestFixtureUnchangedUpdateNotCommitted(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyChangesRejectsRootRenameBeforeMutation(t *testing.T) {
+	base, dir, original := seedFake(t)
+	api := &mutationFake{fakeDrive: base}
+	target := changedFixture(t)
+	for i, e := range target.Manifest.Entries {
+		if e.Parent == "" {
+			target.Manifest.Entries[i].Name = "renamed-root"
+		}
+	}
+	if err := ApplyChanges(context.Background(), api, dir, target); err == nil {
+		t.Fatal("root rename accepted")
+	}
+	saved, err := LoadRun(dir)
+	if err != nil || !reflect.DeepEqual(saved, original) || api.updates != 0 || len(api.files) != len(original.Objects) {
+		t.Fatal("rejected update changed fixture", err)
+	}
+}
+
+func TestApplyChangesPreservesUncertainUpdate(t *testing.T) {
+	base, dir, _ := seedFake(t)
+	api := &mutationFake{fakeDrive: base, uncertain: true}
+	target := changedFixture(t)
+	if err := ApplyChanges(context.Background(), api, dir, target); err == nil {
+		t.Fatal("expected uncertain update")
+	}
+	saved, err := LoadRun(dir)
+	if err != nil || saved.Change == nil || saved.Change.Pending == nil || !reflect.DeepEqual(saved.Change.Target, target.Manifest) {
+		t.Fatal("pending update was lost", err)
+	}
+	api.uncertain = false
+	if err := ApplyChanges(context.Background(), api, dir, target); err != nil || api.updates != 1 {
+		t.Fatalf("updates=%d after resume: %v", api.updates, err)
+	}
+}
+
+func TestApplyChangesMovesAndReplacesContent(t *testing.T) {
+	base, dir, _ := seedFake(t)
+	api := &mutationFake{fakeDrive: base}
+	target := baseline(t)
+	entries := runEntries(Run{Manifest: target.Manifest})
+	for i, e := range target.Manifest.Entries {
+		if e.ID == "empty.bin" {
+			source := entries["hello.txt"]
+			e.Size, e.Payload, e.SHA256 = source.Size, source.Payload, source.SHA256
+			e.Parent = "nested"
+			target.Manifest.Entries[i] = e
+		}
+	}
+	if err := ApplyChanges(context.Background(), api, dir, target); err != nil || api.updates != 1 {
+		t.Fatal("combined fixture move and content change", err)
+	}
+	if _, err := Inspect(context.Background(), api, dir); err != nil {
+		t.Fatal(err)
+	}
+}

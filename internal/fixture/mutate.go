@@ -58,36 +58,15 @@ func ApplyChanges(ctx context.Context, api drive.MutationAPI, dir string, target
 	if err != nil {
 		return err
 	}
-	old := runEntries(r)
-	wanted := map[string]Entry{}
-	for _, e := range target.Manifest.Entries {
-		wanted[e.ID] = e
-	}
-	for _, e := range r.Manifest.Entries {
-		next, ok := wanted[e.ID]
-		if !ok || next.Kind != e.Kind || (e.Parent == "" && !reflect.DeepEqual(e, next)) {
-			return errors.New("fixture deletion, type or root changes are unsupported")
-		}
-	}
-	if r.Change != nil && !reflect.DeepEqual(r.Change.Target, target.Manifest) {
-		return errors.New("different fixture changes are pending")
+	if err := validateTarget(r, target.Manifest); err != nil {
+		return err
 	}
 	r.Change = &Change{Target: target.Manifest}
 	if err = saveRun(dir, r); err != nil {
 		return err
 	}
-	paths, _ := manifestPaths(target.Manifest)
-	entries := append([]Entry(nil), target.Manifest.Entries...)
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].Parent == "" {
-			return true
-		}
-		if entries[j].Parent == "" {
-			return false
-		}
-		return paths[entries[i].ID] < paths[entries[j].ID]
-	})
-	for _, entry := range entries {
+	old := runEntries(r)
+	for _, entry := range orderedTarget(target.Manifest) {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
@@ -111,29 +90,9 @@ func ApplyChanges(ctx context.Context, api drive.MutationAPI, dir string, target
 		if reflect.DeepEqual(before, entry) {
 			continue
 		}
-		object := objects[entry.ID]
-		r.Change.Pending = &Mutation{Before: before, After: entry, Object: object, ParentID: parent}
-		if err = saveRun(dir, r); err != nil {
+		mutation := Mutation{Before: before, After: entry, Object: objects[entry.ID], ParentID: parent}
+		if err := applyUpdate(ctx, api, dir, &r, mutation, payloads[entry.ID]); err != nil {
 			return err
-		}
-		update := drive.Update{Name: entry.Name}
-		if object.ParentID != parent {
-			update.AddParent = parent
-			update.RemoveParent = object.ParentID
-		}
-		var reader io.Reader
-		if entry.Kind == "file" && (before.Size != entry.Size || before.SHA256 != entry.SHA256) {
-			update.ContentChanged = true
-			reader = bytes.NewReader(payloads[entry.ID])
-		}
-		if _, err = api.Update(ctx, object.RemoteID, update, reader); err != nil {
-			return errors.New("fixture update uncertain; inspect saved run")
-		}
-		if err = reconcileMutation(ctx, api, dir, &r); err != nil {
-			return err
-		}
-		if r.Change.Pending != nil || !reflect.DeepEqual(runEntries(r)[entry.ID], entry) {
-			return errors.New("fixture update was not confirmed")
 		}
 		old[entry.ID] = entry
 	}
@@ -144,6 +103,66 @@ func ApplyChanges(ctx context.Context, api drive.MutationAPI, dir string, target
 	r.Change = nil
 	return saveRun(dir, r)
 }
+
+func validateTarget(r Run, target Manifest) error {
+	wanted := map[string]Entry{}
+	for _, e := range target.Entries {
+		wanted[e.ID] = e
+	}
+	for _, e := range r.Manifest.Entries {
+		next, ok := wanted[e.ID]
+		if !ok || next.Kind != e.Kind || (e.Parent == "" && !reflect.DeepEqual(e, next)) {
+			return errors.New("fixture deletion, type or root changes are unsupported")
+		}
+	}
+	if r.Change != nil && !reflect.DeepEqual(r.Change.Target, target) {
+		return errors.New("different fixture changes are pending")
+	}
+	return nil
+}
+
+func orderedTarget(target Manifest) []Entry {
+	paths, _ := manifestPaths(target)
+	entries := append([]Entry(nil), target.Entries...)
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].Parent == "" {
+			return true
+		}
+		if entries[j].Parent == "" {
+			return false
+		}
+		return paths[entries[i].ID] < paths[entries[j].ID]
+	})
+	return entries
+}
+
+func applyUpdate(ctx context.Context, api drive.MutationAPI, dir string, r *Run, m Mutation, payload []byte) error {
+	r.Change.Pending = &m
+	if err := saveRun(dir, *r); err != nil {
+		return err
+	}
+	update := drive.Update{Name: m.After.Name}
+	if m.Object.ParentID != m.ParentID {
+		update.AddParent = m.ParentID
+		update.RemoveParent = m.Object.ParentID
+	}
+	var reader io.Reader
+	if m.After.Kind == "file" && (m.Before.Size != m.After.Size || m.Before.SHA256 != m.After.SHA256) {
+		update.ContentChanged = true
+		reader = bytes.NewReader(payload)
+	}
+	if _, err := api.Update(ctx, m.Object.RemoteID, update, reader); err != nil {
+		return errors.New("fixture update uncertain; inspect saved run")
+	}
+	if err := reconcileMutation(ctx, api, dir, r); err != nil {
+		return err
+	}
+	if r.Change.Pending != nil || !reflect.DeepEqual(runEntries(*r)[m.After.ID], m.After) {
+		return errors.New("fixture update was not confirmed")
+	}
+	return nil
+}
+
 func matchesMutation(ctx context.Context, api drive.API, f drive.File, entry Entry) (bool, error) {
 	if f.Name != entry.Name || (f.MIMEType == drive.FolderMIME) != (entry.Kind == "folder") {
 		return false, nil

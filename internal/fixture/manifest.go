@@ -103,6 +103,10 @@ func manifestPaths(m Manifest) (map[string]string, error) {
 	if root == "" {
 		return nil, errors.New("missing fixture root")
 	}
+	return resolveManifestPaths(root, entries)
+}
+
+func resolveManifestPaths(root string, entries map[string]Entry) (map[string]string, error) {
 	paths := map[string]string{root: "."}
 	visiting := map[string]bool{}
 	var visit func(string) (string, error)
