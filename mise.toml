@@ -1,4 +1,6 @@
 [tools]
+actionlint = "1.7.9"
+shellcheck = "0.11.0"
 go = "1.27.2"
 golangci-lint = "2.14.0"
 github-cli = "2.102.0"
@@ -13,8 +15,16 @@ description = "Check Go code with vet"
 run = "go vet ./..."
 
 [tasks.lint]
-description = "Check Go code and formatting"
-run = "golangci-lint run --config .golangci.yml ./..."
+description = "Check Go, shell scripts and GitHub workflows"
+run = [
+  "golangci-lint run --config .golangci.yml ./...",
+  "actionlint -shellcheck='' -pyflakes=''",
+  "find contrib tests -type f -name '*.sh' -exec shellcheck --severity=warning {} +",
+]
+
+[tasks.lint-desktop]
+description = "Lint the Linux desktop build with native Wails dependencies"
+run = "golangci-lint run --config .golangci.yml --build-tags=grove_desktop ./..."
 
 [tasks.test]
 description = "Run offline tests"

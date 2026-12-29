@@ -1,5 +1,9 @@
 # Project status
 
+## Coding guidelines and enforcement
+
+[Issue 99](https://github.com/torfstack/grove/issues/99) covers the [contributor guide](CODING.md), [lint audit](decisions/0051-coding-checks.md) and CI checks for default and Linux desktop builds. Run `mise run lint` and, with native Linux dependencies, `mise run lint-desktop`. Complexity limits and JavaScript linting remain deferred.
+
 ## Initial Drive latency
 
 [Issue 97](https://github.com/torfstack/grove/issues/97) combines [adjacent anonymous download saves](decisions/0050-combined-journal.md) while retaining a verified recovery record for every publication. On the [101-file workload](TESTBED.md#combined-initial-journal-saves) disk-backed median time fell from 3.968 to 2.756 s and sync calls from 646 to 446. Live default runs took 6.357–7.269 s with overlapping control timings. One 32-file run reached 4.710 s. The five-second goal remains unmet at the 16-file default.

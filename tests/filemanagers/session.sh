@@ -7,7 +7,7 @@ export XDG_DATA_DIRS=/usr/local/share:/usr/share QT_QPA_PLATFORMTHEME=kde
 openbox >/tmp/wm.log 2>&1 &
 /tmp/fixture.test -test.run '^TestFileManagerGuest$' &
 fixture=$!
-for i in {1..100}; do if test -f /tmp/fixture-ready; then break; fi; sleep .1; done
+for _ in {1..100}; do if test -f /tmp/fixture-ready; then break; fi; sleep .1; done
 test -f /tmp/fixture-ready
 python3 /source/check.py
 for phase in online offline; do

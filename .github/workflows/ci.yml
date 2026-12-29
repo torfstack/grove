@@ -49,6 +49,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev desktop-file-utils dpkg-dev python3-yaml
+      - name: Lint Linux desktop
+        run: mise run lint-desktop
       - name: Test workflow job selection
         if: needs.changes.outputs.workflows != 'false'
         run: mise run test-ci

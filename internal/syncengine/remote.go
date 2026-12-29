@@ -19,12 +19,12 @@ type remoteCheckFailure struct{ cause error }
 func (e remoteCheckFailure) Error() string { return "remote change check failed" }
 func (e remoteCheckFailure) Unwrap() error { return e.cause }
 
-func closeRemoteCheck(close func() error, err *error) {
-	if close == nil {
+func closeRemoteCheck(closeFn func() error, err *error) {
+	if closeFn == nil {
 		*err = errors.Join(*err, ErrRemoteCheckCleanup)
 		return
 	}
-	if closeErr := close(); closeErr != nil {
+	if closeErr := closeFn(); closeErr != nil {
 		*err = errors.Join(*err, ErrRemoteCheckCleanup, closeErr)
 	}
 }

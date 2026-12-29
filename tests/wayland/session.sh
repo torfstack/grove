@@ -10,7 +10,7 @@ export XDG_CURRENT_DESKTOP=$1
 cd "$HOME"
 trap 'echo "failed at $LINENO"; tail -40 /tmp/shell.log; grep -E "ERROR|bwrap|[Ss]andbox|SIGABRT|[Ff]ailed" /tmp/window.log | head 2>/dev/null || true' ERR
 wait_for() {
-    for i in {1..240}; do if "$@" >/dev/null 2>&1; then return; fi; sleep .2; done
+    for _ in {1..240}; do if "$@" >/dev/null 2>&1; then return; fi; sleep .2; done
     return 1
 }
 if [[ $1 == GNOME ]]; then

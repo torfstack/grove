@@ -214,8 +214,8 @@ func (s Service) RetryRecovery(ctx context.Context, opts Options) (report Recove
 	return report, nil
 }
 
-func closeRecoveryResource(close func() error, report *RecoveryReport, err *error) {
-	if closeErr := close(); closeErr != nil {
+func closeRecoveryResource(closeFn func() error, report *RecoveryReport, err *error) {
+	if closeErr := closeFn(); closeErr != nil {
 		*err = errors.Join(*err, closeErr)
 		report.Outcome = "none"
 	}

@@ -37,8 +37,8 @@ func (e *executor) recover(ctx context.Context, snapshot Snapshot) error {
 	var current *Entry
 	for _, entry := range snapshot.Entries {
 		if entry.Remote.ID == p.Entry.Remote.ID {
-			copy := entry
-			current = &copy
+			matched := entry
+			current = &matched
 			break
 		}
 	}

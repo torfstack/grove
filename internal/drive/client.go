@@ -32,9 +32,9 @@ func NewClient(client *http.Client, opts ClientOptions) *Client {
 	if opts.PageSize == 0 {
 		opts.PageSize = 100
 	}
-	copy := *client
-	copy.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
-	return &Client{bandwidth: opts.Bandwidth, http: &copy, base: strings.TrimRight(opts.BaseURL, "/"), pageSize: opts.PageSize}
+	httpClient := *client
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
+	return &Client{bandwidth: opts.Bandwidth, http: &httpClient, base: strings.TrimRight(opts.BaseURL, "/"), pageSize: opts.PageSize}
 }
 
 const fields = "id,name,mimeType,parents,size,md5Checksum,version,modifiedTime,headRevisionId,driveId,ownedByMe,trashed,explicitlyTrashed,appProperties,capabilities(canDownload)"
