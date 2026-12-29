@@ -81,3 +81,34 @@ func TestConfigureDocuments(t *testing.T) {
 		t.Fatal("document setting", err)
 	}
 }
+
+func TestConflictListSummary(t *testing.T) {
+	root := NewRoot(Services{ListConflicts: func(context.Context, syncengine.Options) ([]syncengine.Conflict, error) {
+		return []syncengine.Conflict{
+			{ID: "first", Path: "one", RemoteVersion: "7", RemoteID: "private", CloudCandidates: make([]syncengine.CloudCandidate, 2)},
+			{ID: "second", Path: "two", RemoteVersion: "3", Deletion: true},
+		}, nil
+	}})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"conflicts", "list", "--profile-dir", "p", "--remote-root", "r", "--local-dir", "l", "--token-file", "t"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "first\tone\tcontent\t7\t2\nsecond\ttwo\tdeletion\t3\t0\n" {
+		t.Fatalf("unexpected conflict summary %q", got)
+	}
+}
+
+func TestConflictResolveRejectsInvalidChoiceBeforeDispatch(t *testing.T) {
+	for _, flags := range [][]string{{"--keep", "both"}, {"--keep", "cloud", "--candidate", "-1"}} {
+		root := NewRoot(Services{ResolveConflict: func(context.Context, syncengine.Options, string, syncengine.ConflictSide, int) error {
+			t.Fatal("invalid choice reached service")
+			return nil
+		}})
+		root.SetArgs(append([]string{"conflicts", "resolve", "id", "--profile-dir", "p", "--remote-root", "r", "--local-dir", "l", "--token-file", "t"}, flags...))
+		if err := root.Execute(); err == nil {
+			t.Errorf("accepted %v", flags)
+		}
+	}
+}

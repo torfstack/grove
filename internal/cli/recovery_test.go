@@ -151,3 +151,24 @@ func TestRecoveryCLIOutcomes(t *testing.T) {
 		})
 	}
 }
+
+func TestRecoveryReportWriteFailure(t *testing.T) {
+	for _, name := range []string{"inspect", "retry"} {
+		run := func(context.Context, syncengine.Options) (syncengine.RecoveryReport, error) {
+			return syncengine.RecoveryReport{Pending: true}, context.Canceled
+		}
+		root := NewRoot(Services{InspectRecovery: run, RetryRecovery: run})
+		root.SetArgs(recoveryArgs(name))
+		root.SetOut(failedReportWriter{})
+		err := root.Execute()
+		if !errors.Is(err, errReportWrite) || err.Error() != "recovery operation failed" {
+			t.Fatalf("%s lost or disclosed the write failure: %v", name, err)
+		}
+	}
+}
+
+type failedReportWriter struct{}
+
+var errReportWrite = errors.New("private report destination")
+
+func (failedReportWriter) Write([]byte) (int, error) { return 0, errReportWrite }
