@@ -14,6 +14,8 @@ var errPendingRemoteChanged = errors.New("pending remote entry changed")
 func (e *executor) persist(next State) error {
 	previous := *e.state
 	*e.state = next
+	// A failed save may have reached disk. Never retry it on error exit.
+	e.completionDue = false
 	if err := e.save(); err != nil {
 		*e.state = previous
 		return err

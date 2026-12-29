@@ -1097,6 +1097,29 @@ These are samples from one host and network. Keep the 16-file default pending mo
 
 Run `mise exec -- go test -v -run '^Test(AnonymousDownload|PublicationCrash|ActivityDownloadAndRetry)$' ./internal/syncengine`. On Linux, check that the anonymous cases ran on a supporting filesystem. The subprocess tests exit after the verified save and after publication before the completion save. Physical power loss remains untested.
 
+### Combined initial journal saves
+
+[Issue 97](https://github.com/torfstack/grove/issues/97) combines [adjacent saves](decisions/0050-combined-journal.md) when the next anonymous download is ready. Using the [same storage commands](#reproduce-the-local-storage-cost) on ext4, three offline trials took 2.756, 2.761 and 2.747 s. The median fell from 3.968 to 2.756 s. The trace counted 446 sync calls versus 646. Combining all 100 adjacent pairs saved 100 profile replacements, each requiring two sync calls. Scheduling and storage latency affect how many pairs qualify.
+
+A temporary test overlay counted initial writer saves including destination probes and finalization. It disabled combining in the control trials. Each row used a fresh profile and verified all local files against the same 101-file fixture. Times are in trial order. All rows made 205 Drive requests plus the listed refreshes. There were no HTTP retries.
+
+| Saves | Window | Profile saves | Refreshes | Elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Separate | 16 | 212 | 0 | 6.908 s |
+| Combined | 16 | 131 | 0 | 7.269 s |
+| Combined | 32 | 121 | 0 | 5.446 s |
+| Separate | 32 | 212 | 0 | 5.530 s |
+| Separate | 32 | 212 | 11 | 9.343 s |
+| Combined | 32 | 122 | 0 | 4.710 s |
+| Combined | 16 | 130 | 0 | 6.853 s |
+| Separate | 16 | 212 | 0 | 7.298 s |
+| Combined | 32 | 125 | 11 | 8.298 s |
+| Combined | 16 | 149 | 0 | 6.357 s |
+
+At 16 files, combining saved 63–82 profile replacements. The timing ranges overlap. At 32 files one run beat five seconds, but two of the five trials had metadata calls over three seconds and needed extra checks. These samples cannot establish the cause of the stalls. Retain the 16-file default and its smaller limit on speculative transfers.
+
+On Linux run `mise exec -- go test -race -run '^TestCombined' ./internal/syncengine` on a filesystem supporting anonymous staging. Process exits immediately before and after the combined save check recovery when file 32 fills a history block. Tests also cover a failed save that reached disk, stale observations, stalled reads, cancellation and incorrect bytes. Physical power loss remains untested.
+
 ### Comparing initial read windows
 
 Add `GROVE_PERFORMANCE_SWEEP=1` to the gated command above to run four additional initial syncs. Each uses a fresh directory, registry and profile on the same fixture. The limit controls simultaneous file reads. The [verification window](decisions/0046-verified-reads.md) separately bounds metadata lookahead. Each run verifies all local files. Times to response headers are sums across requests, so overlapping work can exceed wall time. The sums exclude response body reads.

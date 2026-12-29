@@ -26,6 +26,18 @@ type mediaBuffer struct {
 	ready     chan struct{}
 }
 
+func (b *mediaBuffer) readyAndFresh() bool {
+	if b == nil {
+		return false
+	}
+	select {
+	case <-b.ready:
+		return b.err == nil && time.Since(b.observed) < maxVerificationWait
+	default:
+		return false
+	}
+}
+
 func (b *mediaBuffer) Write(p []byte) (int, error) {
 	if len(p) > cap(b.data)-len(b.data) {
 		return 0, errDownloadMismatch
@@ -157,6 +169,9 @@ func (e *executor) verifyMedia(ctx context.Context, expected drive.File, b *medi
 		if time.Since(b.observed) < maxVerificationWait {
 			return nil
 		}
+	}
+	if err := e.flushCompletion(); err != nil {
+		return err
 	}
 	fresh, err := e.api.Get(ctx, expected.ID)
 	if err != nil {
