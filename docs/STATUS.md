@@ -2,6 +2,8 @@
 
 ## Initial Drive latency
 
+[Issue 91](https://github.com/torfstack/grove/issues/91) tested [grouped metadata checks](TESTBED.md#grouping-metadata-checks) on a disposable 101-file tree. Grouping reduced HTTP requests from 205 to 157–169 at equal Drive call counts. Timings of 8.660–9.015 s showed no clear speedup. Individual requests remain the default. One ungrouped trial had 49 repeat checks and took 13.039 s. The other took 8.413 s without repeats.
+
 [Issue 89](https://github.com/torfstack/grove/issues/89) delays [metadata verification](decisions/0048-drive-latency.md) behind earlier media transfers. In a [live comparison](TESTBED.md#drive-verification-after-stalls) with a two-second stall, repeat checks fell from 11 to zero. Ordinary revised 16-file runs took 8.631–8.864 s. Five seconds remains unmet. The test now separates HTTP retries from repeat checks. The prior 21 extra attempts remain unattributed.
 
 ## Initial sync checkpoints
