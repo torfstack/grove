@@ -397,3 +397,39 @@ func TestSettingsRejectStaleConnection(t *testing.T) {
 		t.Fatal("configuration changed")
 	}
 }
+
+func TestDisconnectRechecksServiceAfterReview(t *testing.T) {
+	for _, scenario := range []string{"unavailable", "new owner"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := connected(t)
+			view, err := f.Account(f.ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			manager := f.managerFixture
+			command := manager.command
+			shows := 0
+			manager.command = func(ctx context.Context, action string, args ...string) ([]byte, error) {
+				if action != "show" {
+					t.Fatalf("unexpected %s", action)
+				}
+				shows++
+				if shows == 2 {
+					if scenario == "unavailable" {
+						return nil, errors.New("manager unavailable")
+					}
+					manager.verify = func(int, string, string, string) bool { return false }
+				}
+				return command(ctx, action, args...)
+			}
+			if err := f.Disconnect(f.ctx, view, true); err == nil || shows != 2 || !f.enabled || !f.active {
+				t.Fatalf("unsafe disconnect: %v", err)
+			}
+			manager.command = command
+			manager.verify = func(int, string, string, string) bool { return true }
+			if err := f.Disconnect(f.ctx, view, true); err != nil {
+				t.Fatalf("retry after restoring ownership: %v", err)
+			}
+		})
+	}
+}

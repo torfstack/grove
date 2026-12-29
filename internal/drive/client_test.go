@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -346,4 +347,29 @@ func TestRejectedBodiesClosedBeforeRetry(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCancellationDuringDriveBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		client := NewClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			calls++
+			return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"30"}}, Body: http.NoBody}, nil
+		})}, ClientOptions{})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		result := make(chan error, 1)
+		go func() {
+			_, err := client.request(ctx, http.MethodGet, "https://drive.invalid", nil, nil, "", true)
+			result <- err
+		}()
+		synctest.Wait()
+		if calls != 1 || len(result) != 0 {
+			t.Fatal("request did not wait for retry")
+		}
+		cancel()
+		if err := <-result; !errors.Is(err, context.Canceled) || calls != 1 {
+			t.Fatalf("calls=%d, err=%v", calls, err)
+		}
+	})
 }
