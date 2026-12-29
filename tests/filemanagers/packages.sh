@@ -30,7 +30,7 @@ case "$1" in
 esac
 test -x /usr/lib/grove/grove-files
 test -s /usr/share/nautilus-python/extensions/grove.py
-python3 -B -c 'import runpy; runpy.run_path("/usr/share/nautilus-python/extensions/grove.py")["Grove"]()'
+PYTHONPATH=/usr/share/nautilus-python/extensions python3 -B -c 'import grove; grove.Grove()'
 g++ -std=c++17 -fPIC tests/filemanagers/load.cpp -o /tmp/load $(pkg-config --cflags --libs "$qt")
 /tmp/load "$plugins/overlayicon/libgroveoverlay.so" "$plugins/kfileitemaction/libgroveactions.so"
 test -s /usr/share/icons/hicolor/scalable/emblems/grove-synced.svg
