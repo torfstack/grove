@@ -1,10 +1,15 @@
 #!/bin/bash
 set -euo pipefail
+test -f /.dockerenv
+test "$PWD" = /src
+test "$(id -u)" = 0
+qt=Qt6Core
 build='sh contrib/linux/package.sh "$FORMAT" 0.0.1 && bash contrib/filemanagers/package.sh 0.0.1'
 addons=(grove-nautilus grove-dolphin grove-files)
 case "$1" in
     ubuntu)
         bash -ec "$build"
+        qt=Qt5Core
         dpkg -i dist/*.deb
         plugins=/usr/lib/x86_64-linux-gnu/qt5/plugins/kf5
         remove=(dpkg -r)
@@ -25,11 +30,10 @@ case "$1" in
 esac
 test -x /usr/lib/grove/grove-files
 test -s /usr/share/nautilus-python/extensions/grove.py
-for plugin in "$plugins/overlayicon/libgroveoverlay.so" "$plugins/kfileitemaction/libgroveactions.so"; do
-    test -s "$plugin"
-    deps=$(ldd "$plugin")
-    [[ $deps != *"not found"* ]]
-done
+python3 -B -c 'import runpy; runpy.run_path("/usr/share/nautilus-python/extensions/grove.py")["Grove"]()'
+g++ -std=c++17 -fPIC tests/filemanagers/load.cpp -o /tmp/load $(pkg-config --cflags --libs "$qt")
+/tmp/load "$plugins/overlayicon/libgroveoverlay.so" "$plugins/kfileitemaction/libgroveactions.so"
+test -s /usr/share/icons/hicolor/scalable/emblems/grove-synced.svg
 "${remove[@]}" "${addons[@]}"
 test -x /usr/bin/grove-desktop
 test ! -e /usr/lib/grove/grove-files
