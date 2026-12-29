@@ -718,6 +718,10 @@ func (e *executor) forgetConflict(ctx context.Context, conflict Conflict) error 
 	if err := e.persist(next); err != nil {
 		return err
 	}
+	return e.removeConflictStages(ctx, conflict)
+}
+
+func (e *executor) removeConflictStages(ctx context.Context, conflict Conflict) error {
 	for _, stage := range []struct {
 		path     string
 		identity *FileIdentity
@@ -812,20 +816,20 @@ func (e *executor) commitCloudCandidate(ctx context.Context, conflict Conflict, 
 	if head.HeadRevisionID == conflict.RemoteRevisionID {
 		after.ModifiedTime = head.ModifiedTime
 	}
+	var before []Completed
 	if conflict.Baseline.RemoteID != "" {
-		if err := applyBaseline(e.state, []Completed{conflict.Baseline}, []Completed{after}); err != nil {
-			return err
-		}
-	} else {
-		if err := applyBaseline(e.state, nil, []Completed{after}); err != nil {
-			return err
-		}
+		before = []Completed{conflict.Baseline}
 	}
-	if err := e.save(); err != nil {
+	next := *e.state
+	if err := applyBaseline(&next, before, []Completed{after}); err != nil {
 		return err
 	}
-	return e.forgetConflict(ctx, conflict)
-
+	// A pending conflict must match its baseline in every recoverable snapshot.
+	next.Conflicts = withoutConflict(next.Conflicts, conflict.ID)
+	if err := e.persist(next); err != nil {
+		return err
+	}
+	return e.removeConflictStages(ctx, conflict)
 }
 
 func removeStage(profileDir, path string, identity *FileIdentity) error {

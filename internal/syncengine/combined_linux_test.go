@@ -3,6 +3,7 @@ package syncengine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -190,6 +191,63 @@ func TestCombinedCompletion(t *testing.T) {
 			}
 			if saves != total || len(state.Completed) != count || state.Pending != nil {
 				t.Fatalf("saves %d, completed %d", saves, len(state.Completed))
+			}
+		})
+	}
+}
+
+func TestNamedDownloadSaveBoundary(t *testing.T) {
+	for _, visible := range []bool{false, true} {
+		for _, target := range []int{1, 3, 4} {
+			t.Run(fmt.Sprintf("%t/%d", visible, target), func(t *testing.T) {
+				e, ops := combinedFixture(t, t.TempDir())
+				e.anonymous = false
+				if err := e.save(); err != nil {
+					t.Fatal(err)
+				}
+				reopened := interruptSave(t, e, visible, target, func() error { return e.populate(t.Context(), ops[0]) })
+				committed := target - 1
+				if visible {
+					committed++
+				}
+				phase := []string{"", "intent", "downloading", "verified", ""}[committed]
+				if phase == "" {
+					if reopened.Pending != nil {
+						t.Fatal("unexpected pending record")
+					}
+				} else if reopened.Pending == nil || reopened.Pending.Phase != phase {
+					t.Fatalf("expected %s", phase)
+				}
+				if (len(reopened.Completed) == initialBlock) != (committed == 4) {
+					t.Fatal("wrong completed count")
+				}
+				if _, err := e.root.Stat("a"); target == 4 && err != nil || target != 4 && !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("incorrect publication: %v", err)
+				}
+			})
+		}
+	}
+}
+
+func TestDeferredFlushSaveBoundary(t *testing.T) {
+	for _, visible := range []bool{false, true} {
+		t.Run(fmt.Sprint(visible), func(t *testing.T) {
+			dir := t.TempDir()
+			requireAnonymous(t, dir)
+			e, ops := combinedFixture(t, dir)
+			if err := e.executeNext(t.Context(), nil, ops); err != nil || !e.completionDue {
+				t.Fatalf("missing deferred save: %v", err)
+			}
+			e.reads.pending["b"].observed = time.Now().Add(-maxVerificationWait)
+			reopened := interruptSave(t, e, visible, 1, func() error { return e.executeNext(t.Context(), nil, ops[1:]) })
+			if e.completionDue || (reopened.Pending == nil) != visible || (len(reopened.Completed) == initialBlock) != visible {
+				t.Fatal("incorrect deferred completion")
+			}
+			if !visible && reopened.Pending.Entry.Path != "a" {
+				t.Fatal("lost prior pending file")
+			}
+			if _, err := e.root.Stat("b"); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("published successor after failed flush")
 			}
 		})
 	}

@@ -2,7 +2,9 @@
 
 ## Architecture audit
 
-[GROV-107](https://torfstack.atlassian.net/browse/GROV-107) found [a conflict rollback defect](SYNC-ARCHITECTURE-AUDIT.md) in a temporary test. After a rejected save, two in-memory entries can reference the same conflict. No on-disk corruption was demonstrated. [GROV-131](https://torfstack.atlassian.net/browse/GROV-131) tracks the unresolved fix. Next, add failure and restart coverage before changing persistence.
+[GROV-107](https://torfstack.atlassian.net/browse/GROV-107) found [a conflict rollback defect](SYNC-ARCHITECTURE-AUDIT.md) in a temporary test. After a rejected save, two in-memory entries can reference the same conflict. No on-disk corruption was demonstrated. [GROV-131](https://torfstack.atlassian.net/browse/GROV-131) tracks the unresolved fix.
+
+[GROV-111](https://github.com/torfstack/grove/issues/127) adds rejected and ambiguous save tests for downloads, conflicts and upload cleanup. A cloud resolution could leave a profile unable to reopen between saves. It now commits the baseline and conflict removal together. Offline tests also cover cancellation during Drive backoff and failed desktop disconnects after a service ownership change. Next, fix in-memory rollback and review remaining save paths.
 
 ## Maintainability cleanup
 

@@ -178,6 +178,11 @@ uploads consume the per-file 200-revision pin quota. Incomplete capture remains
 journaled and pinned; a complete verified candidate set becomes a durable
 conflict available for deliberate resolution.
 
+After installing a cloud file, Grove saves the new baseline and removes the
+resolved conflict in one state replacement. Saving them separately could leave
+a conflict pointing at an obsolete baseline. Stages are cleaned up only after
+a successful save. An ambiguous save can leave private stages for inspection.
+
 Cloud-side deletion conflict resolution drops the selected tombstone subtree
 baseline and restores the reviewed remote tree through verified folder creation
 and downloads. The profile stays marked incomplete until restoration finishes,
