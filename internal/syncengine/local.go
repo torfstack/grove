@@ -34,64 +34,76 @@ func walkLocal(ctx context.Context, root *os.Root, ignored map[string]bool, incl
 			return nil
 		}
 		if destinationRoot && documentPath(path) {
-			if path != documentDir || !d.IsDir() {
-				return errDocumentCollision
-			}
-			if err := checkCollection(root); err != nil {
-				return err
-			}
-			return fs.SkipDir
+			return skipDocuments(root, path, d)
 		}
 		if d.Name() == documentMarker {
 			return errDocumentCollision
 		}
 		if includes != nil && !includes(path) {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
+			return skipLocal(d)
 		}
 		if folder, ok := hidden[path]; ok && folder != d.IsDir() {
 			return errors.New("file and folder collide at an ignored path")
 		}
 		if rules.matches(path, d.IsDir()) {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
+			return skipLocal(d)
 		}
 		if err := rootPath(root, path); err != nil {
 			return err
 		}
 		if ignored[path] {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
+			return skipLocal(d)
 		}
-		if d.Type()&os.ModeSymlink != 0 {
-			return errors.New("local symlinks are unsupported")
-		}
-		if d.IsDir() {
-			entries = append(entries, LocalEntry{Path: path, Kind: "folder"})
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() {
-			return errors.New("unsupported local file type")
-		}
-		f, err := root.Open(path)
+		entry, err := readLocalEntry(root, path, d)
 		if err != nil {
-			return errors.New("cannot open local file")
+			return err
 		}
-		hash := sha256.New()
-		_, readErr := io.Copy(hash, f)
-		closeErr := f.Close()
-		if readErr != nil || closeErr != nil {
-			return errors.New("cannot hash local file")
-		}
-		entries = append(entries, LocalEntry{Path: path, Kind: "file", Size: info.Size(), SHA256: hex.EncodeToString(hash.Sum(nil))})
+		entries = append(entries, entry)
 		return nil
 	})
 	return entries, err
+}
+
+func skipDocuments(root *os.Root, path string, d fs.DirEntry) error {
+	if path != documentDir || !d.IsDir() {
+		return errDocumentCollision
+	}
+	if err := checkCollection(root); err != nil {
+		return err
+	}
+	return fs.SkipDir
+
+}
+
+func skipLocal(d fs.DirEntry) error {
+	if d.IsDir() {
+		return fs.SkipDir
+	}
+	return nil
+
+}
+
+func readLocalEntry(root *os.Root, path string, d fs.DirEntry) (LocalEntry, error) {
+	if d.Type()&os.ModeSymlink != 0 {
+		return LocalEntry{}, errors.New("local symlinks are unsupported")
+	}
+	if d.IsDir() {
+		return LocalEntry{Path: path, Kind: "folder"}, nil
+	}
+	info, err := d.Info()
+	if err != nil || !info.Mode().IsRegular() {
+		return LocalEntry{}, errors.New("unsupported local file type")
+	}
+	f, err := root.Open(path)
+	if err != nil {
+		return LocalEntry{}, errors.New("cannot open local file")
+	}
+	hash := sha256.New()
+	_, readErr := io.Copy(hash, f)
+	closeErr := f.Close()
+	if readErr != nil || closeErr != nil {
+		return LocalEntry{}, errors.New("cannot hash local file")
+	}
+	return LocalEntry{Path: path, Kind: "file", Size: info.Size(), SHA256: hex.EncodeToString(hash.Sum(nil))}, nil
+
 }

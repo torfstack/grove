@@ -28,46 +28,7 @@ func compileIgnore(text string) (ignoreRules, error) {
 		if strings.HasPrefix(line, "!") || strings.ContainsAny(line, "[]\\\x00\r") || len(line) > 512 || len(rules) >= 128 {
 			return nil, invalid
 		}
-		dir := strings.HasSuffix(line, "/")
-		line = strings.TrimSuffix(line, "/")
-		prefix := "(^|/)"
-		if strings.Contains(line, "/") {
-			prefix = "^"
-		}
-		parts := strings.Split(strings.TrimPrefix(line, "/"), "/")
-		var b strings.Builder
-		b.WriteString(prefix)
-		for i, part := range parts {
-			if part == "" || part == "." || part == ".." {
-				return nil, invalid
-			}
-			if part == "**" {
-				if i == len(parts)-1 {
-					b.WriteString("(?s:.+)")
-				} else {
-					b.WriteString("([^/]+/)*")
-				}
-				continue
-			}
-			if strings.Contains(part, "**") {
-				return nil, invalid
-			}
-			p := regexp.QuoteMeta(part)
-			p = strings.ReplaceAll(p, "\\*", "[^/]*")
-			if part == "*" {
-				p = "[^/]+"
-			}
-			b.WriteString(strings.ReplaceAll(p, "\\?", "[^/]"))
-			if i < len(parts)-1 {
-				b.WriteString("/")
-			}
-		}
-		if dir {
-			b.WriteString("/")
-		} else {
-			b.WriteString("(/|$)")
-		}
-		re, err := regexp.Compile(b.String())
+		re, err := compilePattern(line, invalid)
 		if err != nil {
 			return nil, invalid
 		}
@@ -76,6 +37,48 @@ func compileIgnore(text string) (ignoreRules, error) {
 	return rules, nil
 }
 
+func compilePattern(line string, invalid error) (*regexp.Regexp, error) {
+	dir := strings.HasSuffix(line, "/")
+	line = strings.TrimSuffix(line, "/")
+	prefix := "(^|/)"
+	if strings.Contains(line, "/") {
+		prefix = "^"
+	}
+	parts := strings.Split(strings.TrimPrefix(line, "/"), "/")
+	var b strings.Builder
+	b.WriteString(prefix)
+	for i, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			return nil, invalid
+		}
+		if part == "**" {
+			if i == len(parts)-1 {
+				b.WriteString("(?s:.+)")
+			} else {
+				b.WriteString("([^/]+/)*")
+			}
+			continue
+		}
+		if strings.Contains(part, "**") {
+			return nil, invalid
+		}
+		p := regexp.QuoteMeta(part)
+		p = strings.ReplaceAll(p, "\\*", "[^/]*")
+		if part == "*" {
+			p = "[^/]+"
+		}
+		b.WriteString(strings.ReplaceAll(p, "\\?", "[^/]"))
+		if i < len(parts)-1 {
+			b.WriteString("/")
+		}
+	}
+	if dir {
+		b.WriteString("/")
+	} else {
+		b.WriteString("(/|$)")
+	}
+	return regexp.Compile(b.String())
+}
 func (rules ignoreRules) matches(path string, dir bool) bool {
 	if dir {
 		path += "/"
@@ -157,7 +160,19 @@ func (s Service) PreviewIgnore(ctx context.Context, profile string, expected Bin
 		return view, errors.New("cannot open sync destination")
 	}
 	defer closeResult(root.Close, &err)
-	err = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, walkErr error) error {
+	err = previewLocal(ctx, root, includes, match)
+	if err != nil {
+		return view, err
+	}
+	for path := range paths {
+		view.Paths = append(view.Paths, path)
+	}
+	slices.Sort(view.Paths)
+	return view, nil
+}
+
+func previewLocal(ctx context.Context, root *os.Root, includes func(string) bool, match func(string, bool) bool) error {
+	return fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return errors.New("cannot preview local paths")
 		}
@@ -174,14 +189,7 @@ func (s Service) PreviewIgnore(ctx context.Context, profile string, expected Bin
 		}
 		return nil
 	})
-	if err != nil {
-		return view, err
-	}
-	for path := range paths {
-		view.Paths = append(view.Paths, path)
-	}
-	slices.Sort(view.Paths)
-	return view, nil
+
 }
 
 // ReplaceManagedIgnore requires the same daemon settings lease as folder edits.

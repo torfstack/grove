@@ -67,45 +67,52 @@ func discoverSelectionFolders(ctx context.Context, api drive.API, rootID string)
 	if root.ID != rootID || !ownedSelectionFolder(root) {
 		return nil, errors.New("remote root must be an owned My Drive folder")
 	}
-	seen := map[string]bool{rootID: true}
-	var folders []SelectionFolder
-	var walk func(string, string) error
-	walk = func(parent, path string) error {
-		files, err := drive.ListAll(ctx, api, drive.ChildrenQuery(parent))
-		if err != nil {
-			return err
-		}
-		names := make(map[string]int)
-		for _, file := range files {
-			names[file.Name]++
-		}
-		for _, file := range files {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if !ownedSelectionFolder(file) {
-				continue
-			}
-			if file.ID == "" || seen[file.ID] || !privatefs.SafeName(file.Name) || len(file.Parents) != 1 || file.Parents[0] != parent {
-				return errors.New("invalid selectable folder identity, name, or ancestry")
-			}
-			seen[file.ID] = true
-			if names[file.Name] != 1 {
-				continue
-			}
-			child := filepath.Join(path, file.Name)
-			folders = append(folders, SelectionFolder{ID: file.ID, Path: child})
-			if err := walk(file.ID, child); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	if err := walk(rootID, ""); err != nil {
+	d := folderDiscovery{api: api, seen: map[string]bool{rootID: true}}
+	if err := d.walk(ctx, rootID, ""); err != nil {
 		return nil, err
 	}
+	folders := d.folders
 	sort.Slice(folders, func(i, j int) bool { return folders[i].Path < folders[j].Path })
 	return folders, nil
+}
+
+type folderDiscovery struct {
+	api     drive.API
+	seen    map[string]bool
+	folders []SelectionFolder
+}
+
+func (d *folderDiscovery) walk(ctx context.Context, parent, path string) error {
+	files, err := drive.ListAll(ctx, d.api, drive.ChildrenQuery(parent))
+	if err != nil {
+		return err
+	}
+	names := make(map[string]int)
+	for _, file := range files {
+		names[file.Name]++
+	}
+	for _, file := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !ownedSelectionFolder(file) {
+			continue
+		}
+		if file.ID == "" || d.seen[file.ID] || !privatefs.SafeName(file.Name) || len(file.Parents) != 1 || file.Parents[0] != parent {
+			return errors.New("invalid selectable folder identity, name, or ancestry")
+		}
+		d.seen[file.ID] = true
+		if names[file.Name] != 1 {
+			continue
+		}
+		child := filepath.Join(path, file.Name)
+		d.folders = append(d.folders, SelectionFolder{ID: file.ID, Path: child})
+		if err := d.walk(ctx, file.ID, child); err != nil {
+			return err
+		}
+	}
+	return nil
+
 }
 
 func ownedSelectionFolder(file drive.File) bool {
