@@ -1,0 +1,7 @@
+# Journal anonymous files at publication
+
+[Spec 56](../spec/000056-anonymous-download-design.md) refines [initial checkpoints](0047-initial-checkpoints.md). For initial append-only plans using the Drive client on Linux, stage new files up to 1 MiB with `O_TMPFILE` in the destination directory. A crash before linking leaves no temporary name to recover or delete. Omit the named intent, creation directory sync and temporary ownership save. Continue to persist completion for every file.
+
+Use the same checksum, metadata freshness and file sync checks as named staging. Persist a verified pending entry with SHA-256, device and inode, and no temporary path. Then publish by linking the open descriptor with `AT_EMPTY_PATH` without replacing an existing name. Close the file and sync the directory before recording completion. A failed operation stops publication. After interruption, revalidate the remote entry. If the destination is absent, clear pending state and retry. If present, require the recorded identity as well as size and hash before accepting the file. Preserve conflicting files.
+
+If anonymous creation is unsupported, use named staging for the rest of the run. If linking requires unsupported privileges or features, first clear the verified state durably, then retry with a named file. That can cost one additional download and metadata check. A name collision fails closed. Keep named staging for other platforms, larger files, mixed plans, two-way operations and replacements. No change to the profile format is required.

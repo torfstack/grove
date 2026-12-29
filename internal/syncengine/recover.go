@@ -77,6 +77,14 @@ func (e *executor) recover(ctx context.Context, snapshot Snapshot) error {
 		if err != nil {
 			return errors.New("cannot inspect pending file")
 		}
+		if p.TempPath == "" && p.TempIdentity != nil {
+			opened, statErr := f.Stat()
+			id, idErr := fileIdentity(info)
+			if statErr != nil || !os.SameFile(info, opened) || idErr != nil || id != *p.TempIdentity {
+				_ = f.Close()
+				return errors.New("published download identity changed")
+			}
+		}
 		hash := sha256.New()
 		_, readErr := io.Copy(hash, f)
 		closeErr := f.Close()

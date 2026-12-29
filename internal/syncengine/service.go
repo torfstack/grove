@@ -306,6 +306,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 		}
 	}
 	if !opts.TwoWay && appendOnlyInitial(state, plan) {
+		_, ex.anonymous = api.(*drive.Client)
 		writer := &initialWriter{profile: opts.ProfileDir}
 		defer writer.close()
 		state.probeChanges = make(map[string]FileIdentity)
