@@ -9,12 +9,11 @@ import (
 	"errors"
 	"github.com/torfstack/grove/internal/drive"
 	"os"
-	"sort"
 )
 
 // Seed requires the caller to hold the run lock before opening a token session.
 func Seed(ctx context.Context, api drive.API, v Verified, dir string) (Run, error) {
-	paths, err := manifestPaths(v.Manifest)
+	entries, err := orderedEntries(v.Manifest)
 	if err != nil {
 		return Run{}, err
 	}
@@ -40,16 +39,6 @@ func Seed(ctx context.Context, api drive.API, v Verified, dir string) (Run, erro
 		return Run{}, errors.New("cannot create run identity")
 	}
 	run := Run{Version: 1, RunID: hex.EncodeToString(nonce), Manifest: v.Manifest}
-	entries := append([]Entry(nil), v.Manifest.Entries...)
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].Parent == "" {
-			return true
-		}
-		if entries[j].Parent == "" {
-			return false
-		}
-		return paths[entries[i].ID] < paths[entries[j].ID]
-	})
 	ids := map[string]string{}
 	for _, e := range entries {
 		if err = ctx.Err(); err != nil {

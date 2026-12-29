@@ -21,6 +21,12 @@ In a temporary module, the old comparison accepted identical over-limit function
 
 A separate production scan at 100 and 75 tokens found no duplicate blocks. At 50 it identified four pairs in each build. Fixture ordering and scope validation are candidates for shared helpers. The other pairs involve file fingerprints and the short shutdown sequences of two tray components. Review those responsibilities separately before lowering the threshold. A clean scan does not rule out smaller or semantically equivalent fragments.
 
+### Short duplicate review
+
+[GROV-124](https://torfstack.atlassian.net/browse/GROV-124) rechecked all four pairs on both Linux builds. Seeding and mutation now use one validated root-first order without changing the manifest. New and persisted changes share scope validation with separate error messages. Trash journals and deletion conflicts share the live file and folder fingerprint checks while keeping their own subtree rules.
+
+The 50-token scan now reports one pair in each build. Bus.Close and Service.Close independently cancel their own work, close separate D-Bus connections and join their workers once. Keep the four-line methods local. A shared lifecycle would risk coupling unrelated shutdown paths. A concurrent-close test verifies independence. Both production scans remain clear at 150 tokens.
+
 ## Coverage and remaining risks
 
 Run both [coverage tasks](../CODING.md#coverage-and-maintainability) with `GROVE_QUALITY_BASE=b63983dcf1d1277f1142d6fcad5562a74e333464` for a fresh comparison. On Linux at 71c039e, offline coverage was 82.9% and sync engine coverage was 83.4%, both up 1.3 percentage points on that run. The overlapping tagged desktop profile measured 65.5% (+1.2 points), including 24.7% in the entry point and 72.6% in the internal package.

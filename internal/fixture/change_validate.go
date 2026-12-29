@@ -12,15 +12,9 @@ func validateChange(r Run) error {
 	if _, err := manifestPaths(r.Change.Target); err != nil {
 		return err
 	}
-	wanted := map[string]Entry{}
-	for _, e := range r.Change.Target.Entries {
-		wanted[e.ID] = e
-	}
-	for _, e := range r.Manifest.Entries {
-		next, ok := wanted[e.ID]
-		if !ok || next.Kind != e.Kind || (e.Parent == "" && !reflect.DeepEqual(e, next)) {
-			return errors.New("invalid fixture change scope")
-		}
+	wanted, ok := changeScope(r.Manifest, r.Change.Target)
+	if !ok {
+		return errors.New("invalid fixture change scope")
 	}
 	p := r.Change.Pending
 	if p == nil {
@@ -38,4 +32,18 @@ func validateChange(r Run) error {
 		return errors.New("invalid fixture update ownership record")
 	}
 	return nil
+}
+
+func changeScope(current, target Manifest) (map[string]Entry, bool) {
+	wanted := map[string]Entry{}
+	for _, e := range target.Entries {
+		wanted[e.ID] = e
+	}
+	for _, e := range current.Entries {
+		next, ok := wanted[e.ID]
+		if !ok || next.Kind != e.Kind || (e.Parent == "" && !reflect.DeepEqual(e, next)) {
+			return nil, false
+		}
+	}
+	return wanted, true
 }

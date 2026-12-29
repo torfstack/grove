@@ -7,6 +7,8 @@ import (
 	"github.com/torfstack/grove/internal/privatefs"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 )
 
 type Entry struct {
@@ -135,4 +137,19 @@ func resolveManifestPaths(root string, entries map[string]Entry) (map[string]str
 		}
 	}
 	return paths, nil
+}
+
+func orderedEntries(m Manifest) ([]Entry, error) {
+	paths, err := manifestPaths(m)
+	if err != nil {
+		return nil, err
+	}
+	entries := slices.Clone(m.Entries)
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].Parent == "" || entries[j].Parent == "" {
+			return entries[j].Parent != ""
+		}
+		return paths[entries[i].ID] < paths[entries[j].ID]
+	})
+	return entries, nil
 }

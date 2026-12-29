@@ -148,8 +148,8 @@ func validateTrashSubtree(op Operation) error {
 		if !safeRelative(entry.Path) || entry.RemoteID == "" || (entry.Kind != "file" && entry.Kind != "folder") || entry.Version == "" || remoteIDs[entry.RemoteID] || remotePaths[entry.Path] || (i > 0 && op.RemoteSubtree[i-1].Path >= entry.Path) {
 			return errors.New("invalid live trash subtree")
 		}
-		if err := validateTrashFingerprint(entry); err != nil {
-			return err
+		if !validLiveFingerprint(entry) {
+			return errors.New("invalid live trash " + entry.Kind + " fingerprint")
 		}
 		remoteIDs[entry.RemoteID], remotePaths[entry.Path] = true, true
 		if entry.RemoteID == op.Entry.Remote.ID {
@@ -172,16 +172,18 @@ func validateTrashSubtree(op Operation) error {
 
 }
 
-func validateTrashFingerprint(entry Completed) error {
-	if entry.Kind == "file" {
-		if entry.ModifiedTime == "" || entry.HeadRevisionID == "" || !validHash(entry.MD5, 16) || entry.Size < 0 {
-			return errors.New("invalid live trash file fingerprint")
-		}
-	} else if entry.ModifiedTime == "" || entry.MD5 != "" || entry.HeadRevisionID != "" || entry.Size != 0 {
-		return errors.New("invalid live trash folder fingerprint")
+func validLiveFingerprint(entry Completed) bool {
+	if entry.ModifiedTime == "" {
+		return false
 	}
-	return nil
-
+	switch entry.Kind {
+	case "file":
+		return entry.HeadRevisionID != "" && validHash(entry.MD5, 16) && entry.Size >= 0
+	case "folder":
+		return entry.MD5 == "" && entry.HeadRevisionID == "" && entry.Size == 0
+	default:
+		return false
+	}
 }
 
 func validateReplacementJournal(j Journal, baseline []Completed) error {
