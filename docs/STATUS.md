@@ -1,5 +1,9 @@
 # Project status
 
+## Initial Drive latency
+
+[Issue 89](https://github.com/torfstack/grove/issues/89) delays [metadata verification](decisions/0048-drive-latency.md) behind earlier media transfers. In a [live comparison](TESTBED.md#drive-verification-after-stalls) with a two-second stall, repeat checks fell from 11 to zero. Ordinary revised 16-file runs took 8.631–8.864 s. Five seconds remains unmet. The test now separates HTTP retries from repeat checks. The prior 21 extra attempts remain unattributed.
+
 ## Initial sync checkpoints
 
 [Issue 87](https://github.com/torfstack/grove/issues/87) adds [durable history](decisions/0047-initial-checkpoints.md) for append-only initial sync. The [offline 10,000-file benchmark](TESTBED.md#initial-read-scaling) fell from 101.116 s to a median 1.306 s across five runs. At 1,000 files the median was 0.146 s. Linux crash, corruption, resume, foreign probe preservation and reader checks passed. Successful population restores a self-contained state file. Keep the whole profile together during recovery. The live 101-file sample took 11.614 s versus 8.858 s previously, with 21 additional metadata requests. No live speedup was observed.

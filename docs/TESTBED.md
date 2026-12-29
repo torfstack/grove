@@ -987,6 +987,26 @@ SHA-256 hashes. The test allows 20 minutes for the workload and another
 eight for ownership-checked cleanup, even after a failure. If cleanup
 fails, preserve the reported private run directory for recovery.
 
+### Drive verification after stalls
+
+The gated test now reports HTTP 429 and 5xx retries by request type and the longest media and metadata times to response headers. For successful initial runs on this flat fixture, subtract metadata retries, one root lookup and 101 mandatory checks from total metadata attempts to estimate repeat checks. The old 11.614 s run lacks the breakdown needed to explain its 21 extra attempts.
+
+For [issue 89](https://github.com/torfstack/grove/issues/89), a temporary Go test overlay compared the queue at `0e6d97d` with [delayed verification](decisions/0048-drive-latency.md). Each trial used fresh local state and the same remote files. The two delayed trials slept for two seconds before sending the first file's media request. Every row had two list requests, 101 media requests and zero HTTP retries.
+
+| Queue | Window | Added delay | Elapsed | Metadata attempts | Repeat checks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous | 16 | — | 9.323 s | 104 | 2 |
+| Revised | 16 | — | 8.713 s | 102 | 0 |
+| Revised | 32 | — | 9.337 s | 105 | 3 |
+| Revised | 32 | — | 8.569 s | 102 | 0 |
+| Revised | 16 | — | 8.631 s | 102 | 0 |
+| Previous | 16 | — | 8.605 s | 102 | 0 |
+| Previous | 16 | 2 s | 10.698 s | 113 | 11 |
+| Revised | 16 | 2 s | 10.612 s | 102 | 0 |
+| Revised | 16 | — | 8.864 s | 102 | 0 |
+
+The final initial run spent a summed 47.215 s waiting for media headers and 22.571 s for metadata headers, much of it concurrent. The delayed pair saved 11 requests with little change in elapsed time. These samples establish neither a consistent speedup nor an advantage for 32 files. Reproduce the stall cases offline with `mise exec -- go test -run TestInitialReadRefreshAfterStall ./internal/syncengine`.
+
 ### Comparing initial read windows
 
 Add `GROVE_PERFORMANCE_SWEEP=1` to the gated command above to run four additional initial syncs. Each uses a fresh directory, registry and profile on the same fixture. The limit controls simultaneous file reads. The [verification window](decisions/0046-verified-reads.md) separately bounds metadata lookahead. Each run verifies all local files. Times to response headers are sums across requests, so overlapping work can exceed wall time. The sums exclude response body reads.

@@ -37,12 +37,13 @@ func (b *mediaBuffer) Write(p []byte) (int, error) {
 // Each worker reads one file and then its metadata. Only the executor
 // touches the pending map, journal and filesystem.
 type mediaQueue struct {
-	client   *drive.Client
-	ctx      context.Context
-	workers  sync.WaitGroup
-	window   int
-	buffered int64
-	pending  map[string]*mediaBuffer
+	client    *drive.Client
+	ctx       context.Context
+	workers   sync.WaitGroup
+	window    int
+	buffered  int64
+	pending   map[string]*mediaBuffer
+	mediaTail <-chan struct{}
 }
 
 func (q *mediaQueue) fill(ops []Operation) {
@@ -94,15 +95,32 @@ func (q *mediaQueue) start(f drive.File) *mediaBuffer {
 	b := &mediaBuffer{data: make([]byte, 0, f.Size), verify: verify, ready: make(chan struct{})}
 	q.buffered += f.Size
 	q.pending[f.ID] = b
+	previous := q.mediaTail
+	transferred := make(chan struct{})
+	q.mediaTail = transferred
 	q.workers.Go(func() {
 		defer close(b.ready)
-		if b.err = q.client.Download(q.ctx, f.ID, b); b.err != nil {
+		b.err = q.client.Download(q.ctx, f.ID, b)
+		// A stalled earlier transfer would age later observations before
+		// publication. Release the next worker before starting our own GET.
+		if previous != nil {
+			select {
+			case <-previous:
+			case <-q.ctx.Done():
+				b.err = q.ctx.Err()
+			}
+		}
+		close(transferred)
+		if b.err != nil {
 			return
 		}
 		select {
 		case <-q.ctx.Done():
 			b.err = q.ctx.Err()
 		case <-verify:
+			if b.err = q.ctx.Err(); b.err != nil {
+				return
+			}
 			b.fresh, b.err = q.client.Get(q.ctx, f.ID)
 			b.observed = time.Now()
 		}

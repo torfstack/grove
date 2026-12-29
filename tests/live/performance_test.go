@@ -21,9 +21,11 @@ import (
 const performanceFiles = 101
 
 type requestCounts struct {
-	base                              http.RoundTripper
-	lists, metadata, media            atomic.Int64
-	listTime, metadataTime, mediaTime atomic.Int64
+	base                                       http.RoundTripper
+	lists, metadata, media                     atomic.Int64
+	listTime, metadataTime, mediaTime          atomic.Int64
+	metadataRetries, mediaRetries, listRetries atomic.Int64
+	maxMetadata, maxMedia                      atomic.Int64
 }
 
 func (c *requestCounts) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -31,21 +33,35 @@ func (c *requestCounts) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, errors.New("unexpected write during download measurement")
 	}
 	start := time.Now()
-	var elapsed *atomic.Int64
+	var elapsed, retries, slowest *atomic.Int64
 	switch {
 	case req.URL.Query().Get("alt") == "media":
 		c.media.Add(1)
-		elapsed = &c.mediaTime
+		elapsed, retries, slowest = &c.mediaTime, &c.mediaRetries, &c.maxMedia
 	case req.URL.Path == "/drive/v3/files":
 		c.lists.Add(1)
-		elapsed = &c.listTime
+		elapsed, retries = &c.listTime, &c.listRetries
 	default:
 		c.metadata.Add(1)
-		elapsed = &c.metadataTime
+		elapsed, retries, slowest = &c.metadataTime, &c.metadataRetries, &c.maxMetadata
 	}
 	resp, err := c.base.RoundTrip(req)
-	elapsed.Add(int64(time.Since(start)))
+	duration := int64(time.Since(start))
+	elapsed.Add(duration)
+	if slowest != nil {
+		for prev := slowest.Load(); duration > prev && !slowest.CompareAndSwap(prev, duration); prev = slowest.Load() {
+		}
+	}
+	// On successful runs every transient response consumed one Drive retry.
+	if resp != nil && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500) {
+		retries.Add(1)
+	}
 	return resp, err
+}
+
+// The flat initial fixture has one root lookup and one mandatory check per download.
+func (c *requestCounts) initialRefreshes(files int) int64 {
+	return c.metadata.Load() - c.metadataRetries.Load() - 1 - int64(files)
 }
 
 func performanceManifest(t *testing.T, base string, changed bool) fixture.Verified {
@@ -90,6 +106,14 @@ func measureDownload(t *testing.T, ctx context.Context, opts syncengine.Options,
 	lists, metadata, media := counts.lists.Load(), counts.metadata.Load(), counts.media.Load()
 	t.Logf("%s elapsed=%v requests=%d lists=%d metadata=%d media=%d", phase, elapsed.Round(time.Millisecond), lists+metadata+media, lists, metadata, media)
 	t.Logf("%s summed time to headers list=%v metadata=%v media=%v", phase, time.Duration(counts.listTime.Load()).Round(time.Millisecond), time.Duration(counts.metadataTime.Load()).Round(time.Millisecond), time.Duration(counts.mediaTime.Load()).Round(time.Millisecond))
+	t.Logf("%s retries list=%d metadata=%d media=%d slowestMetadata=%v slowestMedia=%v", phase, counts.listRetries.Load(), counts.metadataRetries.Load(), counts.mediaRetries.Load(), time.Duration(counts.maxMetadata.Load()).Round(time.Millisecond), time.Duration(counts.maxMedia.Load()).Round(time.Millisecond))
+	if want == performanceFiles {
+		refreshes := counts.initialRefreshes(want)
+		if refreshes < 0 {
+			t.Fatal("missing initial metadata checks")
+		}
+		t.Logf("%s verification refreshes=%d", phase, refreshes)
+	}
 	if result.Downloaded != want || lists < 2 || media < int64(want) || (want == 0 && media != 0) {
 		t.Fatalf("unexpected %s transfers or pagination", phase)
 	}
