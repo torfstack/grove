@@ -8,7 +8,9 @@
 
 [Desktop and tray cleanup](https://github.com/torfstack/grove/issues/106) brings 12 more functions within the limits. Race tests exercise shutdown and service ownership changes. A cancellation during D-Bus publication now exits cleanly while ordinary publication and cleanup failures remain visible. Linux desktop and UI checks, offline launchd fixtures and portable Darwin CLI and daemon builds passed. The native macOS tray needs a Mac for verification.
 
-[State validation](https://github.com/torfstack/grove/issues/108) brings seven more functions within the limits. Tests reject changed trash revisions, missing upload pins, incorrect checkpoint counts and overlapping moves. Invalid checkpoint history prevents Drive access. Next, separate sync scans and planning decisions.
+[State validation](https://github.com/torfstack/grove/issues/108) brings seven more functions within the limits. Tests reject changed trash revisions, missing upload pins, incorrect checkpoint counts and overlapping moves. Invalid checkpoint history prevents Drive access.
+
+[Scanning and planning](https://github.com/torfstack/grove/issues/110) brings nine more functions within the limits. Nested incomplete listings produce no snapshot. Deletion resolution checks local reappearance and rejects changes to the reviewed revision. Next, verify conflict capture and resolution.
 
 ## Coding guidelines and enforcement
 
