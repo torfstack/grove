@@ -30,6 +30,8 @@ Start with the command boundary. Leave these larger changes for isolated follow-
 
 ## Comparison and selective lint policy
 
+[Decision 0053](0053-maintainability-limits.md) supersedes the production comparison after both builds reached zero.
+
 Use a fresh Git archive of the base. This keeps comparison data tied to reviewed code without generating or editing allowances. Measure both revisions with the current configuration. Identify a function by file, receiver and name. For nested conditions rank scores within each function. This catches an additional or larger score at any rank, but cannot distinguish two branches swapping scores. The production duplicate baseline is empty, so any production duplicate fails. Compare size dimensions separately. When funlen reports statements it can hide excessive length, so also count physical declaration lines in that case.
 
 Run the recommended ESLint rules on browser code and model the packaged fixture using the same concatenation order as the package test. Use revive for error return position, error naming, context keys and unexported results. Use errorlint for formatting errors with fmt.Errorf. Preserve intentional exact comparisons and type assertions during cancellation classification and recovery redaction. Avoid exposing a private cause when wrapping an error.

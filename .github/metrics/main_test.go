@@ -7,26 +7,13 @@ import (
 	"testing"
 )
 
-func TestNoTradeoffs(t *testing.T) {
-	base := scores{"a": {{"complexity", 35, 1}}, "b": {{"nesting", 10, 4}, {"nesting", 7, 6}}}
-	for _, test := range []struct {
-		name     string
-		after    scores
-		failures int
-	}{
-		{"line shift", scores{"a": {{"complexity", 35, 100}}}, 0},
-		{"new despite retirement", scores{"c": {{"complexity", 26, 3}}}, 1},
-		{"worse", scores{"a": {{"complexity", 36, 1}}}, 1},
-		{"second nested block", scores{"b": {{"nesting", 9, 2}, {"nesting", 8, 3}}}, 1},
-		{"improved", scores{"a": {{"complexity", 30, 2}}}, 0},
-		{"different dimension", scores{"a": {{"lines", 81, 1}}}, 1},
-	} {
-		if got := regressions(base, test.after); len(got) != test.failures {
-			t.Errorf("%s: %v", test.name, got)
-		}
+func TestEveryProductionFindingFails(t *testing.T) {
+	if got := violations(scores{}); len(got) != 0 {
+		t.Fatal(got)
 	}
-	if len(regressions(scores{}, base)) != 3 {
-		t.Fatal("retired findings returned")
+	current := scores{"a": {{"complexity", 26, 100}}, "b": {{"nesting", 9, 2}, {"nesting", 6, 3}}}
+	if got := violations(current); len(got) != 3 || got[0] != "a (line 100): complexity 26" {
+		t.Fatal(got)
 	}
 }
 
@@ -44,7 +31,7 @@ func TestIdentityAndDimensions(t *testing.T) {
 	second = first
 	second.Pos.Line = 86
 	result, err := collect(root, []issue{first, second})
-	if err != nil || len(result) != 2 || len(regressions(scores{}, result)) != 3 {
+	if err != nil || len(result) != 2 || len(violations(result)) != 3 {
 		t.Fatalf("%v %v", result, err)
 	}
 	first.Text = "unknown"
@@ -57,11 +44,11 @@ func TestDuplicationPolicy(t *testing.T) {
 	var duplicate issue
 	duplicate.FromLinter = "dupl"
 	duplicate.Pos.Filename = "p_test.go"
-	if _, err := collect(".", []issue{duplicate}); err != nil {
+	if got, err := collect(".", []issue{duplicate}); err != nil || len(violations(got)) != 0 {
 		t.Fatalf("test finding should be advisory: %v", err)
 	}
 	duplicate.Pos.Filename = "p.go"
-	if _, err := collect(".", []issue{duplicate}); err == nil {
+	if got, err := collect(".", []issue{duplicate}); err != nil || count(got)["duplication"] != 1 || len(violations(got)) != 1 {
 		t.Fatal("accepted duplicate production code")
 	}
 }

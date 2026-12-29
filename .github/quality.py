@@ -1,4 +1,4 @@
-"""Measure the working tree and compare with a clean archive of the base."""
+"""Check production metrics and optionally compare coverage with a base archive."""
 import argparse
 from contextlib import contextmanager
 import html
@@ -95,22 +95,19 @@ def main():
     parser.add_argument("--desktop", action="store_true")
     parser.add_argument("--metrics", action="store_true")
     args = parser.parse_args()
+    if args.metrics:
+        run = subprocess.run(["go", "run", "./.github/metrics",
+                              "grove_desktop" if args.desktop else ""],
+                             stdout=subprocess.PIPE, text=True)
+        publish(run.stdout)
+        run.check_returncode()
+        return
     base = os.environ.get("GROVE_QUALITY_BASE", "")
     if base and not re.fullmatch("[0-9a-f]{40}", base):
         parser.error("GROVE_QUALITY_BASE must be a full commit SHA")
     if base == "0" * 40:
         base = ""
-    if args.metrics:
-        if not base:
-            base = subprocess.check_output(["git", "merge-base", "HEAD", "origin/main"], text=True).strip()
-        with archive(base) as root:
-            run = subprocess.run(["go", "run", "./.github/metrics", str(root),
-                                  "grove_desktop" if args.desktop else ""],
-                                 stdout=subprocess.PIPE, text=True)
-            publish(run.stdout)
-            run.check_returncode()
-    else:
-        report_coverage(args.desktop, base)
+    report_coverage(args.desktop, base)
 
 
 if __name__ == "__main__":
