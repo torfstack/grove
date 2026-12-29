@@ -205,7 +205,7 @@ func (s Service) RetryRecovery(ctx context.Context, opts Options) (report Recove
 func retryUpload(ctx context.Context, canonical Options, state State, root *os.Root, api drive.API, mutation drive.SyncMutationAPI) (RecoveryReport, error) {
 	startingJournal := *state.Transaction
 	ex := executor{root: root, profileDir: canonical.ProfileDir, remoteRoot: canonical.RemoteRoot, api: api, mutation: mutation, state: &state, save: func() error { return saveState(canonical.ProfileDir, state) }, resumeUploads: true}
-	recoveryErr := ex.recoverUpload(ctx)
+	recoveryErr := ex.replay().recoverUpload(ctx)
 	report, err := inspectRecoveryState(ctx, canonical.ProfileDir, state)
 	if err != nil {
 		return report, err

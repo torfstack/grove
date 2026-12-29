@@ -21,7 +21,7 @@ func (e *executor) recover(ctx context.Context, snapshot Snapshot) error {
 		case OpReplace:
 			err = e.recoverReplace(ctx)
 		case OpUpload, OpCreate:
-			err = e.recoverUpload(ctx)
+			err = e.replay().recoverUpload(ctx)
 		default:
 			return errors.New("unsupported pending operation")
 		}
@@ -30,7 +30,11 @@ func (e *executor) recover(ctx context.Context, snapshot Snapshot) error {
 		}
 		return err
 	}
-	p := e.state.Pending
+	return e.downloads().recoverPending(ctx, snapshot)
+}
+
+func (e *downloadPublisher) recoverPending(ctx context.Context, snapshot Snapshot) error {
+	p := e.snapshot().Pending
 	if p == nil {
 		return nil
 	}
@@ -50,10 +54,10 @@ func (e *executor) recover(ctx context.Context, snapshot Snapshot) error {
 	if !errors.Is(err, os.ErrNotExist) {
 		return errors.New("cannot inspect pending destination")
 	}
-	if err = e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.state.Version == 1 && p.Phase != "intent"); err != nil {
+	if err = e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.snapshot().Version == 1 && p.Phase != "intent"); err != nil {
 		return err
 	}
-	next := *e.state
+	next := e.snapshot()
 	next.Pending = nil
 	return e.persist(next)
 }
@@ -82,7 +86,7 @@ func validatePendingRemote(snapshot Snapshot, p *Pending) error {
 
 }
 
-func (e *executor) finishPending(ctx context.Context, p *Pending, info os.FileInfo) error {
+func (e *downloadPublisher) finishPending(ctx context.Context, p *Pending, info os.FileInfo) error {
 	if entryKind(p.Entry) == "folder" {
 		if !info.IsDir() {
 			return errors.New("pending directory conflicts with local entry")
@@ -113,7 +117,7 @@ func (e *executor) finishPending(ctx context.Context, p *Pending, info os.FileIn
 	if readErr != nil || closeErr != nil || hex.EncodeToString(hash.Sum(nil)) != p.VerifiedSHA256 {
 		return errors.New("pending final file content mismatch")
 	}
-	if err := e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.state.Version == 1 && p.Phase != "intent"); err != nil {
+	if err := e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.snapshot().Version == 1 && p.Phase != "intent"); err != nil {
 		return err
 	}
 	if err := e.parentSync(p.Entry.Path); err != nil {
@@ -122,7 +126,7 @@ func (e *executor) finishPending(ctx context.Context, p *Pending, info os.FileIn
 	return e.finish(p.Entry, p.VerifiedSHA256)
 
 }
-func (e *executor) removeTemp(ctx context.Context, path string, identity *FileIdentity, hash string, size int64, legacy bool) error {
+func (e *downloadPublisher) removeTemp(ctx context.Context, path string, identity *FileIdentity, hash string, size int64, legacy bool) error {
 	if path == "" {
 		return nil
 	}

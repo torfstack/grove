@@ -107,7 +107,7 @@ func TestRecoveredRemoteRequiresStructureAndStableBytes(t *testing.T) {
 				case "moving":
 					api.afterDownload = func() { base.file.HeadRevisionID = "rev-3" }
 				}
-				err := ex.recoverUpload(context.Background())
+				err := ex.replay().recoverUpload(context.Background())
 				if mode == "valid" || (kind == OpCreate && mode == "normalized") {
 					if err != nil || state.Transaction != nil || len(state.Completed) != 1 || state.Completed[0].SHA256 != hashText("edit") {
 						t.Fatalf("valid recovery: %v %+v", err, state)
@@ -141,7 +141,7 @@ func TestRecoveryRetainsUncertainIdentity(t *testing.T) {
 			}
 			api := &recoveryAPI{uploadAPI: base}
 			ex.api, ex.mutation = api, api
-			err := ex.recoverUpload(context.Background())
+			err := ex.replay().recoverUpload(context.Background())
 			var blocked *RecoveryBlockedError
 			if !errors.As(err, &blocked) || blocked.Reason != "uncertain-write" || state.Transaction == nil || state.Transaction.AllocatedID != j.AllocatedID {
 				t.Fatalf("uncertain identity lost: %v", err)
@@ -176,7 +176,7 @@ func TestRecoveryRechecksHistory(t *testing.T) {
 			if err := ex.journal(j); err != nil {
 				t.Fatal(err)
 			}
-			err := ex.recoverUpload(context.Background())
+			err := ex.replay().recoverUpload(context.Background())
 			if mode == "complete" || mode == "one" {
 				if err != nil || state.Transaction != nil {
 					t.Fatalf("fresh evidence blocked: %v", err)
@@ -229,7 +229,7 @@ func TestRecoveryRetiredCleanupResumes(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err := ex.recoverUpload(context.Background())
+			err := ex.replay().recoverUpload(context.Background())
 			if mode == "missing" {
 				if err != nil || state.Transaction != nil {
 					t.Fatalf("retired cleanup didn't resume: %v", err)
@@ -248,7 +248,7 @@ func TestRecoveryRetiredCleanupResumes(t *testing.T) {
 					t.Fatalf("retired journal invalid: %v", err)
 				}
 				ex.save = realSave
-				if err = ex.recoverUpload(context.Background()); err != nil || state.Transaction != nil {
+				if err = ex.replay().recoverUpload(context.Background()); err != nil || state.Transaction != nil {
 					t.Fatalf("restart failed: %v", err)
 				}
 			}
@@ -288,7 +288,7 @@ func TestRecoveredSavedOutcomesStillValidate(t *testing.T) {
 					t.Fatal(err)
 				}
 				api.file.Name = "moved"
-				if err := ex.recoverUpload(context.Background()); err == nil || state.Transaction == nil || len(state.Conflicts) != 0 {
+				if err := ex.replay().recoverUpload(context.Background()); err == nil || state.Transaction == nil || len(state.Conflicts) != 0 {
 					t.Fatal("saved outcome bypassed remote revalidation")
 				}
 			})
@@ -319,7 +319,7 @@ func TestRecoveredFolderCreateValidatesWithoutMedia(t *testing.T) {
 	if err := ex.journal(j); err != nil {
 		t.Fatal(err)
 	}
-	if err := ex.recoverUpload(context.Background()); err != nil || state.Transaction != nil || len(state.Completed) != 1 || state.Completed[0].Kind != "folder" {
+	if err := ex.replay().recoverUpload(context.Background()); err != nil || state.Transaction != nil || len(state.Completed) != 1 || state.Completed[0].Kind != "folder" {
 		t.Fatalf("folder failed: %v", err)
 	}
 }
@@ -337,7 +337,7 @@ func TestRecoveryResultSaveBoundaries(t *testing.T) {
 				}
 				return realSave()
 			}
-			if err := ex.recoverUpload(context.Background()); !errors.Is(err, sentinel) || state.Transaction == nil {
+			if err := ex.replay().recoverUpload(context.Background()); !errors.Is(err, sentinel) || state.Transaction == nil {
 				t.Fatalf("failure lost its journal: %v", err)
 			}
 			loaded, err := loadState(o.ProfileDir, state.Binding)
@@ -346,7 +346,7 @@ func TestRecoveryResultSaveBoundaries(t *testing.T) {
 			}
 			*state = loaded
 			ex.save = realSave
-			if err = ex.recoverUpload(context.Background()); err != nil || state.Transaction != nil || state.Completed[0].SHA256 != hashText("edit") {
+			if err = ex.replay().recoverUpload(context.Background()); err != nil || state.Transaction != nil || state.Completed[0].SHA256 != hashText("edit") {
 				t.Fatalf("restart %v", err)
 			}
 		})

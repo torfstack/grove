@@ -14,14 +14,14 @@ import (
 
 var errUploadPending = errors.New("pending upload requires explicit two-way resume")
 
-func (e *executor) recoverUpload(ctx context.Context) error {
+func (e *uploadReplay) recoverUpload(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if e.state.Transaction == nil {
+	if e.snapshot().Transaction == nil {
 		return errors.New("invalid pending upload")
 	}
-	j := *e.state.Transaction
+	j := *e.snapshot().Transaction
 	if j.Operation.Kind != OpUpload && j.Operation.Kind != OpCreate {
 		return blockedRecovery("unsupported-operation")
 	}
@@ -62,7 +62,7 @@ func (e *executor) recoverUpload(ctx context.Context) error {
 	return e.resumeUploadPhase(ctx, j)
 }
 
-func (e *executor) resumeCapturedConflict(ctx context.Context, j Journal) error {
+func (e *uploadReplay) resumeCapturedConflict(ctx context.Context, j Journal) error {
 	if len(j.After) != 1 {
 		return blockedRecovery("capture-pending")
 	}
@@ -79,7 +79,7 @@ func (e *executor) resumeCapturedConflict(ctx context.Context, j Journal) error 
 	return e.finishCapturedConflict(ctx, j)
 }
 
-func (e *executor) resumeUploadPhase(ctx context.Context, j Journal) error {
+func (e *uploadReplay) resumeUploadPhase(ctx context.Context, j Journal) error {
 	switch j.Phase {
 	case "staged", "pin-intent", "pinned":
 		return e.recoverPreSend(ctx, j)
@@ -112,7 +112,7 @@ func (e *executor) resumeUploadPhase(ctx context.Context, j Journal) error {
 	}
 }
 
-func (e *executor) verifyAndFinishCreate(ctx context.Context, j Journal, current drive.File) error {
+func (e *uploadReplay) verifyAndFinishCreate(ctx context.Context, j Journal, current drive.File) error {
 	completed, err := e.verifyRecoveredRemote(ctx, j, current)
 	if err != nil {
 		return err
@@ -128,7 +128,7 @@ func (e *executor) verifyAndFinishCreate(ctx context.Context, j Journal, current
 	return e.finishRecoveredCreate(ctx, j)
 }
 
-func (e *executor) recoverPreSend(ctx context.Context, j Journal) error {
+func (e *uploadReplay) recoverPreSend(ctx context.Context, j Journal) error {
 	if j.Operation.Kind == OpUpload {
 		if err := e.retirePreflight(ctx, j); err != nil {
 			return err
@@ -142,7 +142,7 @@ func (e *executor) recoverPreSend(ctx context.Context, j Journal) error {
 	return e.cleanupRetiredUpload(ctx, j)
 }
 
-func (e *executor) retirePreflight(ctx context.Context, j Journal) error {
+func (e *uploadReplay) retirePreflight(ctx context.Context, j Journal) error {
 	if err := e.currentUploadRemote(ctx, j.Operation.Entry); err != nil {
 		if errors.Is(err, errPendingRemoteChanged) {
 			return blockedRecovery("remote-changed")
@@ -155,7 +155,7 @@ func (e *executor) retirePreflight(ctx context.Context, j Journal) error {
 	return nil
 }
 
-func (e *executor) cleanupRetiredUpload(ctx context.Context, j Journal) error {
+func (e *uploadReplay) cleanupRetiredUpload(ctx context.Context, j Journal) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func (e *executor) cleanupRetiredUpload(ctx context.Context, j Journal) error {
 	return e.clearJournal()
 }
 
-func (e *executor) releasePreflightPinIfPresent(ctx context.Context, fileID, revisionID string) error {
+func (e *uploadReplay) releasePreflightPinIfPresent(ctx context.Context, fileID, revisionID string) error {
 	revisions, err := e.mutation.ListRevisions(ctx, fileID)
 	if err != nil {
 		return err
@@ -183,7 +183,7 @@ func (e *executor) releasePreflightPinIfPresent(ctx context.Context, fileID, rev
 	return errors.New("preflight revision is missing during pin recovery")
 }
 
-func (e *executor) finishRecoveredUpdate(ctx context.Context, j Journal, current drive.File) error {
+func (e *uploadReplay) finishRecoveredUpdate(ctx context.Context, j Journal, current drive.File) error {
 	completed, err := e.verifyRecoveredRemote(ctx, j, current)
 	if err != nil {
 		return err
@@ -254,7 +254,7 @@ func mergeRevisionIDs(existing, competitors []string) []string {
 	return obligations
 }
 
-func (e *executor) commitRecoveredUpdate(ctx context.Context, j Journal, id string, completed Completed) error {
+func (e *uploadReplay) commitRecoveredUpdate(ctx context.Context, j Journal, id string, completed Completed) error {
 	// Recheck the head after the history read before recording the baseline.
 	after, err := e.api.Get(ctx, id)
 	if err != nil {
@@ -266,10 +266,10 @@ func (e *executor) commitRecoveredUpdate(ctx context.Context, j Journal, id stri
 	if err = e.commitJournal(j); err != nil {
 		return err
 	}
-	return e.cleanupRecoveredUpload(ctx, *e.state.Transaction)
+	return e.cleanupRecoveredUpload(ctx, *e.snapshot().Transaction)
 }
 
-func (e *executor) captureRecoveredCompetitor(ctx context.Context, j Journal) error {
+func (e *uploadReplay) captureRecoveredCompetitor(ctx context.Context, j Journal) error {
 	if len(j.CompetingRevisionIDs) == 0 {
 		return blockedRecovery("capture-pending")
 	}
@@ -280,26 +280,26 @@ func (e *executor) captureRecoveredCompetitor(ctx context.Context, j Journal) er
 	return e.captureCompetingRevisions(ctx, j, revisions)
 }
 
-func (e *executor) finishRecoveredCreate(ctx context.Context, j Journal) error {
+func (e *uploadReplay) finishRecoveredCreate(ctx context.Context, j Journal) error {
 	if len(j.After) != 1 {
 		return errUploadPending
 	}
 	if err := e.commitJournal(j); err != nil {
 		return err
 	}
-	return e.cleanupRecoveredUpload(ctx, *e.state.Transaction)
+	return e.cleanupRecoveredUpload(ctx, *e.snapshot().Transaction)
 }
 
-func (e *executor) cleanupRecoveredUpload(ctx context.Context, j Journal) error {
+func (e *uploadReplay) cleanupRecoveredUpload(ctx context.Context, j Journal) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if j.StagePath != "" && !conflictUsesStage(e.state.Conflicts, j.StagePath) {
+	if j.StagePath != "" && !conflictUsesStage(e.snapshot().Conflicts, j.StagePath) {
 		if err := removeVerifiedStageIfPresent(ctx, e.profileDir, j.StagePath, j.StageIdentity, j.StageSHA256, j.StageMD5, j.StageSize); err != nil {
 			return err
 		}
 	}
-	if j.CloudStagePath != "" && j.CloudStageIdentity != nil && !conflictUsesStage(e.state.Conflicts, j.CloudStagePath) {
+	if j.CloudStagePath != "" && j.CloudStageIdentity != nil && !conflictUsesStage(e.snapshot().Conflicts, j.CloudStagePath) {
 		if err := removeVerifiedStageIfPresent(ctx, e.profileDir, j.CloudStagePath, j.CloudStageIdentity, j.CloudSHA256, j.CloudMD5, j.CloudSize); err != nil {
 			return err
 		}

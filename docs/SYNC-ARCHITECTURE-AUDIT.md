@@ -8,7 +8,7 @@ Historical baseline. [Decision 0054](decisions/0054-state-commit.md) records the
 
 ## Reproduced failure
 
-In [forgetConflict](../internal/syncengine/upload_execute.go#L709), copying the state copies the slice header. Filtering into `next.Conflicts[:0]` reuses the original array. Removing A from [A, B] overwrites A with B before [persist](../internal/syncengine/journal.go#L14) captures the previous state. On failure it restores the old length and the already changed contents.
+In [forgetConflict](https://github.com/torfstack/grove/blob/5246653/internal/syncengine/upload_execute.go#L709), copying the state copies the slice header. Filtering into `next.Conflicts[:0]` reuses the original array. Removing A from [A, B] overwrites A with B before [persist](../internal/syncengine/journal.go#L14) captures the previous state. On failure it restores the old length and the already changed contents.
 
 A temporary Go test overlay called the real method with two synthetic conflicts and a save callback returning an error without writing. It returned that error and left [B, B] in memory. The transfer loop returns on error. This probe demonstrates a failed in-memory rollback. It does not show a later save of those entries, loss of a real file or corruption on disk.
 
@@ -25,7 +25,7 @@ The production graph below uses `go list -deps ./...` at the module root, exclud
 
 In both builds the engine directly imports auth, drive, privatefs and userpaths. No other local package is reachable from it. Its callers are cmd/grove, cmd/grove-files, cli, daemon, desktop and tray, plus cmd/grove-desktop in the tagged build. Neither graph reaches the four forbidden internal packages, Cobra or Wails **from the engine**. [Depguard](../.golangci.yml) already checks direct imports. Indirect paths remain a review responsibility.
 
-The source tree contains 89 executor method declarations in 18 production files. Linux builds select 88 in 17 files because anonymous download has a non-Linux fallback. Upload execution (22), upload recovery (13) and journaling (10) together account for 45 of 88. The 844 lines of [upload_execute.go](../internal/syncengine/upload_execute.go) cover staging, revision capture, conflict resolution and publication as well as sending bytes.
+The source tree contains 89 executor method declarations in 18 production files. Linux builds select 88 in 17 files because anonymous download has a non-Linux fallback. Upload execution (22), upload recovery (13) and journaling (10) together account for 45 of 88. The 844 lines of [upload_execute.go](https://github.com/torfstack/grove/blob/5246653/internal/syncengine/upload_execute.go) cover staging, revision capture, conflict resolution and publication as well as sending bytes.
 
 The [executor](../internal/syncengine/execute.go) holds 12 fields. File counts here are textual references through e or ex, including reads. They indicate where to review changes, not how many writers exist.
 

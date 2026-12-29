@@ -49,6 +49,7 @@ func (b *mediaBuffer) Write(p []byte) (int, error) {
 // Each worker reads one file and then its metadata. Only the executor
 // touches the pending map, journal and filesystem.
 type mediaQueue struct {
+	cancel    context.CancelFunc
 	client    *drive.Client
 	ctx       context.Context
 	workers   sync.WaitGroup
@@ -56,6 +57,19 @@ type mediaQueue struct {
 	buffered  int64
 	pending   map[string]*mediaBuffer
 	mediaTail <-chan struct{}
+}
+
+func startMediaQueue(ctx context.Context, client *drive.Client, window int) *mediaQueue {
+	if window <= 0 || window > maxMediaWindow {
+		window = defaultMediaWindow
+	}
+	reads, cancel := context.WithCancel(ctx)
+	return &mediaQueue{window: window, client: client, ctx: reads, cancel: cancel, pending: make(map[string]*mediaBuffer)}
+}
+
+func (q *mediaQueue) close() {
+	q.cancel()
+	q.workers.Wait()
 }
 
 func (q *mediaQueue) fill(ops []Operation) {
@@ -140,7 +154,7 @@ func (q *mediaQueue) start(f drive.File) *mediaBuffer {
 	return b
 }
 
-func (e *executor) readMedia(ctx context.Context, id string, w io.Writer) (*mediaBuffer, error) {
+func (e *downloadPublisher) readMedia(ctx context.Context, id string, w io.Writer) (*mediaBuffer, error) {
 	q := e.reads
 	if q == nil || q.pending[id] == nil {
 		return nil, e.api.Download(ctx, id, w)
@@ -160,7 +174,7 @@ func (e *executor) readMedia(ctx context.Context, id string, w io.Writer) (*medi
 	return b, err
 }
 
-func (e *executor) verifyMedia(ctx context.Context, expected drive.File, b *mediaBuffer) error {
+func (e *downloadPublisher) verifyMedia(ctx context.Context, expected drive.File, b *mediaBuffer) error {
 	if b != nil {
 		if err := validateDownloadRemote(expected, b.fresh); err != nil {
 			return err

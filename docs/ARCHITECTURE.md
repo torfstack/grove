@@ -43,6 +43,7 @@ token; persistence failures fail the request. Windows auth remains deferred.
 ## Binaries and shared engine
 
 The [sync architecture audit](SYNC-ARCHITECTURE-AUDIT.md) maps current executor responsibilities, save failure semantics and proposed changes.
+The [transfer boundaries](decisions/0055-transfer-boundaries.md) separate conflict handling, upload replay and download publication within the shared engine.
 
 - `grove`: one-shot commands, including interactive authentication.
 - `groved`: foreground periodic sync of one existing Linux or macOS profile, sequential

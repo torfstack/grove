@@ -22,7 +22,7 @@ func (e *executor) replace(ctx context.Context, op Operation) error {
 	if err := e.journal(j); err != nil {
 		return err
 	}
-	hash, err := e.stageDownload(ctx, op.Entry, j.TempPath)
+	hash, err := e.downloads().stageDownload(ctx, op.Entry, j.TempPath)
 	if err != nil {
 		return err
 	}
@@ -79,7 +79,7 @@ func (e *executor) cancelReplacement(ctx context.Context, j Journal) error {
 	if _, err := e.root.Lstat(j.BackupPath); !errors.Is(err, os.ErrNotExist) {
 		return errors.New("unexpected replacement backup")
 	}
-	if err := e.removeTemp(ctx, j.TempPath, j.TempIdentity, j.VerifiedSHA256, j.Operation.Entry.Remote.Size, false); err != nil {
+	if err := e.downloads().removeTemp(ctx, j.TempPath, j.TempIdentity, j.VerifiedSHA256, j.Operation.Entry.Remote.Size, false); err != nil {
 		return err
 	}
 	if err := e.parentSync(j.TempPath); err != nil {

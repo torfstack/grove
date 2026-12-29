@@ -30,7 +30,7 @@ func combinedFixture(t *testing.T, dir string) (*executor, []Operation) {
 	w := &initialWriter{profile: profile}
 	t.Cleanup(w.close)
 	q := &mediaQueue{ctx: t.Context(), window: 2, pending: map[string]*mediaBuffer{}}
-	e := &executor{root: root, state: &state, anonymous: true, reads: q, profileDir: profile, save: func() error { return w.save(state) }}
+	e := &executor{root: root, state: &state, downloadSession: downloadSession{anonymous: true, reads: q}, profileDir: profile, save: func() error { return w.save(state) }}
 	var ops []Operation
 	for _, id := range []string{"a", "b"} {
 		f := file(id, id)
@@ -205,7 +205,7 @@ func TestNamedDownloadSaveBoundary(t *testing.T) {
 				if err := e.save(); err != nil {
 					t.Fatal(err)
 				}
-				reopened := interruptSave(t, e, visible, target, func() error { return e.populate(t.Context(), ops[0]) })
+				reopened := interruptSave(t, e, visible, target, func() error { return e.downloads().populate(t.Context(), ops[0]) })
 				if target == 1 && e.state.Pending != nil || target == 3 && e.state.Pending.Phase != "downloading" {
 					t.Fatal("failed save changed pending phase")
 				}

@@ -26,7 +26,7 @@ func TestStageUploadCopiesAndFingerprintsLocalFile(t *testing.T) {
 	dataWant := []byte("local snapshot")
 	wantSHA := sha256.Sum256(dataWant)
 	ex := executor{root: root, profileDir: profileDir}
-	stage, err := ex.stageUpload(context.Background(), LocalEntry{Path: "file.txt", Kind: "file", SHA256: hex.EncodeToString(wantSHA[:]), Size: 14})
+	stage, err := ex.source().stageUpload(context.Background(), LocalEntry{Path: "file.txt", Kind: "file", SHA256: hex.EncodeToString(wantSHA[:]), Size: 14})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestPrepareUploadPersistsStageOwnership(t *testing.T) {
 	state := State{Version: 3, Completed: []Completed{baseline}}
 	ex := executor{root: root, profileDir: profileDir, state: &state, save: func() error { return saveState(profileDir, state) }}
 	op := Operation{Kind: OpUpload, Entry: Entry{Path: "file.txt", Remote: remote}, Local: LocalEntry{Path: "file.txt", Kind: "file", SHA256: hex.EncodeToString(sha[:]), Size: int64(len(data))}, Before: []Completed{baseline}}
-	if err = ex.prepareUpload(context.Background(), op); err != nil {
+	if err = ex.uploads().prepareUpload(context.Background(), op); err != nil {
 		t.Fatal(err)
 	}
 	if state.Transaction == nil || state.Transaction.Phase != "staged" || state.Transaction.StageIdentity == nil {
@@ -104,7 +104,7 @@ func TestPrepareUploadSaveFailurePreservesUnownedStage(t *testing.T) {
 	state := State{Version: 3, Completed: []Completed{baseline}}
 	ex := executor{root: root, profileDir: profileDir, state: &state, save: func() error { return os.ErrPermission }}
 	op := Operation{Kind: OpUpload, Entry: Entry{Path: "file.txt", Remote: remote}, Local: LocalEntry{Path: "file.txt", Kind: "file", SHA256: hex.EncodeToString(sha[:]), Size: int64(len(data))}, Before: []Completed{baseline}}
-	if err = ex.prepareUpload(context.Background(), op); err == nil {
+	if err = ex.uploads().prepareUpload(context.Background(), op); err == nil {
 		t.Fatal("stage ownership save failure was ignored")
 	}
 	entries, err := os.ReadDir(profileDir)
@@ -125,7 +125,7 @@ func TestStageUploadRejectsBytesDifferentFromScan(t *testing.T) {
 	}
 	defer func() { _ = root.Close() }()
 	ex := executor{root: root, profileDir: profileDir}
-	_, err = ex.stageUpload(context.Background(), LocalEntry{Path: "file.txt", Kind: "file", SHA256: strings.Repeat("0", 64), Size: 18})
+	_, err = ex.source().stageUpload(context.Background(), LocalEntry{Path: "file.txt", Kind: "file", SHA256: strings.Repeat("0", 64), Size: 18})
 	if err == nil {
 		t.Fatal("stage accepted bytes that differ from the scan")
 	}
@@ -159,7 +159,7 @@ func TestRecoverUploadPreservesStageAndRequiresTwoWayResume(t *testing.T) {
 	state := State{Version: 3, Completed: []Completed{baseline}}
 	ex := executor{root: root, profileDir: profileDir, state: &state, save: func() error { return saveState(profileDir, state) }}
 	op := Operation{Kind: OpUpload, Entry: Entry{Path: "file.txt", Remote: remote}, Local: LocalEntry{Path: "file.txt", Kind: "file", SHA256: hex.EncodeToString(sha[:]), Size: int64(len(data))}, Before: []Completed{baseline}}
-	if err = ex.prepareUpload(context.Background(), op); err != nil {
+	if err = ex.uploads().prepareUpload(context.Background(), op); err != nil {
 		t.Fatal(err)
 	}
 	err = ex.recover(context.Background(), Snapshot{})

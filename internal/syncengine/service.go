@@ -305,15 +305,8 @@ func (r *syncRun) run(ctx context.Context) error {
 		return err
 	}
 	if client, ok := api.(*drive.Client); ok && !state.PopulationComplete && !r.opts.TwoWay {
-		reads, cancel := context.WithCancel(ctx)
-		window := r.opts.InitialReadWindow
-		if window <= 0 || window > maxMediaWindow {
-			window = defaultMediaWindow
-		}
-		queue := &mediaQueue{window: window, client: client, ctx: reads, pending: make(map[string]*mediaBuffer)}
-		defer queue.workers.Wait()
-		defer cancel()
-		r.ex.reads = queue
+		r.ex.reads = startMediaQueue(ctx, client, r.opts.InitialReadWindow)
+		defer r.ex.reads.close()
 	}
 	if err := r.transfer(ctx); err != nil {
 		return err

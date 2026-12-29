@@ -203,7 +203,7 @@ func TestRecoverPreflightPinRejectionWithoutBlindUnpin(t *testing.T) {
 		t.Fatalf("pin rejection did not stop before upload: state=%+v updates=%d", state, api.updates)
 	}
 	api.pinErr = nil
-	if err = ex.recoverUpload(context.Background()); err != nil {
+	if err = ex.replay().recoverUpload(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if state.Transaction != nil || api.updates != 0 || api.pinned["rev-1"] {
@@ -234,7 +234,7 @@ func TestRecoverPreflightPinPreservesPriorOwnership(t *testing.T) {
 				state := State{Version: 3, Completed: []Completed{baseline}}
 				ex := executor{root: root, profileDir: profileDir, api: api, mutation: api, state: &state, save: func() error { return saveState(profileDir, state) }, resumeUploads: true}
 				op := Operation{Kind: OpUpload, Entry: Entry{Path: "a", Remote: remote}, Local: LocalEntry{Path: "a", Kind: "file", SHA256: hashText("edit"), Size: 4}, Before: []Completed{baseline}}
-				if err = ex.prepareUpload(context.Background(), op); err != nil {
+				if err = ex.uploads().prepareUpload(context.Background(), op); err != nil {
 					t.Fatal(err)
 				}
 				j := *state.Transaction
@@ -249,7 +249,7 @@ func TestRecoverPreflightPinPreservesPriorOwnership(t *testing.T) {
 				if err = ex.journal(j); err != nil {
 					t.Fatal(err)
 				}
-				if err = ex.recoverUpload(context.Background()); err != nil {
+				if err = ex.replay().recoverUpload(context.Background()); err != nil {
 					t.Fatal(err)
 				}
 				if state.Transaction != nil || api.pinned[remote.HeadRevisionID] != (ownership != "grove") {
@@ -291,7 +291,7 @@ func TestRecoverUncertainWritePreservesIntentUntilResultIsKnown(t *testing.T) {
 				phase = "create-intent"
 			}
 			ex := executor{root: root, profileDir: profileDir, api: api, mutation: api, state: &state, save: func() error { return saveState(profileDir, state) }, resumeUploads: true}
-			if err = ex.prepareUpload(context.Background(), op); err != nil {
+			if err = ex.uploads().prepareUpload(context.Background(), op); err != nil {
 				t.Fatal(err)
 			}
 			j := *state.Transaction
@@ -302,7 +302,7 @@ func TestRecoverUncertainWritePreservesIntentUntilResultIsKnown(t *testing.T) {
 			if err = ex.journal(j); err != nil {
 				t.Fatal(err)
 			}
-			if err = ex.recoverUpload(context.Background()); !errors.Is(err, errUploadPending) {
+			if err = ex.replay().recoverUpload(context.Background()); !errors.Is(err, errUploadPending) {
 				t.Fatalf("uncertain operation was abandoned: %v", err)
 			}
 			if state.Transaction == nil || state.Transaction.Phase != phase || api.updates != 0 {
@@ -323,7 +323,7 @@ func TestRecordingDeletionConflictDoesNotOverwritePlannedSibling(t *testing.T) {
 	newX := Conflict{ID: "new-x", Path: "x", Deletion: true}
 	saveErr := errors.New("save failed")
 	ex := executor{state: &state, save: func() error { return saveErr }}
-	err := ex.recordConflict(context.Background(), Operation{Conflict: &newX})
+	err := ex.conflicts().recordConflict(context.Background(), Operation{Conflict: &newX})
 	if !errors.Is(err, saveErr) {
 		t.Fatalf("save error was lost: %v", err)
 	}
@@ -331,7 +331,7 @@ func TestRecordingDeletionConflictDoesNotOverwritePlannedSibling(t *testing.T) {
 		t.Fatalf("failed conflict save corrupted existing/planned conflicts: selected=%+v state=%+v", plannedY, state)
 	}
 	ex.save = func() error { return nil }
-	if err = ex.recordConflict(context.Background(), Operation{Conflict: &newX}); err != nil {
+	if err = ex.conflicts().recordConflict(context.Background(), Operation{Conflict: &newX}); err != nil {
 		t.Fatal(err)
 	}
 	if plannedY.ID != "selected-y" || len(state.Conflicts) != 2 || state.Conflicts[0].ID != "selected-y" || state.Conflicts[1].ID != "new-x" {
@@ -611,7 +611,7 @@ func TestRecoverResumesMultipleCandidateCaptureAfterDownloadFailure(t *testing.T
 		t.Fatalf("partial capture discarded obligations or published early: transaction=%+v conflicts=%+v pins=%+v", state.Transaction, state.Conflicts, api.pinned)
 	}
 	api.revisionDownloadErrs = nil
-	if err = ex.recoverUpload(context.Background()); err != nil {
+	if err = ex.replay().recoverUpload(context.Background()); err != nil {
 		t.Fatalf("retry did not resume the captured candidate set: %v", err)
 	}
 	if state.Transaction != nil || len(state.Conflicts) != 1 || len(state.Conflicts[0].CloudCandidates) != 2 {
@@ -653,7 +653,7 @@ func TestRecoverKeepsNewlyDiscoveredCaptureInStableJournalOrder(t *testing.T) {
 	}
 	api.revisionDownloadErrs = map[string]error{"rev-b": injected}
 	api.revisions = append(api.revisions, drive.Revision{ID: "rev-b", MD5: md5Hex(cloudB), ModifiedTime: "2026-01-01T12:00:00Z", Size: int64(len(cloudB)), HasSize: true})
-	if err = ex.recoverUpload(context.Background()); !errors.Is(err, injected) {
+	if err = ex.replay().recoverUpload(context.Background()); !errors.Is(err, injected) {
 		t.Fatalf("newly discovered capture error = %v", err)
 	}
 	loaded, loadErr := loadState(profileDir, state.Binding)
@@ -699,7 +699,7 @@ func TestRecoverRetriesIncompleteCompetingRevisionCapture(t *testing.T) {
 		t.Fatalf("partial candidate capture journal was not restartable: %v", err)
 	}
 	api.revisionDownloadErr = nil
-	if err = ex.recoverUpload(context.Background()); err != nil {
+	if err = ex.replay().recoverUpload(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if state.Transaction != nil || len(state.Conflicts) != 1 || !api.pinned["rev-1"] {
@@ -735,7 +735,7 @@ func TestInstallHistoricalCloudCandidateKeepsDriveHeadAsBaseline(t *testing.T) {
 		pinned:    map[string]bool{"rev-racer": true},
 	}
 	ex := executor{root: root, profileDir: profileDir, api: api, mutation: api, state: &state, save: func() error { return nil }}
-	if err = ex.resolveConflictOperation(context.Background(), Operation{Kind: OpConflict, Entry: Entry{Path: "a", Remote: api.file}, Conflict: &conflict, ResolutionSide: SideCloud, Before: []Completed{baseline}}); err != nil {
+	if err = ex.conflicts().resolveConflictOperation(context.Background(), Operation{Kind: OpConflict, Entry: Entry{Path: "a", Remote: api.file}, Conflict: &conflict, ResolutionSide: SideCloud, Before: []Completed{baseline}}); err != nil {
 		t.Fatal(err)
 	}
 	if state.Completed[0].SHA256 != hashText(string(cloudBytes)) || state.Completed[0].Size != int64(len(cloudBytes)) || string(api.data) != string(cloudBytes) {
@@ -774,7 +774,7 @@ func TestRecoverUploadIntentReconcilesMatchingRemoteWithoutRetry(t *testing.T) {
 	localSHA := baselineFile("", "", localBytes).SHA256
 	op := Operation{Kind: OpUpload, Entry: Entry{Path: "a", Remote: preflight}, Local: LocalEntry{Path: "a", Kind: "file", SHA256: localSHA, Size: int64(len(localBytes))}, Before: []Completed{baseline}}
 	ex := executor{root: root, profileDir: profileDir, api: api, mutation: api, state: &state, save: save, resumeUploads: true}
-	if err = ex.prepareUpload(context.Background(), op); err != nil {
+	if err = ex.uploads().prepareUpload(context.Background(), op); err != nil {
 		t.Fatal(err)
 	}
 	j := *state.Transaction
@@ -782,7 +782,7 @@ func TestRecoverUploadIntentReconcilesMatchingRemoteWithoutRetry(t *testing.T) {
 	if err = ex.journal(j); err != nil {
 		t.Fatal(err)
 	}
-	if err = ex.recoverUpload(context.Background()); err != nil {
+	if err = ex.replay().recoverUpload(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if api.updates != 0 || state.Transaction != nil || state.Completed[0].HeadRevisionID != "rev-2" || state.Completed[0].SHA256 != localSHA || !api.pinned["rev-1"] {
@@ -981,11 +981,11 @@ func TestCaptureRejectsChangedRevisionBeforeTouchingStage(t *testing.T) {
 	j := Journal{After: []Completed{{HeadRevisionID: "head"}}, CandidateCaptures: []CandidateCapture{{Phase: "captured", Candidate: c}}}
 	ex := executor{profileDir: dir}
 	rev := drive.Revision{ID: c.RevisionID, MD5: c.MD5, HasSize: true, Size: c.Size}
-	if err := ex.captureCompetingRevision(t.Context(), &j, rev); err != nil {
+	if err := ex.replay().captureCompetingRevision(t.Context(), &j, rev); err != nil {
 		t.Fatal(err)
 	}
 	rev.MD5 = md5Text("other")
-	if err := ex.captureCompetingRevision(t.Context(), &j, rev); err == nil {
+	if err := ex.replay().captureCompetingRevision(t.Context(), &j, rev); err == nil {
 		t.Fatal("accepted changed revision")
 	}
 	if data, err := os.ReadFile(full); err != nil || string(data) != "saved" {
