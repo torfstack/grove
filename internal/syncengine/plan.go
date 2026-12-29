@@ -23,125 +23,150 @@ func BuildPlan(remote Snapshot, local []LocalEntry, state State) (Plan, error) {
 	}
 	entries := append([]Entry(nil), remote.Entries...)
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
+	if err := validateDownloadTargets(entries, state.Completed); err != nil {
+		return Plan{}, err
+	}
+	p := downloadPlan{simulated: append([]Completed(nil), state.Completed...)}
+	p.indexDirectories()
+	// Resolve structural dependencies by repeatedly selecting the first ready path.
+	for {
+		changed, err := p.nextStructure(entries)
+		if err != nil {
+			return Plan{}, err
+		}
+		if !changed {
+			break
+		}
+	}
+	return p.files(entries)
+}
+
+type downloadPlan struct {
+	plan        Plan
+	simulated   []Completed
+	directories map[string]bool
+}
+
+func validateDownloadTargets(entries []Entry, simulated []Completed) error {
 	byID := map[string]Entry{}
 	paths := map[string]bool{}
 	for _, e := range entries {
 		if !safeRelative(e.Path) || e.Remote.ID == "" || paths[e.Path] {
-			return Plan{}, errors.New("invalid remote planned path")
+			return errors.New("invalid remote planned path")
 		}
 		if _, ok := byID[e.Remote.ID]; ok {
-			return Plan{}, errors.New("duplicate remote identity")
+			return errors.New("duplicate remote identity")
 		}
 		byID[e.Remote.ID] = e
 		paths[e.Path] = true
 	}
-	simulated := append([]Completed(nil), state.Completed...)
 	original := map[string]string{}
 	ids := map[string]bool{}
 	for _, c := range simulated {
 		e, ok := byID[c.RemoteID]
 		if !ok {
-			return Plan{}, errors.New("remote removal is unsupported")
+			return errors.New("remote removal is unsupported")
 		}
 		if ids[c.RemoteID] || entryKind(e) != c.Kind {
-			return Plan{}, errors.New("remote identity or type conflict")
+			return errors.New("remote identity or type conflict")
 		}
 		ids[c.RemoteID] = true
 		original[c.Path] = c.RemoteID
 	}
 	for _, e := range entries {
 		if id, ok := original[e.Path]; ok && id != e.Remote.ID {
-			return Plan{}, errors.New("occupied remote target or path reuse is unsupported")
+			return errors.New("occupied remote target or path reuse is unsupported")
 		}
 	}
-	plan := Plan{}
-	directories := map[string]bool{".": true}
-	for _, c := range simulated {
-		if c.Kind == "folder" {
-			directories[c.Path] = true
-		}
-	}
-	// Resolve structural dependencies by repeatedly selecting the first ready path.
-	for {
-		changed := false
-		remaining := false
-		indices := map[string]int{}
-		for i, c := range simulated {
-			indices[c.RemoteID] = i
-		}
-		for _, e := range entries {
-			index, known := indices[e.Remote.ID]
+	return nil
 
-			if !known {
-				if entryKind(e) != "folder" || directories[e.Path] {
-					continue
-				}
-				remaining = true
-				if !directories[filepath.Dir(e.Path)] {
-					continue
-				}
-				plan.Operations = append(plan.Operations, Operation{Kind: OpMkdir, Entry: e})
-				directories[e.Path] = true
-				simulated = append(simulated, completedEntry(e, ""))
-				changed = true
-				break
-			}
-			c := simulated[index]
-			if c.Path == e.Path {
+}
+
+func (p *downloadPlan) indexDirectories() {
+	p.directories = map[string]bool{".": true}
+	for _, c := range p.simulated {
+		if c.Kind == "folder" {
+			p.directories[c.Path] = true
+		}
+	}
+
+}
+
+func (p *downloadPlan) nextStructure(entries []Entry) (bool, error) {
+	remaining := false
+	indices := map[string]int{}
+	for i, c := range p.simulated {
+		indices[c.RemoteID] = i
+	}
+	for _, e := range entries {
+		index, known := indices[e.Remote.ID]
+
+		if !known {
+			if entryKind(e) != "folder" || p.directories[e.Path] {
 				continue
 			}
 			remaining = true
-			if !directories[filepath.Dir(e.Path)] {
+			if !p.directories[filepath.Dir(e.Path)] {
 				continue
 			}
-			if c.Kind == "folder" && containsPath(c.Path, e.Path) {
-				return Plan{}, errors.New("folder cannot move inside itself")
-			}
-			occupied := false
-			for _, v := range simulated {
-				if containsPath(e.Path, v.Path) {
-					occupied = true
-					break
-				}
-			}
-			if occupied {
-				return Plan{}, errors.New("move target is occupied")
-			}
-			before := []Completed{}
-			for _, v := range simulated {
-				if v.Path == c.Path || (c.Kind == "folder" && containsPath(c.Path, v.Path)) {
-					before = append(before, v)
-				}
-			}
-			plan.Operations = append(plan.Operations, Operation{Kind: OpMove, Entry: e, Before: before})
-			simulated = remapBaseline(simulated, c.Path, e.Path)
-			directories = map[string]bool{".": true}
-			for _, v := range simulated {
-				if v.Kind == "folder" {
-					directories[v.Path] = true
-				}
-			}
-			changed = true
-			break
+			p.plan.Operations = append(p.plan.Operations, Operation{Kind: OpMkdir, Entry: e})
+			p.directories[e.Path] = true
+			p.simulated = append(p.simulated, completedEntry(e, ""))
+			return true, nil
 		}
-		if !remaining {
-			break
+		c := p.simulated[index]
+		if c.Path == e.Path {
+			continue
 		}
-		if !changed {
-			return Plan{}, errors.New("unsupported cyclic move or missing parent")
+		remaining = true
+		if !p.directories[filepath.Dir(e.Path)] {
+			continue
+		}
+		if err := p.move(c, e); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	if remaining {
+		return false, errors.New("unsupported cyclic move or missing parent")
+	}
+	return false, nil
+}
+
+func (p *downloadPlan) move(c Completed, e Entry) error {
+	if c.Kind == "folder" && containsPath(c.Path, e.Path) {
+		return errors.New("folder cannot move inside itself")
+	}
+	for _, v := range p.simulated {
+		if containsPath(e.Path, v.Path) {
+			return errors.New("move target is occupied")
 		}
 	}
+	before := []Completed{}
+	for _, v := range p.simulated {
+		if v.Path == c.Path || (c.Kind == "folder" && containsPath(c.Path, v.Path)) {
+			before = append(before, v)
+		}
+	}
+	p.plan.Operations = append(p.plan.Operations, Operation{Kind: OpMove, Entry: e, Before: before})
+	p.simulated = remapBaseline(p.simulated, c.Path, e.Path)
+	p.indexDirectories()
+	return nil
+
+}
+
+func (p *downloadPlan) files(entries []Entry) (Plan, error) {
 	baseline := map[string]Completed{}
-	for _, c := range simulated {
+	for _, c := range p.simulated {
 		baseline[c.RemoteID] = c
 	}
 	for _, e := range entries {
 		c, exists := baseline[e.Remote.ID]
 		if !exists {
-			if !directories[filepath.Dir(e.Path)] {
+			if !p.directories[filepath.Dir(e.Path)] {
 				return Plan{}, errors.New("missing planned parent")
 			}
-			plan.Operations = append(plan.Operations, Operation{Kind: OpDownload, Entry: e})
+			p.plan.Operations = append(p.plan.Operations, Operation{Kind: OpDownload, Entry: e})
 			continue
 		}
 		if c.Kind == "folder" {
@@ -153,9 +178,10 @@ func BuildPlan(remote Snapshot, local []LocalEntry, state State) (Plan, error) {
 		} else if e.Remote.Version != c.Version {
 			kind = OpRecord
 		}
-		plan.Operations = append(plan.Operations, Operation{Kind: kind, Entry: e, Before: []Completed{c}})
+		p.plan.Operations = append(p.plan.Operations, Operation{Kind: kind, Entry: e, Before: []Completed{c}})
 	}
-	return plan, nil
+	return p.plan, nil
+
 }
 
 func buildSelectionRestorationPlan(remote Snapshot, local []LocalEntry, state State, includes func(string) bool) (Plan, error) {
@@ -309,18 +335,31 @@ func BuildTwoWayPlan(remote Snapshot, local []LocalEntry, state State) (Plan, er
 		remoteByID[entry.Remote.ID] = entry
 	}
 	plan := Plan{Operations: append([]Operation(nil), cloudPlan.Operations...)}
+	if err := plan.deletions(state, remote, remoteByID, localByPath); err != nil {
+		return Plan{}, err
+	}
+	if err := plan.localEdits(state, remoteByID, localByPath); err != nil {
+		return Plan{}, err
+	}
+	if err := plan.additions(state, remote, local); err != nil {
+		return Plan{}, err
+	}
+	return plan, nil
+}
+
+func (plan *Plan) deletions(state State, remote Snapshot, remoteByID map[string]Entry, localByPath map[string]LocalEntry) error {
 	deletionRoots := missingDeletionRoots(localByPath, state.Completed)
 	for _, root := range deletionRoots {
 		if root.Kind == "folder" && len(state.rules()) != 0 {
-			return Plan{}, errors.New("restore the local folder before syncing with ignore rules")
+			return errors.New("restore the local folder before syncing with ignore rules")
 		}
 		if !state.writablePath(root.Path) {
-			return Plan{}, errors.New("selected folder or ancestor missing locally")
+			return errors.New("selected folder or ancestor missing locally")
 		}
 		subtree := baselineSubtree(state.Completed, root.Path)
 		entry, exists := remoteByID[root.RemoteID]
 		if !exists {
-			return Plan{}, errors.New("remote removal is unsupported")
+			return errors.New("remote removal is unsupported")
 		}
 		liveSubtree := remoteDeletionSubtree(remote.Entries, entry.Path)
 		unchanged := !state.filtered() && remoteSubtreeMatches(remote.Entries, remoteByID, subtree, root, state)
@@ -348,17 +387,11 @@ func BuildTwoWayPlan(remote Snapshot, local []LocalEntry, state State) (Plan, er
 		conflict := deletionConflict(root, entry, subtree, liveSubtree)
 		plan.Operations = append(plan.Operations, Operation{Kind: OpConflict, Entry: entry, Conflict: &conflict, Before: subtree})
 	}
-	folders := map[string]bool{".": true}
-	for _, entry := range remote.Entries {
-		if entryKind(entry) == "folder" {
-			folders[entry.Path] = true
-		}
-	}
-	for _, entry := range local {
-		if entry.Kind == "folder" {
-			folders[entry.Path] = true
-		}
-	}
+	return nil
+
+}
+
+func (plan *Plan) localEdits(state State, remoteByID map[string]Entry, localByPath map[string]LocalEntry) error {
 	for _, completed := range state.Completed {
 		if _, exists := localByPath[completed.Path]; !exists {
 			continue
@@ -370,7 +403,7 @@ func BuildTwoWayPlan(remote Snapshot, local []LocalEntry, state State) (Plan, er
 		if pending, side := conflictResolutionForPath(state.Conflicts, completed.Path, state.ConflictPolicy); pending != nil {
 			entry, exists := remoteByID[completed.RemoteID]
 			if !exists || entry.Path != completed.Path {
-				return Plan{}, errors.New("selected conflict overlaps a remote structural change")
+				return errors.New("selected conflict overlaps a remote structural change")
 			}
 			plan.Operations = withoutOperationForRemote(plan.Operations, completed.RemoteID)
 			plan.Operations = append(plan.Operations, Operation{Kind: OpConflict, Entry: entry, Local: localEntry, Conflict: pending, ResolutionSide: side, Before: []Completed{completed}})
@@ -381,7 +414,7 @@ func BuildTwoWayPlan(remote Snapshot, local []LocalEntry, state State) (Plan, er
 		}
 		entry, exists := remoteByID[completed.RemoteID]
 		if !exists || entry.Path != completed.Path {
-			return Plan{}, errors.New("local edit overlaps a remote structural change")
+			return errors.New("local edit overlaps a remote structural change")
 		}
 		unchanged := sameUploadBaseline(entry, completed)
 		plan.Operations = withoutOperationForRemote(plan.Operations, completed.RemoteID)
@@ -389,69 +422,102 @@ func BuildTwoWayPlan(remote Snapshot, local []LocalEntry, state State) (Plan, er
 			plan.Operations = append(plan.Operations, Operation{Kind: OpUpload, Entry: entry, Local: localEntry, Before: []Completed{completed}})
 			continue
 		}
-		conflict := Conflict{Path: completed.Path, Baseline: completed, LocalSHA256: localEntry.SHA256, LocalSize: localEntry.Size, RemoteID: entry.Remote.ID, RemoteVersion: entry.Remote.Version, RemoteMD5: entry.Remote.MD5, RemoteSize: entry.Remote.Size, RemoteRevisionID: entry.Remote.HeadRevisionID, CloudRevisionID: entry.Remote.HeadRevisionID, CloudMD5: entry.Remote.MD5, CloudSize: entry.Remote.Size}
-		conflict.ID = conflictID(conflict)
-		operation := Operation{Kind: OpConflict, Entry: entry, Local: localEntry, Conflict: &conflict, Before: []Completed{completed}}
-		for _, pending := range state.Conflicts {
-			if pending.ID == conflict.ID {
-				operation.ResolutionSide = pending.SelectedSide
-				break
-			}
+		if err := plan.editConflict(state, completed, entry, localEntry); err != nil {
+			return err
 		}
-		if operation.ResolutionSide == "" {
-			switch state.ConflictPolicy {
-			case "", ConflictAsk:
-			case ConflictKeepLocal:
-				operation.ResolutionSide = SideLocal
-			case ConflictKeepCloud:
-				operation.ResolutionSide = SideCloud
-			default:
-				return Plan{}, errors.New("invalid conflict policy")
-			}
+	}
+	return nil
+
+}
+
+func (plan *Plan) editConflict(state State, completed Completed, entry Entry, localEntry LocalEntry) error {
+	conflict := Conflict{Path: completed.Path, Baseline: completed, LocalSHA256: localEntry.SHA256, LocalSize: localEntry.Size, RemoteID: entry.Remote.ID, RemoteVersion: entry.Remote.Version, RemoteMD5: entry.Remote.MD5, RemoteSize: entry.Remote.Size, RemoteRevisionID: entry.Remote.HeadRevisionID, CloudRevisionID: entry.Remote.HeadRevisionID, CloudMD5: entry.Remote.MD5, CloudSize: entry.Remote.Size}
+	conflict.ID = conflictID(conflict)
+	operation := Operation{Kind: OpConflict, Entry: entry, Local: localEntry, Conflict: &conflict, Before: []Completed{completed}}
+	for _, pending := range state.Conflicts {
+		if pending.ID == conflict.ID {
+			operation.ResolutionSide = pending.SelectedSide
+			break
 		}
-		plan.Operations = append(plan.Operations, operation)
+	}
+	if operation.ResolutionSide == "" {
+		switch state.ConflictPolicy {
+		case "", ConflictAsk:
+		case ConflictKeepLocal:
+			operation.ResolutionSide = SideLocal
+		case ConflictKeepCloud:
+			operation.ResolutionSide = SideCloud
+		default:
+			return errors.New("invalid conflict policy")
+		}
+	}
+	plan.Operations = append(plan.Operations, operation)
+	return nil
+
+}
+
+func (plan *Plan) additions(state State, remote Snapshot, local []LocalEntry) error {
+	folders := map[string]bool{".": true}
+	for _, entry := range remote.Entries {
+		if entryKind(entry) == "folder" {
+			folders[entry.Path] = true
+		}
+	}
+	for _, entry := range local {
+		if entry.Kind == "folder" {
+			folders[entry.Path] = true
+		}
 	}
 	for _, entry := range local {
 		if hasCompletedPath(state.Completed, entry.Path) {
 			continue
 		}
 		if remoteEntry, remoteExists := pathEntry(remote.Entries, entry.Path); remoteExists {
-			if entry.Kind != "file" || entryKind(remoteEntry) != "file" {
-				return Plan{}, errors.New("local and remote structural additions share a path")
+			if err := plan.additionConflict(state, entry, remoteEntry); err != nil {
+				return err
 			}
-			plan.Operations = withoutOperationForRemote(plan.Operations, remoteEntry.Remote.ID)
-			conflict := Conflict{Path: entry.Path, LocalSHA256: entry.SHA256, LocalSize: entry.Size, RemoteID: remoteEntry.Remote.ID, RemoteVersion: remoteEntry.Remote.Version, RemoteMD5: remoteEntry.Remote.MD5, RemoteSize: remoteEntry.Remote.Size, RemoteRevisionID: remoteEntry.Remote.HeadRevisionID, CloudRevisionID: remoteEntry.Remote.HeadRevisionID, CloudMD5: remoteEntry.Remote.MD5, CloudSize: remoteEntry.Remote.Size}
-			conflict.ID = conflictID(conflict)
-			operation := Operation{Kind: OpConflict, Entry: remoteEntry, Local: entry, Conflict: &conflict}
-			for _, pending := range state.Conflicts {
-				if pending.ID == conflict.ID {
-					if pending.SelectedSide == SideCloud {
-						operation.ResolutionSide = SideCloud
-					}
-					break
-				}
-			}
-			if operation.ResolutionSide == "" {
-				switch state.ConflictPolicy {
-				case "", ConflictAsk, ConflictKeepLocal:
-				case ConflictKeepCloud:
-					operation.ResolutionSide = SideCloud
-				default:
-					return Plan{}, errors.New("invalid conflict policy")
-				}
-			}
-			plan.Operations = append(plan.Operations, operation)
 			continue
 		}
 		if entry.Kind != "file" && entry.Kind != "folder" {
-			return Plan{}, errors.New("unsupported local entry")
+			return errors.New("unsupported local entry")
 		}
 		if !folders[filepath.Dir(entry.Path)] {
-			return Plan{}, errors.New("local addition has no known parent folder")
+			return errors.New("local addition has no known parent folder")
 		}
 		plan.Operations = append(plan.Operations, Operation{Kind: OpCreate, Local: entry})
 	}
-	return plan, nil
+	return nil
+
+}
+
+func (plan *Plan) additionConflict(state State, entry LocalEntry, remoteEntry Entry) error {
+	if entry.Kind != "file" || entryKind(remoteEntry) != "file" {
+		return errors.New("local and remote structural additions share a path")
+	}
+	plan.Operations = withoutOperationForRemote(plan.Operations, remoteEntry.Remote.ID)
+	conflict := Conflict{Path: entry.Path, LocalSHA256: entry.SHA256, LocalSize: entry.Size, RemoteID: remoteEntry.Remote.ID, RemoteVersion: remoteEntry.Remote.Version, RemoteMD5: remoteEntry.Remote.MD5, RemoteSize: remoteEntry.Remote.Size, RemoteRevisionID: remoteEntry.Remote.HeadRevisionID, CloudRevisionID: remoteEntry.Remote.HeadRevisionID, CloudMD5: remoteEntry.Remote.MD5, CloudSize: remoteEntry.Remote.Size}
+	conflict.ID = conflictID(conflict)
+	operation := Operation{Kind: OpConflict, Entry: remoteEntry, Local: entry, Conflict: &conflict}
+	for _, pending := range state.Conflicts {
+		if pending.ID == conflict.ID {
+			if pending.SelectedSide == SideCloud {
+				operation.ResolutionSide = SideCloud
+			}
+			break
+		}
+	}
+	if operation.ResolutionSide == "" {
+		switch state.ConflictPolicy {
+		case "", ConflictAsk, ConflictKeepLocal:
+		case ConflictKeepCloud:
+			operation.ResolutionSide = SideCloud
+		default:
+			return errors.New("invalid conflict policy")
+		}
+	}
+	plan.Operations = append(plan.Operations, operation)
+	return nil
+
 }
 
 func missingDeletionRoots(local map[string]LocalEntry, completed []Completed) []Completed {
@@ -553,30 +619,25 @@ func sameTrashBaseline(entry Entry, baseline Completed, state State) bool {
 	if entry.Path != baseline.Path || entry.Remote.ID != baseline.RemoteID || entryKind(entry) != baseline.Kind || entry.Remote.Trashed || entry.Remote.ExplicitlyTrashed || !entry.Remote.OwnedByMe || entry.Remote.Name != filepath.Base(baseline.Path) || len(entry.Remote.Parents) != 1 {
 		return false
 	}
-	parentPath := filepath.Dir(baseline.Path)
-	if parentPath == "." {
-		if state.Binding.RemoteRoot != "" && entry.Remote.Parents[0] != state.Binding.RemoteRoot {
-			return false
-		}
-	} else {
-		parentFound := false
-		for _, candidate := range state.Completed {
-			if candidate.Path == parentPath && candidate.Kind == "folder" {
-				parentFound = true
-				if entry.Remote.Parents[0] != candidate.RemoteID {
-					return false
-				}
-				break
-			}
-		}
-		if !parentFound {
-			return false
-		}
+	if !matchesTrashParent(state, filepath.Dir(baseline.Path), entry.Remote.Parents[0]) {
+		return false
 	}
 	if baseline.Kind == "folder" {
 		return baseline.Version != "" && baseline.ModifiedTime != "" && entry.Remote.Version == baseline.Version && entry.Remote.ModifiedTime == baseline.ModifiedTime
 	}
 	return sameUploadBaseline(entry, baseline)
+}
+
+func matchesTrashParent(state State, parentPath, parentID string) bool {
+	if parentPath == "." {
+		return state.Binding.RemoteRoot == "" || parentID == state.Binding.RemoteRoot
+	}
+	for _, candidate := range state.Completed {
+		if candidate.Path == parentPath && candidate.Kind == "folder" {
+			return candidate.RemoteID == parentID
+		}
+	}
+	return false
 }
 
 func withoutSubtreeOperations(operations []Operation, subtree []Completed, paths ...string) []Operation {
