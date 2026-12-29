@@ -157,3 +157,32 @@ func TestSNIIntrospectionSignals(t *testing.T) {
 		t.Fatal("menu update signal missing")
 	}
 }
+
+func TestIndependentConcurrentClose(t *testing.T) {
+	b, _ := testBusItem(t)
+	service, err := openLinuxService(testContext(t), testConn(t, NewTestBus(t)), Options{ServiceInstance: "desktop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close() })
+	closeTogether := func(closeFn func() error) {
+		t.Helper()
+		results := make(chan error, 8)
+		for range cap(results) {
+			go func() { results <- closeFn() }()
+		}
+		for range cap(results) {
+			if err := <-results; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	closeTogether(b.Close)
+	if service.ctx.Err() != nil {
+		t.Fatal("closing the tray canceled the service observer")
+	}
+	closeTogether(service.Close)
+	if service.ctx.Err() == nil {
+		t.Fatal("service observer still active")
+	}
+}

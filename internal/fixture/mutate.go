@@ -9,7 +9,6 @@ import (
 	"github.com/torfstack/grove/internal/drive"
 	"io"
 	"reflect"
-	"sort"
 )
 
 type Change struct {
@@ -24,9 +23,6 @@ type Mutation struct {
 }
 
 func verifiedPayloads(v Verified) (map[string][]byte, error) {
-	if _, err := manifestPaths(v.Manifest); err != nil {
-		return nil, err
-	}
 	out := map[string][]byte{}
 	for _, e := range v.Manifest.Entries {
 		if e.Kind != "file" {
@@ -47,6 +43,10 @@ func verifiedPayloads(v Verified) (map[string][]byte, error) {
 
 // ApplyChanges requires the caller to hold the run lock before opening a token session.
 func ApplyChanges(ctx context.Context, api drive.MutationAPI, dir string, target Verified) error {
+	entries, err := orderedEntries(target.Manifest)
+	if err != nil {
+		return err
+	}
 	payloads, err := verifiedPayloads(target)
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func ApplyChanges(ctx context.Context, api drive.MutationAPI, dir string, target
 		return err
 	}
 	old := runEntries(r)
-	for _, entry := range orderedTarget(target.Manifest) {
+	for _, entry := range entries {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
@@ -105,35 +105,13 @@ func ApplyChanges(ctx context.Context, api drive.MutationAPI, dir string, target
 }
 
 func validateTarget(r Run, target Manifest) error {
-	wanted := map[string]Entry{}
-	for _, e := range target.Entries {
-		wanted[e.ID] = e
-	}
-	for _, e := range r.Manifest.Entries {
-		next, ok := wanted[e.ID]
-		if !ok || next.Kind != e.Kind || (e.Parent == "" && !reflect.DeepEqual(e, next)) {
-			return errors.New("fixture deletion, type or root changes are unsupported")
-		}
+	if _, ok := changeScope(r.Manifest, target); !ok {
+		return errors.New("fixture deletion, type or root changes are unsupported")
 	}
 	if r.Change != nil && !reflect.DeepEqual(r.Change.Target, target) {
 		return errors.New("different fixture changes are pending")
 	}
 	return nil
-}
-
-func orderedTarget(target Manifest) []Entry {
-	paths, _ := manifestPaths(target)
-	entries := append([]Entry(nil), target.Entries...)
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].Parent == "" {
-			return true
-		}
-		if entries[j].Parent == "" {
-			return false
-		}
-		return paths[entries[i].ID] < paths[entries[j].ID]
-	})
-	return entries
 }
 
 func applyUpdate(ctx context.Context, api drive.MutationAPI, dir string, r *Run, m Mutation, payload []byte) error {

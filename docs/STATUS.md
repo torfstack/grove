@@ -8,7 +8,9 @@
 
 [GROV-115](https://github.com/torfstack/grove/issues/129) fixes GROV-131 and normalizes conflict candidates without mutating earlier snapshots. Named downloads and conflict capture follow the [state commit contract](decisions/0054-state-commit.md). The 101-file benchmark retained 113 state replacements and 446 fsync calls.
 
-[GROV-119](https://github.com/torfstack/grove/issues/131) separates [transfer responsibilities](decisions/0055-transfer-boundaries.md) and limits upload replay to reads and revision management. Both Linux builds have 44 executor methods and no forbidden dependencies. Next, review the short duplication candidates.
+[GROV-119](https://github.com/torfstack/grove/issues/131) separates [transfer responsibilities](decisions/0055-transfer-boundaries.md) and limits upload replay to reads and revision management. Both Linux builds have 44 executor methods and no forbidden dependencies.
+
+[GROV-124](https://github.com/torfstack/grove/issues/133) consolidates [three of four short duplicate pairs](decisions/0053-maintainability-limits.md#short-duplicate-review). Tray shutdown stays independent. The blocking threshold remains 150 tokens. Next, verify indirect imports and trial advisory metrics.
 
 ## Maintainability cleanup
 

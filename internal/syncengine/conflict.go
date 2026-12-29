@@ -296,12 +296,8 @@ func validateLiveDeletionEntries(c Conflict) error {
 		if i > 0 && c.DeletionRemoteSubtree[i-1].Path >= entry.Path {
 			return errors.New("deletion conflict live subtree is not ordered")
 		}
-		if entry.Kind == "file" {
-			if entry.ModifiedTime == "" || entry.HeadRevisionID == "" || !validHash(entry.MD5, 16) || entry.Size < 0 {
-				return errors.New("invalid deletion conflict live file fingerprint")
-			}
-		} else if entry.ModifiedTime == "" || entry.MD5 != "" || entry.HeadRevisionID != "" || entry.Size != 0 {
-			return errors.New("invalid deletion conflict live folder fingerprint")
+		if !validLiveFingerprint(entry) {
+			return errors.New("invalid deletion conflict live " + entry.Kind + " fingerprint")
 		}
 		if entry.RemoteID == c.RemoteID {
 			remoteRoot = entry

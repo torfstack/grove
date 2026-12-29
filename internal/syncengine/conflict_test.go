@@ -305,3 +305,43 @@ func TestMoveMustAvoidBothDeletionPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveFingerprintRules(t *testing.T) {
+	file := Completed{Path: "p", RemoteID: "id", Kind: "file", Version: "1", ModifiedTime: "time", HeadRevisionID: "revision", MD5: md5Text(""), Size: 0}
+	folder := Completed{Path: "p", RemoteID: "id", Kind: "folder", Version: "1", ModifiedTime: "time"}
+	check := func(entry Completed, valid bool) {
+		t.Helper()
+		c := Conflict{RemoteID: entry.RemoteID, RemoteVersion: entry.Version, RemoteModifiedTime: entry.ModifiedTime, RemoteMD5: entry.MD5, RemoteSize: entry.Size, RemoteRevisionID: entry.HeadRevisionID, DeletionRemoteSubtree: []Completed{entry}}
+		op := Operation{RemoteSubtree: c.DeletionRemoteSubtree}
+		op.Entry.Path = entry.Path
+		op.Entry.Remote.ID, op.Entry.Remote.Version, op.Entry.Remote.ModifiedTime = entry.RemoteID, entry.Version, entry.ModifiedTime
+		op.Entry.Remote.MD5, op.Entry.Remote.Size, op.Entry.Remote.HeadRevisionID = entry.MD5, entry.Size, entry.HeadRevisionID
+		conflictErr, trashErr := validateLiveDeletionEntries(c), validateTrashSubtree(op)
+		if valid {
+			if conflictErr != nil || trashErr != nil {
+				t.Fatalf("valid %s: %v %v", entry.Kind, conflictErr, trashErr)
+			}
+		} else if conflictErr == nil || trashErr == nil || conflictErr.Error() != "invalid deletion conflict live "+entry.Kind+" fingerprint" || trashErr.Error() != "invalid live trash "+entry.Kind+" fingerprint" {
+			t.Fatalf("bad %s: %v %v", entry.Kind, conflictErr, trashErr)
+		}
+	}
+	for _, entry := range []Completed{file, folder} {
+		check(entry, true)
+		bad := entry
+		bad.ModifiedTime = ""
+		check(bad, false)
+		bad = entry
+		bad.Size = -1
+		check(bad, false)
+		bad = entry
+		bad.MD5 = "invalid"
+		check(bad, false)
+		bad = entry
+		if entry.Kind == "file" {
+			bad.HeadRevisionID = ""
+		} else {
+			bad.HeadRevisionID = "unexpected"
+		}
+		check(bad, false)
+	}
+}

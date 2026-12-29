@@ -216,3 +216,34 @@ func TestApplyChangesMovesAndReplacesContent(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFixtureScopeAndOrder(t *testing.T) {
+	root := Entry{ID: "root", Kind: "folder", Name: "root"}
+	folder := Entry{ID: "parent", Parent: "root", Kind: "folder", Name: "!before-dot"}
+	child := Entry{ID: "child", Parent: "parent", Kind: "file", Name: "child"}
+	m := Manifest{Version: 1, Entries: []Entry{child, folder, root}}
+	ordered, err := orderedEntries(m)
+	if err != nil || !reflect.DeepEqual(ordered, []Entry{root, folder, child}) || !reflect.DeepEqual(m.Entries, []Entry{child, folder, root}) {
+		t.Fatalf("bad fixture order or input changed: %v", err)
+	}
+	for _, mode := range []string{"delete", "type", "root"} {
+		t.Run(mode, func(t *testing.T) {
+			target := Manifest{Version: 1, Entries: []Entry{root, folder, child}}
+			switch mode {
+			case "delete":
+				target.Entries = target.Entries[:2]
+			case "type":
+				target.Entries[2].Kind = "folder"
+			case "root":
+				target.Entries[0].Name = "renamed"
+			}
+			r := Run{Manifest: m, Change: &Change{Target: target}}
+			if err := validateTarget(r, target); err == nil || err.Error() != "fixture deletion, type or root changes are unsupported" {
+				t.Fatalf("new change: %v", err)
+			}
+			if err := validateChange(r); err == nil || err.Error() != "invalid fixture change scope" {
+				t.Fatalf("persisted change: %v", err)
+			}
+		})
+	}
+}
