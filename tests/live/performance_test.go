@@ -96,35 +96,11 @@ func TestDrivePerformanceLive(t *testing.T) {
 	cfg := testConfig(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
 	defer cancel()
-	if err := os.MkdirAll(cfg.Runs, 0700); err != nil {
-		t.Fatal("cannot create private runs directory")
-	}
-	base, err := os.MkdirTemp(cfg.Runs, "performance-")
-	if err != nil {
-		t.Fatal("cannot create private run")
-	}
-	runDir := filepath.Join(base, "fixture")
-	t.Cleanup(func() {
-		if _, err := os.Stat(filepath.Join(runDir, "run.json")); err == nil {
-			cleanup, stop := context.WithTimeout(context.Background(), 8*time.Minute)
-			defer stop()
-			if err := fixtureAPI(cleanup, cfg.Token, runDir, "read-write", func(api drive.API) error { return fixture.Cleanup(cleanup, api, runDir) }); err != nil {
-				t.Errorf("cleanup failed, retained private run at %s: %v", runDir, err)
-				return
-			}
-			t.Log("fixture cleanup complete")
-		} else if !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("cannot inspect private run at %s", runDir)
-			return
-		}
-		if err := os.RemoveAll(base); err != nil {
-			t.Error("could not remove private run")
-		}
-	})
+	base, runDir := privateFixture(t, cfg, "performance-")
 	initial := performanceManifest(t, base, false)
 	target := performanceManifest(t, base, true)
 	var run fixture.Run
-	err = fixtureAPI(ctx, cfg.Token, runDir, "read-write", func(api drive.API) error {
+	err := fixtureAPI(ctx, cfg.Token, runDir, "read-write", func(api drive.API) error {
 		if _, err := api.Get(ctx, "root"); err != nil {
 			return err
 		}
@@ -160,4 +136,34 @@ func TestDrivePerformanceLive(t *testing.T) {
 	for range 3 {
 		measureDownload(t, ctx, opts, target, "idle", 0)
 	}
+}
+
+func privateFixture(t *testing.T, cfg config, prefix string) (string, string) {
+	t.Helper()
+	if err := os.MkdirAll(cfg.Runs, 0700); err != nil {
+		t.Fatal("cannot create private runs directory")
+	}
+	base, err := os.MkdirTemp(cfg.Runs, prefix)
+	if err != nil {
+		t.Fatal("cannot create private run")
+	}
+	runDir := filepath.Join(base, "fixture")
+	t.Cleanup(func() {
+		if _, err := os.Stat(filepath.Join(runDir, "run.json")); err == nil {
+			cleanup, stop := context.WithTimeout(context.Background(), 8*time.Minute)
+			defer stop()
+			if err := fixtureAPI(cleanup, cfg.Token, runDir, "read-write", func(api drive.API) error { return fixture.Cleanup(cleanup, api, runDir) }); err != nil {
+				t.Errorf("cleanup failed, retained private run at %s: %v", runDir, err)
+				return
+			}
+			t.Log("fixture cleanup complete")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("cannot inspect private run at %s", runDir)
+			return
+		}
+		if err := os.RemoveAll(base); err != nil {
+			t.Error("could not remove private run")
+		}
+	})
+	return base, runDir
 }

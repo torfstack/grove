@@ -1,18 +1,24 @@
 # Project status
 
+## Linux beta acceptance on 2026-12-29
+
+[Issue 83](https://github.com/torfstack/grove/issues/83) covers the package and live checks below. [GROV-41](https://torfstack.atlassian.net/browse/GROV-41) remains blocked. Only one dedicated test grant is available. Offline independent-account and second-account disconnect tests passed. Once a second grant is available, follow [the isolation procedure](spec/000047-live-accounts-design.md) for concurrent transfers, pause, restart, disconnect and cleanup.
+
 ## File manager integration
+
+Ubuntu 24.04, Fedora 45 and Arch x86-64 containers built and installed the desktop and three matching [add-ons](../contrib/filemanagers/README.md), instantiated the Nautilus provider and loaded both Dolphin modules. Removing the add-ons left the desktop installed. Debian 13 graphical checks passed again. Rendering and menu interaction on the three additional distributions remain unverified.
 
 [GROV-44](https://torfstack.atlassian.net/browse/GROV-44) checks the shared registry before returning badges or accepting file manager actions. A Linux inode change after the last successful sync marks an item pending even when an edit preserves size and modification time. Metadata-only changes can also appear pending until the next sync.
 
-[GROV-34](https://torfstack.atlassian.net/browse/GROV-34) adds optional [Debian packages](../contrib/filemanagers/README.md). In [disposable Xvfb sessions](TESTBED.md#file-manager-packages), Nautilus 48.3 and Dolphin 25.04.3 rendered all five states and passed the account 2 status arguments to a test receiver. Uninstall preserved the synced fixture. The service and account records were synthetic. Live Drive, real systemd sync activation and non-Debian add-ons remain unverified.
+[GROV-34](https://torfstack.atlassian.net/browse/GROV-34) adds optional [Debian packages](../contrib/filemanagers/README.md). In [disposable Xvfb sessions](TESTBED.md#file-manager-packages), Nautilus 48.3 and Dolphin 25.04.3 rendered all five states and passed the account 2 status arguments to a test receiver. Uninstall preserved the synced fixture. The service and account records were synthetic. Live Drive and real systemd sync activation through the file managers remain unverified.
 
 ## Google documents
 
-[GROV-35](https://torfstack.atlassian.net/browse/GROV-35) adds [browser links and optional PDF or Office copies](../README.md#google-docs-sheets-and-slides). Offline HTTP and filesystem tests cover unavailable and changing exports, local edits, exclusions, renames, collisions and parent deletion. Headless Chromium requested the intended Docs, Sheets and Slides URLs with requests intercepted before network access. Codex review of 5da16d3 found that nested folders named `Grove Documents` blocked parent moves. The reservation now applies only to the destination root. Empty and populated nested move tests pass. Live Google export and browser sign-in remain unverified.
+[GROV-35](https://torfstack.atlassian.net/browse/GROV-35) adds [browser links and optional PDF or Office copies](../README.md#google-docs-sheets-and-slides). Offline HTTP and filesystem tests cover unavailable and changing exports, local edits, exclusions, renames, collisions and parent deletion. Headless Chromium requested the intended Docs, Sheets and Slides URLs with requests intercepted before network access. Codex review of 5da16d3 found that nested folders named `Grove Documents` blocked parent moves. The reservation now applies only to the destination root. Empty and populated nested move tests pass. The [dedicated-account test](TESTBED.md#live-google-documents) verified three editor links, PDF and Office exports and preservation of an edited local copy after a metadata version change. Drive changed a new document during export. Grove refused publication and the next scan succeeded. Fresh Chromium profiles reached Google Accounts for all three links. Authenticated editor interaction remains unverified. Fixture cleanup passed.
 
 ## Initial download concurrency
 
-[GROV-36](https://torfstack.atlassian.net/browse/GROV-36) overlaps [small media reads](decisions/0040-initial-media.md). Eight simulated 100 ms responses took 200 ms versus 800 ms serially, with eight media calls in both cases. This isolates media latency. Live Drive performance has not been remeasured.
+[GROV-36](https://torfstack.atlassian.net/browse/GROV-36) overlaps [small media reads](decisions/0040-initial-media.md). Eight simulated 100 ms responses took 200 ms versus 800 ms serially, with eight media calls in both cases. This isolates media latency. The [dedicated-account run](TESTBED.md#after-concurrent-initial-media-reads-on-2026-12-29) took 34.186 s for 101 files, 2.265 s for one replacement and a median 865 ms idle. Request counts matched the earlier run and cleanup passed.
 
 ## Test shortcuts
 

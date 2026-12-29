@@ -1,0 +1,26 @@
+pkgbase=grove-files
+pkgname=(grove-files grove-nautilus grove-dolphin)
+pkgver=${GROVE_VERSION:?run contrib/filemanagers/package.sh}
+pkgrel=1
+arch=('x86_64')
+url='https://github.com/torfstack/grove'
+license=('LicenseRef-Grove')
+options=('!debug' '!strip')
+
+package_grove-files() {
+    pkgdesc='Grove file manager helper and emblems'
+    depends=("grove=$pkgver-$pkgrel")
+    cp -a "$startdir/files/usr" "$pkgdir/"
+}
+
+package_grove-nautilus() {
+    pkgdesc='Grove integration for Nautilus'
+    depends=("grove-files=$pkgver-$pkgrel" nautilus nautilus-python librsvg)
+    cp -a "$startdir/nautilus/usr" "$pkgdir/"
+}
+
+package_grove-dolphin() {
+    pkgdesc='Grove integration for Dolphin'
+    depends=("grove-files=$pkgver-$pkgrel" dolphin kio qt6-svg)
+    cp -a "$startdir/dolphin/usr" "$pkgdir/"
+}
