@@ -40,19 +40,7 @@ func (e *executor) recoverReplace(ctx context.Context) error {
 	old := j.Operation.Before[0]
 	target := j.Operation.Entry.Path
 	if j.Phase == "intent" || j.Phase == "cancelled" {
-		if err := e.requireFile(ctx, target, old); err != nil {
-			return err
-		}
-		if _, err := e.root.Lstat(j.BackupPath); !errors.Is(err, os.ErrNotExist) {
-			return errors.New("unexpected replacement backup")
-		}
-		if err := e.removeTemp(ctx, j.TempPath, j.TempIdentity, j.VerifiedSHA256, j.Operation.Entry.Remote.Size, false); err != nil {
-			return err
-		}
-		if err := e.parentSync(j.TempPath); err != nil {
-			return err
-		}
-		return e.clearJournal()
+		return e.cancelReplacement(ctx, j)
 	}
 	if len(j.After) != 1 {
 		return errors.New("replacement has no verified baseline")
@@ -68,24 +56,7 @@ func (e *executor) recoverReplace(ctx context.Context) error {
 	}
 	present, newErr := e.inspectFile(ctx, target, next)
 	if present && newErr == nil {
-		if j.Phase != "committed" {
-			if !backup {
-				return errors.New("replacement backup missing")
-			}
-			if err = e.parentSync(target); err != nil {
-				return err
-			}
-			if err = e.commitJournal(j); err != nil {
-				return err
-			}
-		}
-		if err = e.removeVerified(ctx, j.BackupPath, old); err != nil {
-			return err
-		}
-		if err = e.removeVerified(ctx, j.TempPath, next); err != nil {
-			return err
-		}
-		return e.clearJournal()
+		return e.finishReplacement(ctx, j, backup)
 	}
 	if j.Phase == "committed" {
 		return errors.New("committed replacement content changed")
@@ -93,58 +64,119 @@ func (e *executor) recoverReplace(ctx context.Context) error {
 	if !stage {
 		return errors.New("verified replacement stage missing")
 	}
-	if err = e.currentDownloadRemote(ctx, j.Operation.Entry); err != nil {
-		if errors.Is(err, errPendingRemoteChanged) && j.Phase == "verified" && present && !backup {
-			if oldErr := e.requireFile(ctx, target, old); oldErr != nil {
-				return oldErr
-			}
-			j.Phase = "cancelled"
-			if saveErr := e.journal(j); saveErr != nil {
-				return saveErr
-			}
-			if cleanupErr := e.recoverReplace(ctx); cleanupErr != nil {
-				return cleanupErr
-			}
-		}
+	if err := e.recheckReplacement(ctx, j, present, backup); err != nil {
 		return err
 	}
+	return e.publishReplacement(ctx, j, present, backup)
+}
+
+func (e *executor) cancelReplacement(ctx context.Context, j Journal) error {
+	target := j.Operation.Entry.Path
+	old := j.Operation.Before[0]
+	if err := e.requireFile(ctx, target, old); err != nil {
+		return err
+	}
+	if _, err := e.root.Lstat(j.BackupPath); !errors.Is(err, os.ErrNotExist) {
+		return errors.New("unexpected replacement backup")
+	}
+	if err := e.removeTemp(ctx, j.TempPath, j.TempIdentity, j.VerifiedSHA256, j.Operation.Entry.Remote.Size, false); err != nil {
+		return err
+	}
+	if err := e.parentSync(j.TempPath); err != nil {
+		return err
+	}
+	return e.clearJournal()
+}
+
+func (e *executor) finishReplacement(ctx context.Context, j Journal, backup bool) error {
+	target := j.Operation.Entry.Path
+	old := j.Operation.Before[0]
+	if j.Phase != "committed" {
+		if !backup {
+			return errors.New("replacement backup missing")
+		}
+		if err := e.parentSync(target); err != nil {
+			return err
+		}
+		if err := e.commitJournal(j); err != nil {
+			return err
+		}
+	}
+	if err := e.removeVerified(ctx, j.BackupPath, old); err != nil {
+		return err
+	}
+	if err := e.removeVerified(ctx, j.TempPath, j.After[0]); err != nil {
+		return err
+	}
+	return e.clearJournal()
+}
+
+func (e *executor) recheckReplacement(ctx context.Context, j Journal, present, backup bool) error {
+	target := j.Operation.Entry.Path
+	old := j.Operation.Before[0]
+	err := e.currentDownloadRemote(ctx, j.Operation.Entry)
+	if !errors.Is(err, errPendingRemoteChanged) || j.Phase != "verified" || !present || backup {
+		return err
+	}
+	if oldErr := e.requireFile(ctx, target, old); oldErr != nil {
+		return oldErr
+	}
+	j.Phase = "cancelled"
+	if saveErr := e.journal(j); saveErr != nil {
+		return saveErr
+	}
+	if cleanupErr := e.recoverReplace(ctx); cleanupErr != nil {
+		return cleanupErr
+	}
+	return err
+}
+
+func (e *executor) publishReplacement(ctx context.Context, j Journal, present, backup bool) error {
+	target := j.Operation.Entry.Path
+	old := j.Operation.Before[0]
 	if present {
 		if backup {
 			return errors.New("replacement source and backup both present")
 		}
-		if err = e.requireFile(ctx, target, old); err != nil {
-			return err
-		}
-		if err = moveNoReplace(e.root, target, j.BackupPath); err != nil {
-			return err
-		}
-		if err = e.parentSync(target); err != nil {
-			return err
-		}
-		j.Phase = "backed-up"
-		if err = e.journal(j); err != nil {
-			return err
-		}
-		if err = e.requireFile(ctx, j.BackupPath, old); err != nil {
+		if err := e.backUpReplacement(ctx, &j); err != nil {
 			return err
 		}
 	} else if !backup {
 		return errors.New("replacement source and backup missing")
 	}
-	if err = publish(e.root, j.TempPath, target); err != nil {
+	if err := publish(e.root, j.TempPath, target); err != nil {
 		return err
 	}
-	if err = e.parentSync(target); err != nil {
+	if err := e.parentSync(target); err != nil {
 		return err
 	}
-	if err = e.requireFile(ctx, target, next); err != nil {
+	if err := e.requireFile(ctx, target, j.After[0]); err != nil {
 		return err
 	}
-	if err = e.commitJournal(j); err != nil {
+	if err := e.commitJournal(j); err != nil {
 		return err
 	}
-	if err = e.removeVerified(ctx, j.BackupPath, old); err != nil {
+	if err := e.removeVerified(ctx, j.BackupPath, old); err != nil {
 		return err
 	}
 	return e.clearJournal()
+}
+
+func (e *executor) backUpReplacement(ctx context.Context, j *Journal) error {
+	target := j.Operation.Entry.Path
+	old := j.Operation.Before[0]
+	if err := e.requireFile(ctx, target, old); err != nil {
+		return err
+	}
+	if err := moveNoReplace(e.root, target, j.BackupPath); err != nil {
+		return err
+	}
+	if err := e.parentSync(target); err != nil {
+		return err
+	}
+	j.Phase = "backed-up"
+	if err := e.journal(*j); err != nil {
+		return err
+	}
+	return e.requireFile(ctx, j.BackupPath, old)
 }
