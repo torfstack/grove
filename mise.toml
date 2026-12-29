@@ -24,6 +24,10 @@ run = "go test ./..."
 description = "Benchmark offline sync on flat and nested trees"
 run = "go test -run '^$' -bench '^BenchmarkSync$' -benchmem -timeout 30m ./internal/syncengine"
 
+[tasks.bench-initial-storage]
+description = "Measure 101 offline downloads on the filesystem selected by TMPDIR"
+run = "go test -run '^$' -bench '^BenchmarkInitialReads$/^101$' -benchtime=1x -count=3 ./internal/syncengine"
+
 [tasks.test-login-reboot]
 description = "Test graphical login and reboot in an isolated Debian guest (Linux x86_64, Docker)"
 run = "bash tests/guest/run.sh"

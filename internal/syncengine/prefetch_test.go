@@ -123,7 +123,7 @@ func TestInitialMediaCancellationAndRetry(t *testing.T) {
 }
 
 func BenchmarkInitialReads(b *testing.B) {
-	for _, n := range []int{1000, 10000} {
+	for _, n := range []int{101, 1000, 10000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
 			r := &remoteHTTP{files: map[string]drive.File{"root": tree().root}, data: map[string]string{}}
 			for i := range n {
