@@ -22,21 +22,7 @@ func (e *executor) recordConflict(ctx context.Context, op Operation) error {
 	}
 	conflict := *op.Conflict
 	if conflict.Deletion {
-		for _, existing := range e.state.Conflicts {
-			if existing.ID == conflict.ID {
-				return nil
-			}
-		}
-		next := *e.state
-		filtered := make([]Conflict, 0, len(next.Conflicts)+1)
-		for _, existing := range next.Conflicts {
-			if existing.Deletion && existing.Path == conflict.Path {
-				continue
-			}
-			filtered = append(filtered, existing)
-		}
-		next.Conflicts = append(filtered, conflict)
-		return e.persist(next)
+		return e.recordDeletionConflict(conflict)
 	}
 	if conflict.Baseline.RemoteID != "" {
 		if err := e.requireFile(ctx, conflict.Path, Completed{Kind: "file", Size: conflict.LocalSize, SHA256: conflict.LocalSHA256}); err != nil {
@@ -57,6 +43,39 @@ func (e *executor) recordConflict(ctx context.Context, op Operation) error {
 	if op.Entry.Remote.MIMEType == drive.FolderMIME {
 		return errors.New("folder conflict candidates are unsupported")
 	}
+	if err := e.stageCloudConflict(ctx, &conflict); err != nil {
+		return err
+	}
+	conflict.RemoteRevisionID = op.Entry.Remote.HeadRevisionID
+	conflict.CloudRevisionID = conflict.RemoteRevisionID
+	conflict.CloudMD5 = conflict.RemoteMD5
+	conflict.CloudSize = conflict.RemoteSize
+	conflict.ID = conflictID(conflict)
+	*op.Conflict = conflict
+	e.state.Conflicts = append(e.state.Conflicts, conflict)
+	return e.save()
+}
+
+func (e *executor) recordDeletionConflict(conflict Conflict) error {
+	for _, existing := range e.state.Conflicts {
+		if existing.ID == conflict.ID {
+			return nil
+		}
+	}
+	next := *e.state
+	filtered := make([]Conflict, 0, len(next.Conflicts)+1)
+	for _, existing := range next.Conflicts {
+		if existing.Deletion && existing.Path == conflict.Path {
+			continue
+		}
+		filtered = append(filtered, existing)
+	}
+	next.Conflicts = append(filtered, conflict)
+	return e.persist(next)
+
+}
+
+func (e *executor) stageCloudConflict(ctx context.Context, conflict *Conflict) error {
 	cloudPath := ".grove-cloud-conflict-" + nonce()
 	if cloudPath == ".grove-cloud-conflict-" {
 		return errors.New("cannot create cloud conflict stage identity")
@@ -98,17 +117,8 @@ func (e *executor) recordConflict(ctx context.Context, op Operation) error {
 	conflict.CloudStagePath = cloudPath
 	conflict.CloudStageIdentity = &identity
 	conflict.CloudSHA256 = cloudSHA
-	conflict.RemoteRevisionID = op.Entry.Remote.HeadRevisionID
-	conflict.CloudRevisionID = conflict.RemoteRevisionID
-	conflict.CloudMD5 = conflict.RemoteMD5
-	conflict.CloudSize = conflict.RemoteSize
-	conflict.ID = conflictID(conflict)
-	*op.Conflict = conflict
-	e.state.Conflicts = append(e.state.Conflicts, conflict)
-	if err = e.save(); err != nil {
-		return err
-	}
 	return nil
+
 }
 
 func (e *executor) upload(ctx context.Context, op Operation) error {
@@ -410,34 +420,9 @@ func (e *executor) captureCompetingRevision(ctx context.Context, j *Journal, rev
 			return blockedRecovery("history-incomplete")
 		}
 	}
-	var capture *CandidateCapture
-	for i := range j.CandidateCaptures {
-		if j.CandidateCaptures[i].Candidate.RevisionID == revision.ID {
-			capture = &j.CandidateCaptures[i]
-			break
-		}
-	}
-	if capture == nil {
-		path := ".grove-cloud-conflict-" + nonce()
-		if path == ".grove-cloud-conflict-" {
-			return errors.New("cannot create cloud conflict stage identity")
-		}
-		entry := CandidateCapture{
-			Candidate: CloudCandidate{RevisionID: revision.ID, ModifiedTime: revision.ModifiedTime, MD5: revision.MD5, Size: revision.Size, StagePath: path},
-			Phase:     "pin-intent",
-		}
-		at := sort.Search(len(j.CandidateCaptures), func(i int) bool {
-			return cloudCandidateLess(entry.Candidate, j.CandidateCaptures[i].Candidate)
-		})
-		j.CandidateCaptures = append(j.CandidateCaptures, CandidateCapture{})
-		copy(j.CandidateCaptures[at+1:], j.CandidateCaptures[at:])
-		j.CandidateCaptures[at] = entry
-		capture = &j.CandidateCaptures[at]
-		if err := e.journal(*j); err != nil {
-			return err
-		}
-	} else if capture.Candidate.ModifiedTime != revision.ModifiedTime || capture.Candidate.MD5 != revision.MD5 || capture.Candidate.Size != revision.Size {
-		return blockedRecovery("history-incomplete")
+	capture, err := e.prepareCapture(j, revision)
+	if err != nil {
+		return err
 	}
 	if capture.Phase == "captured" {
 		return verifyPrivateStageContext(ctx, e.profileDir, capture.Candidate.StagePath, capture.Candidate.StageIdentity, capture.Candidate.SHA256, capture.Candidate.MD5, capture.Candidate.Size)
@@ -462,6 +447,43 @@ func (e *executor) captureCompetingRevision(ctx context.Context, j *Journal, rev
 			return err
 		}
 	}
+	return e.downloadCapture(ctx, j, capture, revision)
+}
+
+func (e *executor) prepareCapture(j *Journal, revision drive.Revision) (*CandidateCapture, error) {
+	var capture *CandidateCapture
+	for i := range j.CandidateCaptures {
+		if j.CandidateCaptures[i].Candidate.RevisionID == revision.ID {
+			capture = &j.CandidateCaptures[i]
+			break
+		}
+	}
+	if capture == nil {
+		path := ".grove-cloud-conflict-" + nonce()
+		if path == ".grove-cloud-conflict-" {
+			return nil, errors.New("cannot create cloud conflict stage identity")
+		}
+		entry := CandidateCapture{
+			Candidate: CloudCandidate{RevisionID: revision.ID, ModifiedTime: revision.ModifiedTime, MD5: revision.MD5, Size: revision.Size, StagePath: path},
+			Phase:     "pin-intent",
+		}
+		at := sort.Search(len(j.CandidateCaptures), func(i int) bool {
+			return cloudCandidateLess(entry.Candidate, j.CandidateCaptures[i].Candidate)
+		})
+		j.CandidateCaptures = append(j.CandidateCaptures, CandidateCapture{})
+		copy(j.CandidateCaptures[at+1:], j.CandidateCaptures[at:])
+		j.CandidateCaptures[at] = entry
+		capture = &j.CandidateCaptures[at]
+		if err := e.journal(*j); err != nil {
+			return nil, err
+		}
+	} else if capture.Candidate.ModifiedTime != revision.ModifiedTime || capture.Candidate.MD5 != revision.MD5 || capture.Candidate.Size != revision.Size {
+		return nil, blockedRecovery("history-incomplete")
+	}
+	return capture, nil
+}
+
+func (e *executor) downloadCapture(ctx context.Context, j *Journal, capture *CandidateCapture, revision drive.Revision) error {
 	profileRoot, err := os.OpenRoot(e.profileDir)
 	if err != nil {
 		return errors.New("cannot open private conflict profile")
@@ -508,10 +530,7 @@ func (e *executor) captureCompetingRevision(ctx context.Context, j *Journal, rev
 	}
 	capture.Candidate.SHA256 = cloudSHA
 	capture.Phase = "captured"
-	if err = e.journal(*j); err != nil {
-		return err
-	}
-	return nil
+	return e.journal(*j)
 }
 
 func (e *executor) finishCapturedConflict(ctx context.Context, j Journal) error {
@@ -618,12 +637,16 @@ func (e *executor) resolveConflictOperation(ctx context.Context, operation Opera
 	if operation.ResolutionSide != SideCloud {
 		return errors.New("invalid conflict resolution side")
 	}
+	return e.resolveCloudConflict(ctx, saved, operation.Entry)
+}
+
+func (e *executor) resolveCloudConflict(ctx context.Context, saved *Conflict, entry Entry) error {
 	selectedConflict := *saved
 	if selectedConflict.SelectedCandidate == 0 && len(conflictCandidates(selectedConflict)) == 1 {
 		selectedConflict.SelectedSide = SideCloud
 		selectedConflict.SelectedCandidate = 1
 	}
-	if err := e.installCloudCandidate(ctx, selectedConflict, operation.Entry.Remote); err != nil {
+	if err := e.installCloudCandidate(ctx, selectedConflict, entry.Remote); err != nil {
 		return fmt.Errorf("install selected cloud candidate: %w", err)
 	}
 	var baseline *Completed
@@ -642,7 +665,7 @@ func (e *executor) resolveConflictOperation(ctx context.Context, operation Opera
 	}
 	for _, candidate := range local {
 		if candidate.Path == saved.Path && !matchesLocal(*baseline, candidate) {
-			selected := Operation{Kind: OpUpload, Entry: operation.Entry, Local: candidate, Before: []Completed{*baseline}, Conflict: saved, ResolutionSide: SideLocal}
+			selected := Operation{Kind: OpUpload, Entry: entry, Local: candidate, Before: []Completed{*baseline}, Conflict: saved, ResolutionSide: SideLocal}
 			if err := e.upload(ctx, selected); err != nil {
 				return fmt.Errorf("upload selected cloud candidate: %w", err)
 			}
@@ -650,6 +673,7 @@ func (e *executor) resolveConflictOperation(ctx context.Context, operation Opera
 		}
 	}
 	return nil
+
 }
 
 func findConflict(conflicts []Conflict, id string) *Conflict {
@@ -715,6 +739,20 @@ func (e *executor) installCloudCandidate(ctx context.Context, conflict Conflict,
 	if err = rootPath(e.root, temp); err != nil {
 		return err
 	}
+	if err := e.copyCloudStage(temp, candidate); err != nil {
+		return err
+	}
+	if err = e.root.Rename(temp, conflict.Path); err != nil {
+		_ = e.root.Remove(temp)
+		return errors.New("cannot install cloud conflict candidate")
+	}
+	if err = e.parentSync(conflict.Path); err != nil {
+		return err
+	}
+	return e.commitCloudCandidate(ctx, conflict, candidate, head)
+}
+
+func (e *executor) copyCloudStage(temp string, candidate CloudCandidate) error {
 	profileRoot, err := os.OpenRoot(e.profileDir)
 	if err != nil {
 		return errors.New("cannot open cloud conflict stage")
@@ -740,14 +778,12 @@ func (e *executor) installCloudCandidate(ctx context.Context, conflict Conflict,
 		_ = e.root.Remove(temp)
 		return errors.New("cannot verify cloud conflict candidate")
 	}
-	if err = e.root.Rename(temp, conflict.Path); err != nil {
-		_ = e.root.Remove(temp)
-		return errors.New("cannot install cloud conflict candidate")
-	}
-	if err = e.parentSync(conflict.Path); err != nil {
-		return err
-	}
-	baselineSHA, baselineSize := candidate.SHA256, cloudSize
+	return nil
+
+}
+
+func (e *executor) commitCloudCandidate(ctx context.Context, conflict Conflict, candidate CloudCandidate, head drive.File) error {
+	baselineSHA, baselineSize := candidate.SHA256, candidate.Size
 	if candidate.RevisionID != conflict.RemoteRevisionID {
 		baselineSHA, baselineSize = conflict.LocalSHA256, conflict.LocalSize
 	}
@@ -756,18 +792,19 @@ func (e *executor) installCloudCandidate(ctx context.Context, conflict Conflict,
 		after.ModifiedTime = head.ModifiedTime
 	}
 	if conflict.Baseline.RemoteID != "" {
-		if err = applyBaseline(e.state, []Completed{conflict.Baseline}, []Completed{after}); err != nil {
+		if err := applyBaseline(e.state, []Completed{conflict.Baseline}, []Completed{after}); err != nil {
 			return err
 		}
 	} else {
-		if err = applyBaseline(e.state, nil, []Completed{after}); err != nil {
+		if err := applyBaseline(e.state, nil, []Completed{after}); err != nil {
 			return err
 		}
 	}
-	if err = e.save(); err != nil {
+	if err := e.save(); err != nil {
 		return err
 	}
 	return e.forgetConflict(ctx, conflict)
+
 }
 
 func removeStage(profileDir, path string, identity *FileIdentity) error {

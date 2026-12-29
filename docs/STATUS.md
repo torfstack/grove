@@ -10,7 +10,9 @@
 
 [State validation](https://github.com/torfstack/grove/issues/108) brings seven more functions within the limits. Tests reject changed trash revisions, missing upload pins, incorrect checkpoint counts and overlapping moves. Invalid checkpoint history prevents Drive access.
 
-[Scanning and planning](https://github.com/torfstack/grove/issues/110) brings nine more functions within the limits. Nested incomplete listings produce no snapshot. Deletion resolution checks local reappearance and rejects changes to the reviewed revision. Next, verify conflict capture and resolution.
+[Scanning and planning](https://github.com/torfstack/grove/issues/110) brings nine more functions within the limits. Nested incomplete listings produce no snapshot. Deletion resolution checks local reappearance and rejects changes to the reviewed revision.
+
+[Conflict handling](https://github.com/torfstack/grove/issues/111) brings five more functions within the limits. Tests verify that a replaced cloud stage cannot overwrite local edits and that revision metadata changes invalidate captured evidence. Next, separate transfer and trash execution.
 
 ## Coding guidelines and enforcement
 

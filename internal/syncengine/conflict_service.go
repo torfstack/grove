@@ -85,81 +85,12 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 	if err != nil {
 		return err
 	}
-	conflict := findConflict(state.Conflicts, id)
-	if conflict == nil {
-		_ = lock.Close()
-		return errors.New("pending conflict not found")
-	}
-	if state.partial() && (!state.writablePath(conflict.Path) || state.Selection.NeedsDownload()) {
-		_ = lock.Close()
-		return errors.New("conflict is outside the active selection")
-	}
-	if reviewed {
-		recovering := state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || !state.PopulationComplete
-		pendingSelection := state.Selection.NeedsDownload()
-		if recovering || pendingSelection || conflict.SelectedSide != "" {
-			_ = lock.Close()
-			return errors.New("conflict unavailable during recovery or partial sync")
-		}
-		choices := conflict.Detail().Candidates
-		if candidateOrdinal >= len(choices) || choices[candidateOrdinal].Side != side {
-			_ = lock.Close()
-			return errors.New("choose an available conflict version")
-		}
-		if conflict.Deletion {
-			candidateOrdinal = 0
-		}
-	}
-	if !conflict.Deletion && conflict.Baseline.RemoteID == "" && side == SideLocal {
-		_ = lock.Close()
-		return errors.New("local resolution is not supported for an untracked same-path addition")
-	}
-	candidates := conflictCandidates(*conflict)
-	if conflict.Deletion && candidateOrdinal != 0 {
-		_ = lock.Close()
-		return errors.New("deletion conflicts do not have revision candidates")
-	}
-	if !conflict.Deletion && side == SideCloud && (candidateOrdinal == 0 && len(candidates) > 1 || candidateOrdinal > len(candidates)) {
-		_ = lock.Close()
-		return errors.New("a valid cloud candidate ordinal is required")
-	}
-	if !conflict.Deletion && side == SideCloud && candidateOrdinal == 0 {
-		candidateOrdinal = 1
-	}
-	if !conflict.Deletion {
-		if err = verifyPrivateStage(canonical.ProfileDir, conflict.LocalStagePath, conflict.LocalStageIdentity, conflict.LocalSHA256, "", conflict.LocalSize); err != nil {
-			_ = lock.Close()
-			return err
-		}
-		for _, candidate := range candidates {
-			if err = verifyPrivateStage(canonical.ProfileDir, candidate.StagePath, candidate.StageIdentity, candidate.SHA256, candidate.MD5, candidate.Size); err != nil {
-				_ = lock.Close()
-				return err
-			}
-		}
-	}
-	root, err := os.OpenRoot(canonical.LocalDir)
+	conflict, local, err := prepareResolution(ctx, canonical, state, id, side, candidateOrdinal, reviewed)
 	if err != nil {
 		_ = lock.Close()
-		return errors.New("cannot open sync destination")
+		return err
 	}
-	includes := state.localScope()
-	local, scanErr := scanLocalFiltered(ctx, root, nil, includes, state.rules(), nil)
-	closeRootErr := root.Close()
-	localMatches := matchesLocalConflict(local, *conflict)
-	if conflict.Deletion {
-		localMatches = true
-		for _, entry := range local {
-			if containsPath(conflict.Path, entry.Path) {
-				localMatches = false
-				break
-			}
-		}
-	}
-	if scanErr != nil || closeRootErr != nil || !localMatches {
-		_ = lock.Close()
-		return errors.New("local conflict candidate changed")
-	}
+	candidates := conflictCandidates(*conflict)
 	open := s.OpenAPI
 	if open == nil {
 		open = s.defaultOpenAPI
@@ -175,40 +106,15 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 			_ = closeAPI()
 		}
 	}()
-	snapshot, scanErr := state.scan(ctx, api, canonical.RemoteRoot)
-	if scanErr == nil {
-		scanErr = state.verifyRoots(snapshot, local)
-	}
-	remoteMatches := matchesRemoteConflict(snapshot, *conflict)
-	if conflict.Deletion {
-		remoteMatches = matchesDeletionRemoteConflict(snapshot, *conflict)
-	}
-	if scanErr != nil || !remoteMatches {
+	snapshot, err := inspectConflictRemote(ctx, canonical, state, *conflict, local, api)
+	if err != nil {
 		_ = lock.Close()
-		return errors.New("remote conflict candidate changed")
+		return err
 	}
 	if !conflict.Deletion && side == SideCloud && len(candidates) > 1 {
-		mutationAPI, ok := api.(drive.SyncMutationAPI)
-		if !ok {
+		if err := verifySelectedRevision(ctx, api, conflict.RemoteID, candidates[conflict.SelectedCandidate-1]); err != nil {
 			_ = lock.Close()
-			return errors.New("cloud candidate history cannot be verified")
-		}
-		revisions, revisionErr := mutationAPI.ListRevisions(ctx, conflict.RemoteID)
-		if revisionErr != nil {
-			_ = lock.Close()
-			return errors.New("cloud candidate history cannot be verified")
-		}
-		selected := candidates[candidateOrdinal-1]
-		found := false
-		for _, revision := range revisions {
-			if revision.ID == selected.RevisionID && revision.MD5 == selected.MD5 && revision.Size == selected.Size && revision.ModifiedTime == selected.ModifiedTime {
-				found = true
-				break
-			}
-		}
-		if !found {
-			_ = lock.Close()
-			return errors.New("selected cloud candidate changed")
+			return err
 		}
 	}
 	closeAPIErr := closeAPI()
@@ -217,47 +123,7 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 		_ = lock.Close()
 		return errors.New("cannot close remote candidate check")
 	}
-	conflict.SelectedSide = side
-	conflict.SelectedCandidate = candidateOrdinal
-	state.Conflicts = replaceConflict(state.Conflicts, *conflict)
-	if conflict.Deletion && side == SideCloud {
-		candidate := state
-		if err = applyBaseline(&candidate, conflict.DeletionSubtree, nil); err != nil {
-			_ = lock.Close()
-			return err
-		}
-		candidate.Conflicts = withoutConflict(candidate.Conflicts, conflict.ID)
-		candidate.PopulationComplete = false
-		ignored := map[string]bool{}
-		if candidate.Pending != nil && candidate.Pending.TempPath != "" {
-			ignored[filepath.Clean(candidate.Pending.TempPath)] = true
-		}
-		root, err = os.OpenRoot(canonical.LocalDir)
-		if err != nil {
-			_ = lock.Close()
-			return errors.New("cannot open sync destination")
-		}
-		local, scanErr = scanLocalFiltered(ctx, root, ignored, includes, state.rules(), snapshot.ignorePathKinds)
-		closeRootErr = root.Close()
-		if scanErr != nil || closeRootErr != nil {
-			_ = lock.Close()
-			return errors.New("cannot inspect local restoration destination")
-		}
-		planning := candidate
-		if state.filtered() {
-			planning = scopedBaseline(candidate, snapshot, includes)
-		}
-		if _, err = BuildRestorationPlan(snapshot, local, planning); err != nil {
-			_ = lock.Close()
-			return errors.New("unrelated local changes prevent cloud restoration")
-		}
-		state = candidate
-	}
-	if err = ctx.Err(); err != nil {
-		_ = lock.Close()
-		return err
-	}
-	if err = saveState(canonical.ProfileDir, state); err != nil {
+	if err := saveResolution(ctx, canonical, state, *conflict, snapshot); err != nil {
 		_ = lock.Close()
 		return err
 	}
@@ -273,6 +139,189 @@ func (s Service) resolveConflict(ctx context.Context, opts Options, id string, s
 	}
 	_, err = s.Run(ctx, canonical)
 	return err
+}
+
+func prepareResolution(ctx context.Context, canonical Options, state State, id string, side ConflictSide, candidateOrdinal int, reviewed bool) (*Conflict, []LocalEntry, error) {
+	conflict := findConflict(state.Conflicts, id)
+	if conflict == nil {
+		return nil, nil, errors.New("pending conflict not found")
+	}
+	candidateOrdinal, err := resolutionOrdinal(state, *conflict, side, candidateOrdinal, reviewed)
+	if err != nil {
+		return nil, nil, err
+	}
+	candidates := conflictCandidates(*conflict)
+	if err := verifyConflictStages(canonical.ProfileDir, *conflict, candidates); err != nil {
+		return nil, nil, err
+	}
+	local, err := inspectConflictLocal(ctx, canonical, state, *conflict)
+	if err != nil {
+		return nil, nil, err
+	}
+	selected := *conflict
+	selected.SelectedSide = side
+	selected.SelectedCandidate = candidateOrdinal
+	return &selected, local, nil
+}
+
+func saveResolution(ctx context.Context, canonical Options, state State, conflict Conflict, snapshot Snapshot) error {
+	state.Conflicts = replaceConflict(state.Conflicts, conflict)
+	if conflict.Deletion && conflict.SelectedSide == SideCloud {
+		var err error
+		state, err = prepareCloudRestore(ctx, canonical, state, conflict, snapshot)
+		if err != nil {
+			return err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := saveState(canonical.ProfileDir, state); err != nil {
+		return err
+	}
+	return nil
+}
+
+func resolutionOrdinal(state State, conflict Conflict, side ConflictSide, candidateOrdinal int, reviewed bool) (int, error) {
+	if state.partial() && (!state.writablePath(conflict.Path) || state.Selection.NeedsDownload()) {
+		return 0, errors.New("conflict is outside the active selection")
+	}
+	if reviewed {
+		recovering := state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || !state.PopulationComplete
+		pendingSelection := state.Selection.NeedsDownload()
+		if recovering || pendingSelection || conflict.SelectedSide != "" {
+			return 0, errors.New("conflict unavailable during recovery or partial sync")
+		}
+		choices := conflict.Detail().Candidates
+		if candidateOrdinal >= len(choices) || choices[candidateOrdinal].Side != side {
+			return 0, errors.New("choose an available conflict version")
+		}
+		if conflict.Deletion {
+			candidateOrdinal = 0
+		}
+	}
+	if !conflict.Deletion && conflict.Baseline.RemoteID == "" && side == SideLocal {
+		return 0, errors.New("local resolution is not supported for an untracked same-path addition")
+	}
+	candidates := conflictCandidates(conflict)
+	if conflict.Deletion && candidateOrdinal != 0 {
+		return 0, errors.New("deletion conflicts do not have revision candidates")
+	}
+	if !conflict.Deletion && side == SideCloud && (candidateOrdinal == 0 && len(candidates) > 1 || candidateOrdinal > len(candidates)) {
+		return 0, errors.New("a valid cloud candidate ordinal is required")
+	}
+	if !conflict.Deletion && side == SideCloud && candidateOrdinal == 0 {
+		candidateOrdinal = 1
+	}
+	return candidateOrdinal, nil
+}
+
+func verifyConflictStages(profile string, conflict Conflict, candidates []CloudCandidate) error {
+	if !conflict.Deletion {
+		if err := verifyPrivateStage(profile, conflict.LocalStagePath, conflict.LocalStageIdentity, conflict.LocalSHA256, "", conflict.LocalSize); err != nil {
+			return err
+		}
+		for _, candidate := range candidates {
+			if err := verifyPrivateStage(profile, candidate.StagePath, candidate.StageIdentity, candidate.SHA256, candidate.MD5, candidate.Size); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+
+}
+
+func inspectConflictLocal(ctx context.Context, canonical Options, state State, conflict Conflict) ([]LocalEntry, error) {
+	root, err := os.OpenRoot(canonical.LocalDir)
+	if err != nil {
+		return nil, errors.New("cannot open sync destination")
+	}
+	includes := state.localScope()
+	local, scanErr := scanLocalFiltered(ctx, root, nil, includes, state.rules(), nil)
+	closeRootErr := root.Close()
+	localMatches := matchesLocalConflict(local, conflict)
+	if conflict.Deletion {
+		localMatches = true
+		for _, entry := range local {
+			if containsPath(conflict.Path, entry.Path) {
+				localMatches = false
+				break
+			}
+		}
+	}
+	if scanErr != nil || closeRootErr != nil || !localMatches {
+		return nil, errors.New("local conflict candidate changed")
+	}
+	return local, nil
+}
+
+func inspectConflictRemote(ctx context.Context, canonical Options, state State, conflict Conflict, local []LocalEntry, api drive.API) (Snapshot, error) {
+	snapshot, scanErr := state.scan(ctx, api, canonical.RemoteRoot)
+	if scanErr == nil {
+		scanErr = state.verifyRoots(snapshot, local)
+	}
+	remoteMatches := matchesRemoteConflict(snapshot, conflict)
+	if conflict.Deletion {
+		remoteMatches = matchesDeletionRemoteConflict(snapshot, conflict)
+	}
+	if scanErr != nil || !remoteMatches {
+		return Snapshot{}, errors.New("remote conflict candidate changed")
+	}
+	return snapshot, nil
+}
+
+func verifySelectedRevision(ctx context.Context, api drive.API, remoteID string, selected CloudCandidate) error {
+	mutationAPI, ok := api.(drive.SyncMutationAPI)
+	if !ok {
+		return errors.New("cloud candidate history cannot be verified")
+	}
+	revisions, revisionErr := mutationAPI.ListRevisions(ctx, remoteID)
+	if revisionErr != nil {
+		return errors.New("cloud candidate history cannot be verified")
+	}
+	found := false
+	for _, revision := range revisions {
+		if revision.ID == selected.RevisionID && revision.MD5 == selected.MD5 && revision.Size == selected.Size && revision.ModifiedTime == selected.ModifiedTime {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return errors.New("selected cloud candidate changed")
+	}
+	return nil
+
+}
+
+func prepareCloudRestore(ctx context.Context, canonical Options, state State, conflict Conflict, snapshot Snapshot) (State, error) {
+	includes := state.localScope()
+	candidate := state
+	if err := applyBaseline(&candidate, conflict.DeletionSubtree, nil); err != nil {
+		return State{}, err
+	}
+	candidate.Conflicts = withoutConflict(candidate.Conflicts, conflict.ID)
+	candidate.PopulationComplete = false
+	ignored := map[string]bool{}
+	if candidate.Pending != nil && candidate.Pending.TempPath != "" {
+		ignored[filepath.Clean(candidate.Pending.TempPath)] = true
+	}
+	root, err := os.OpenRoot(canonical.LocalDir)
+	if err != nil {
+		return State{}, errors.New("cannot open sync destination")
+	}
+	local, scanErr := scanLocalFiltered(ctx, root, ignored, includes, state.rules(), snapshot.ignorePathKinds)
+	closeRootErr := root.Close()
+	if scanErr != nil || closeRootErr != nil {
+		return State{}, errors.New("cannot inspect local restoration destination")
+	}
+	planning := candidate
+	if state.filtered() {
+		planning = scopedBaseline(candidate, snapshot, includes)
+	}
+	if _, err = BuildRestorationPlan(snapshot, local, planning); err != nil {
+		return State{}, errors.New("unrelated local changes prevent cloud restoration")
+	}
+	return candidate, nil
 }
 
 func matchesDeletionRemoteConflict(snapshot Snapshot, conflict Conflict) bool {
