@@ -25,31 +25,7 @@ func journalAllowsConflicts(j *Journal, conflicts []Conflict) bool {
 		return true
 	}
 	if j.Operation.Kind == OpMove || j.Operation.Kind == OpReplace {
-		if j.Operation.Conflict != nil {
-			return false
-		}
-		paths := []string{j.Operation.Entry.Path}
-		for _, entry := range j.Operation.Before {
-			paths = append(paths, entry.Path)
-		}
-		for _, entry := range j.After {
-			paths = append(paths, entry.Path)
-		}
-		for _, conflict := range conflicts {
-			for _, conflictPath := range conflictPaths(conflict) {
-				for _, path := range paths {
-					if containsPath(path, conflictPath) || containsPath(conflictPath, path) {
-						return false
-					}
-				}
-			}
-			for _, entry := range j.Operation.Before {
-				if entry.RemoteID == conflict.RemoteID {
-					return false
-				}
-			}
-		}
-		return true
+		return journalDisjointFromConflicts(j, conflicts)
 	}
 	if j.Operation.Kind != OpUpload && j.Operation.Kind != OpCreate && j.Operation.Kind != OpTrash {
 		return false
@@ -72,6 +48,35 @@ func journalAllowsConflicts(j *Journal, conflicts []Conflict) bool {
 		}
 	}
 	return found
+}
+
+func journalDisjointFromConflicts(j *Journal, conflicts []Conflict) bool {
+	if j.Operation.Conflict != nil {
+		return false
+	}
+	paths := []string{j.Operation.Entry.Path}
+	for _, entry := range j.Operation.Before {
+		paths = append(paths, entry.Path)
+	}
+	for _, entry := range j.After {
+		paths = append(paths, entry.Path)
+	}
+	for _, conflict := range conflicts {
+		for _, conflictPath := range conflictPaths(conflict) {
+			for _, path := range paths {
+				if containsPath(path, conflictPath) || containsPath(conflictPath, path) {
+					return false
+				}
+			}
+		}
+		for _, entry := range j.Operation.Before {
+			if entry.RemoteID == conflict.RemoteID {
+				return false
+			}
+		}
+	}
+	return true
+
 }
 
 func conflictPaths(c Conflict) []string {

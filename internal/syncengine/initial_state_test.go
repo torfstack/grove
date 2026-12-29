@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/torfstack/grove/internal/drive"
+	"github.com/torfstack/grove/internal/privatefs"
 )
 
 type stopInitial struct{ *benchmarkDrive }
@@ -71,44 +72,61 @@ func TestInitialStateResume(t *testing.T) {
 }
 
 func TestInitialStateCorruption(t *testing.T) {
-	for _, mode := range []string{"missing", "truncated", "modified", "symlink"} {
+	for _, mode := range []string{"missing", "truncated", "modified", "symlink", "wrong count", "wrong version"} {
 		t.Run(mode, func(t *testing.T) {
 			opts, registry, _, path := interruptedInitial(t)
-			data, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			switch mode {
-			case "missing":
-				err = os.Remove(path)
-			case "truncated":
-				err = os.Truncate(path, int64(len(data)-1))
-			case "modified":
-				i := bytes.LastIndex(data, []byte("item-"))
-				if i < 0 {
-					t.Fatal("missing history entries")
-				}
-				data[i] = 'X'
-				err = os.WriteFile(path, data, 0600)
-			case "symlink":
-				if err = os.Rename(path, path+".original"); err == nil {
-					err = os.Symlink(path+".original", path)
-				}
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
+			corruptCheckpoint(t, mode, path, opts.ProfileDir)
 			service := Service{RegistryDir: registry, OpenAPI: func(context.Context, string, string) (drive.API, func() error, error) {
 				t.Fatal("opened Drive with invalid history")
 				return nil, nil, errors.New("unexpected open")
 			}}
-			if _, err = service.Run(t.Context(), opts); err == nil {
+			if _, err := service.Run(t.Context(), opts); err == nil {
 				t.Fatal("accepted invalid history")
 			}
-			if _, err = service.InspectProfile(t.Context(), opts.ProfileDir); err == nil {
+			if _, err := service.InspectProfile(t.Context(), opts.ProfileDir); err == nil {
 				t.Fatal("inspection accepted invalid history")
 			}
 		})
+	}
+}
+
+func corruptCheckpoint(t *testing.T, mode, path, profile string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch mode {
+	case "wrong count", "wrong version":
+		var rec stateRecord
+		statePath := filepath.Join(profile, "state.json")
+		if err := privatefs.ReadJSON(statePath, &rec); err != nil {
+			t.Fatal(err)
+		}
+		if mode == "wrong count" {
+			rec.Prefix.Count++
+		} else {
+			rec.Prefix.Version = 5 - rec.Prefix.Version
+		}
+		err = privatefs.WriteCompactJSON(statePath, rec)
+	case "missing":
+		err = os.Remove(path)
+	case "truncated":
+		err = os.Truncate(path, int64(len(data)-1))
+	case "modified":
+		i := bytes.LastIndex(data, []byte("item-"))
+		if i < 0 {
+			t.Fatal("missing history entries")
+		}
+		data[i] = 'X'
+		err = os.WriteFile(path, data, 0600)
+	case "symlink":
+		if err = os.Rename(path, path+".original"); err == nil {
+			err = os.Symlink(path+".original", path)
+		}
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

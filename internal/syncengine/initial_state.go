@@ -112,6 +112,20 @@ func readState(profile string) (State, error) {
 		s.ProbeEntries = header.ProbeEntries
 		s.ProbeIdentities = make(map[string]FileIdentity)
 	}
+	completed, err := readHistoryBlocks(decoder, header, &s)
+	if err != nil {
+		return State{}, err
+	}
+	if limited.N != 0 || len(completed) != p.Count || hex.EncodeToString(digest.Sum(nil)) != p.Digest {
+		return State{}, errInitialHistory
+	}
+	s.Completed = append(completed, s.Completed...)
+	s.Version = p.Version
+	s.source = &initialSource{path: path, info: info}
+	return s, nil
+}
+
+func readHistoryBlocks(decoder *json.Decoder, header historyHeader, s *State) ([]Completed, error) {
 	var completed []Completed
 	for {
 		var block historyBlock
@@ -120,7 +134,7 @@ func readState(profile string) (State, error) {
 			break
 		}
 		if err != nil {
-			return State{}, errInitialHistory
+			return nil, errInitialHistory
 		}
 		switch {
 		case len(block.Completed) == initialBlock && len(block.Identities) == 0:
@@ -130,16 +144,10 @@ func readState(profile string) (State, error) {
 				maps.Copy(s.ProbeIdentities, block.Identities)
 			}
 		default:
-			return State{}, errInitialHistory
+			return nil, errInitialHistory
 		}
 	}
-	if limited.N != 0 || len(completed) != p.Count || hex.EncodeToString(digest.Sum(nil)) != p.Digest {
-		return State{}, errInitialHistory
-	}
-	s.Completed = append(completed, s.Completed...)
-	s.Version = p.Version
-	s.source = &initialSource{path: path, info: info}
-	return s, nil
+	return completed, nil
 }
 
 func appendOnlyInitial(s State, plan Plan) bool {

@@ -57,46 +57,8 @@ func validateState(s State, binding Binding) (State, error) {
 		return State{}, errors.New("unsupported state or changed profile binding")
 	}
 	if s.Selection != nil {
-		if _, err := compileIgnore(s.Selection.Ignore); err != nil {
+		if err := validateStoredSelection(s.Selection); err != nil {
 			return State{}, err
-		}
-		if s.Selection.Revision == 0 || (s.Selection.Mode != "all" && s.Selection.Mode != "include") || (s.Selection.Mode == "all" && len(s.Selection.FolderIDs) != 0) {
-			return State{}, errors.New("invalid selection state")
-		}
-		if s.Selection.RestoreAllPending && s.Selection.Mode != "all" {
-			return State{}, errors.New("invalid full selection reconciliation state")
-		}
-		for _, path := range s.Selection.RestorePaths {
-			if !safeRelative(path) {
-				return State{}, errors.New("invalid retained restoration path")
-			}
-		}
-		ids := map[string]bool{}
-		for _, id := range s.Selection.FolderIDs {
-			if id == "" || ids[id] {
-				return State{}, errors.New("invalid selection identity")
-			}
-			if _, ok := s.Selection.Subtrees[id]; !ok {
-				return State{}, errors.New("missing selection subtree")
-			}
-			ids[id] = true
-		}
-		for id, subtree := range s.Selection.Subtrees {
-			if id == "" || subtree.Revision == 0 || subtree.Revision > s.Selection.Revision {
-				return State{}, errors.New("invalid selection subtree revision")
-			}
-			switch subtree.Phase {
-			case "pending", "active":
-				if !ids[id] || subtree.Revision != s.Selection.Revision {
-					return State{}, errors.New("invalid included subtree")
-				}
-			case "dormant":
-				if ids[id] {
-					return State{}, errors.New("included subtree cannot be dormant")
-				}
-			default:
-				return State{}, errors.New("invalid selection subtree phase")
-			}
 		}
 	}
 	if s.ConflictPolicy == "" {
@@ -105,68 +67,11 @@ func validateState(s State, binding Binding) (State, error) {
 	if err := validateConflictPolicy(s.ConflictPolicy); err != nil {
 		return State{}, err
 	}
-	seen := map[string]bool{}
-	ids := map[string]bool{}
-	for _, c := range s.Completed {
-		if !safeRelative(c.Path) || seen[c.Path] || ids[c.RemoteID] || (c.Kind != "file" && c.Kind != "folder") || c.RemoteID == "" {
-			return State{}, errors.New("invalid completed state")
-		}
-		if c.Kind == "file" && (c.Size < 0 || c.Version == "" || !validHash(c.MD5, 16) || !validHash(c.SHA256, 32)) {
-			return State{}, errors.New("invalid completed fingerprint")
-		}
-		seen[c.Path] = true
-		ids[c.RemoteID] = true
+	if err := validateStateEntries(s); err != nil {
+		return State{}, err
 	}
-	if len(s.Conflicts) > 0 {
-		if (s.Version != 2 && s.Version != 3) || !journalAllowsConflicts(s.Transaction, s.Conflicts) || !pendingAllowsConflicts(s.Pending, s.Conflicts) {
-			return State{}, errors.New("invalid pending conflict state")
-		}
-		if err := validateConflicts(s.Conflicts, s.Completed, s.Version >= 3); err != nil {
-			return State{}, err
-		}
-	}
-	if s.Pending != nil {
-		p := s.Pending
-		if p.SelectionRevision != s.selectionRevision() {
-			return State{}, errors.New("pending selection revision does not match profile")
-		}
-		if p.Phase != "intent" && p.Phase != "downloading" && p.Phase != "verified" {
-			return State{}, errors.New("invalid pending phase")
-		}
-		if p.Phase == "verified" && !validHash(p.VerifiedSHA256, 32) {
-			return State{}, errors.New("invalid pending hash")
-		}
-		if !safeRelative(p.Entry.Path) || p.Entry.Remote.ID == "" {
-			return State{}, errors.New("invalid pending state")
-		}
-		if before := p.RestoreBaseline; before != nil {
-			if s.Selection == nil || !s.PopulationComplete || before.Path != p.Entry.Path ||
-				before.RemoteID != p.Entry.Remote.ID || before.Kind != "file" || entryKind(p.Entry) != "file" ||
-				p.TempPath == "" || !slices.Contains(s.Selection.RestorePaths, before.Path) || !slices.Contains(s.Completed, *before) {
-				return State{}, errors.New("invalid retained download baseline")
-			}
-		} else if seen[p.Entry.Path] || ids[p.Entry.Remote.ID] {
-			return State{}, errors.New("pending download overlaps baseline")
-		}
-		if seen[p.TempPath] || p.TempPath == p.Entry.Path {
-			return State{}, errors.New("temporary path overlaps baseline")
-		}
-		if p.TempPath != "" && (!safeRelative(p.TempPath) || filepath.Dir(p.TempPath) != filepath.Dir(p.Entry.Path) || !strings.HasPrefix(filepath.Base(p.TempPath), ".grove-download-")) {
-			return State{}, errors.New("invalid temporary state")
-		}
-	}
-	if s.ProbePath != "" && (!privatefs.SafeName(s.ProbePath) || !strings.HasPrefix(s.ProbePath, ".grove-probe-")) {
-		return State{}, errors.New("invalid probe state")
-	}
-	for _, c := range s.Completed {
-		if s.ProbePath != "" && within(s.ProbePath, c.Path) {
-			return State{}, errors.New("probe overlaps baseline")
-		}
-	}
-	for _, e := range s.ProbeEntries {
-		if !safeRelative(e.Path) {
-			return State{}, errors.New("invalid probe entry")
-		}
+	if err := validateProbe(s); err != nil {
+		return State{}, err
 	}
 	if s.Transaction != nil {
 		if (s.Version != 2 && s.Version != 3) || s.Pending != nil {
@@ -181,6 +86,137 @@ func validateState(s State, binding Binding) (State, error) {
 	}
 	return s, nil
 }
+
+func validateStoredSelection(selection *Selection) error {
+	if _, err := compileIgnore(selection.Ignore); err != nil {
+		return err
+	}
+	if selection.Revision == 0 || (selection.Mode != "all" && selection.Mode != "include") || (selection.Mode == "all" && len(selection.FolderIDs) != 0) {
+		return errors.New("invalid selection state")
+	}
+	if selection.RestoreAllPending && selection.Mode != "all" {
+		return errors.New("invalid full selection reconciliation state")
+	}
+	for _, path := range selection.RestorePaths {
+		if !safeRelative(path) {
+			return errors.New("invalid retained restoration path")
+		}
+	}
+	ids := map[string]bool{}
+	for _, id := range selection.FolderIDs {
+		if id == "" || ids[id] {
+			return errors.New("invalid selection identity")
+		}
+		if _, ok := selection.Subtrees[id]; !ok {
+			return errors.New("missing selection subtree")
+		}
+		ids[id] = true
+	}
+	return validateStoredSubtrees(selection, ids)
+
+}
+
+func validateStoredSubtrees(selection *Selection, ids map[string]bool) error {
+	for id, subtree := range selection.Subtrees {
+		if id == "" || subtree.Revision == 0 || subtree.Revision > selection.Revision {
+			return errors.New("invalid selection subtree revision")
+		}
+		switch subtree.Phase {
+		case "pending", "active":
+			if !ids[id] || subtree.Revision != selection.Revision {
+				return errors.New("invalid included subtree")
+			}
+		case "dormant":
+			if ids[id] {
+				return errors.New("included subtree cannot be dormant")
+			}
+		default:
+			return errors.New("invalid selection subtree phase")
+		}
+	}
+	return nil
+
+}
+
+func validateStateEntries(s State) error {
+	seen := map[string]bool{}
+	ids := map[string]bool{}
+	for _, c := range s.Completed {
+		if !safeRelative(c.Path) || seen[c.Path] || ids[c.RemoteID] || (c.Kind != "file" && c.Kind != "folder") || c.RemoteID == "" {
+			return errors.New("invalid completed state")
+		}
+		if c.Kind == "file" && (c.Size < 0 || c.Version == "" || !validHash(c.MD5, 16) || !validHash(c.SHA256, 32)) {
+			return errors.New("invalid completed fingerprint")
+		}
+		seen[c.Path] = true
+		ids[c.RemoteID] = true
+	}
+	if len(s.Conflicts) > 0 {
+		if (s.Version != 2 && s.Version != 3) || !journalAllowsConflicts(s.Transaction, s.Conflicts) || !pendingAllowsConflicts(s.Pending, s.Conflicts) {
+			return errors.New("invalid pending conflict state")
+		}
+		if err := validateConflicts(s.Conflicts, s.Completed, s.Version >= 3); err != nil {
+			return err
+		}
+	}
+	if s.Pending != nil {
+		return validatePendingDownload(s, seen, ids)
+	}
+	return nil
+
+}
+
+func validatePendingDownload(s State, seen, ids map[string]bool) error {
+	p := s.Pending
+	if p.SelectionRevision != s.selectionRevision() {
+		return errors.New("pending selection revision does not match profile")
+	}
+	if p.Phase != "intent" && p.Phase != "downloading" && p.Phase != "verified" {
+		return errors.New("invalid pending phase")
+	}
+	if p.Phase == "verified" && !validHash(p.VerifiedSHA256, 32) {
+		return errors.New("invalid pending hash")
+	}
+	if !safeRelative(p.Entry.Path) || p.Entry.Remote.ID == "" {
+		return errors.New("invalid pending state")
+	}
+	if before := p.RestoreBaseline; before != nil {
+		if s.Selection == nil || !s.PopulationComplete || before.Path != p.Entry.Path ||
+			before.RemoteID != p.Entry.Remote.ID || before.Kind != "file" || entryKind(p.Entry) != "file" ||
+			p.TempPath == "" || !slices.Contains(s.Selection.RestorePaths, before.Path) || !slices.Contains(s.Completed, *before) {
+			return errors.New("invalid retained download baseline")
+		}
+	} else if seen[p.Entry.Path] || ids[p.Entry.Remote.ID] {
+		return errors.New("pending download overlaps baseline")
+	}
+	if seen[p.TempPath] || p.TempPath == p.Entry.Path {
+		return errors.New("temporary path overlaps baseline")
+	}
+	if p.TempPath != "" && (!safeRelative(p.TempPath) || filepath.Dir(p.TempPath) != filepath.Dir(p.Entry.Path) || !strings.HasPrefix(filepath.Base(p.TempPath), ".grove-download-")) {
+		return errors.New("invalid temporary state")
+	}
+	return nil
+
+}
+
+func validateProbe(s State) error {
+	if s.ProbePath != "" && (!privatefs.SafeName(s.ProbePath) || !strings.HasPrefix(s.ProbePath, ".grove-probe-")) {
+		return errors.New("invalid probe state")
+	}
+	for _, c := range s.Completed {
+		if s.ProbePath != "" && within(s.ProbePath, c.Path) {
+			return errors.New("probe overlaps baseline")
+		}
+	}
+	for _, e := range s.ProbeEntries {
+		if !safeRelative(e.Path) {
+			return errors.New("invalid probe entry")
+		}
+	}
+	return nil
+
+}
+
 func saveState(profile string, state State) error {
 	state.Conflicts = normalizeConflicts(state.Conflicts)
 	if err := privatefs.WriteCompactJSON(filepath.Join(profile, "state.json"), state); err != nil {
