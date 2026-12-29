@@ -18,6 +18,8 @@ type executor struct {
 	api           drive.API
 	reads         *mediaQueue
 	anonymous     bool
+	nextRead      *mediaBuffer
+	completionDue bool
 	mutation      drive.SyncMutationAPI
 	resumeUploads bool
 	state         *State
@@ -45,9 +47,46 @@ func (e *executor) finish(entry Entry, hash string) error {
 	} else {
 		next.Completed = append(next.Completed, completedEntry(entry, hash))
 	}
+	anonymous := next.Pending.TempPath == "" && next.Pending.TempIdentity != nil
 	next.Pending = nil
+	if anonymous && e.nextRead.readyAndFresh() {
+		// The synced file remains recoverable from its verified record until
+		// the next verified save atomically includes this completion.
+		*e.state = next
+		e.completionDue = true
+		return nil
+	}
 	return e.persist(next)
 }
+
+func (e *executor) flushCompletion() error {
+	if !e.completionDue {
+		return nil
+	}
+	e.completionDue = false
+	return e.save()
+}
+
+func (e *executor) executeNext(ctx context.Context, activity *activityLog, ops []Operation) error {
+	if q := e.reads; q != nil {
+		q.fill(ops)
+		e.nextRead = nil
+		if e.anonymous && len(ops) > 1 && ops[1].Kind == OpDownload {
+			e.nextRead = q.pending[ops[1].Entry.Remote.ID]
+		}
+		if e.completionDue && !q.pending[ops[0].Entry.Remote.ID].readyAndFresh() {
+			if err := e.flushCompletion(); err != nil {
+				return err
+			}
+		}
+	}
+	err := activity.execute(ctx, e, ops[0])
+	if err != nil && e.completionDue {
+		return errors.Join(err, e.flushCompletion())
+	}
+	return err
+}
+
 func (e *executor) execute(ctx context.Context, op Operation) error {
 	if op.Kind == OpRecord {
 		if len(op.Before) != 1 {
@@ -102,6 +141,9 @@ func (e *executor) execute(ctx context.Context, op Operation) error {
 	if e.anonymous && op.Kind == OpDownload && len(op.Before) == 0 && entry.Remote.Size >= 0 && entry.Remote.Size <= maxBufferedFile {
 		handled, err := e.anonymousDownload(ctx, entry)
 		if handled || err != nil {
+			return err
+		}
+		if err := e.flushCompletion(); err != nil {
 			return err
 		}
 		e.anonymous = false

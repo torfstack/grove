@@ -1,0 +1,7 @@
+# Keep the verified record until the next initial download is ready to publish
+
+[Spec 57](../spec/000057-combined-journal-design.md) refines [anonymous staging](0049-anonymous-download.md). After linking file A and syncing its directory, the verified pending record already identifies its inode and content. If the immediately following download B is buffered with a fresh observation, record A's completion in memory. Keep A's verified record on disk while checking and syncing B's unnamed file. One atomic profile replacement then records A as complete and B as verified. Only after that succeeds may Grove link B.
+
+Before that replacement, recovery validates A against Drive and the local identity and hash. B disappears on exit. After it, A is in the baseline and B follows ordinary verified recovery. This also applies when A fills a [history block](0047-initial-checkpoints.md). The existing state envelope selects the committed history prefix. Interruption slightly extends the period in which changes to A can cause recovery to stop for a conflict. Grove preserves the conflicting file.
+
+Keep at most one completion outstanding. Save it separately when there is no ready successor, before waiting for a refresh, on fallback to named staging or on failure before attempting B's save. Never retry a failed combined save on exit because it may already be visible. The final file uses the usual completion save. No additional file is published while a previous completion is outstanding.
