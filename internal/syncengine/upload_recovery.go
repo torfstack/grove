@@ -46,20 +46,7 @@ func (e *executor) recoverUpload(ctx context.Context) error {
 		}
 	}
 	if j.Phase == "conflict-captured" {
-		if len(j.After) != 1 {
-			return blockedRecovery("capture-pending")
-		}
-		current, err := e.api.Get(ctx, j.Operation.Entry.Remote.ID)
-		if err != nil {
-			return err
-		}
-		if current.HeadRevisionID != j.After[0].HeadRevisionID {
-			return blockedRecovery("remote-changed")
-		}
-		if _, err = e.verifyRecoveredRemote(ctx, j, current); err != nil {
-			return err
-		}
-		return e.finishCapturedConflict(ctx, j)
+		return e.resumeCapturedConflict(ctx, j)
 	}
 	if j.Phase == "capture-intent" {
 		if err := removeStageIfPresent(e.profileDir, j.CloudStagePath, j.CloudStageIdentity); err != nil {
@@ -72,6 +59,27 @@ func (e *executor) recoverUpload(ctx context.Context) error {
 			return err
 		}
 	}
+	return e.resumeUploadPhase(ctx, j)
+}
+
+func (e *executor) resumeCapturedConflict(ctx context.Context, j Journal) error {
+	if len(j.After) != 1 {
+		return blockedRecovery("capture-pending")
+	}
+	current, err := e.api.Get(ctx, j.Operation.Entry.Remote.ID)
+	if err != nil {
+		return err
+	}
+	if current.HeadRevisionID != j.After[0].HeadRevisionID {
+		return blockedRecovery("remote-changed")
+	}
+	if _, err = e.verifyRecoveredRemote(ctx, j, current); err != nil {
+		return err
+	}
+	return e.finishCapturedConflict(ctx, j)
+}
+
+func (e *executor) resumeUploadPhase(ctx context.Context, j Journal) error {
 	switch j.Phase {
 	case "staged", "pin-intent", "pinned":
 		return e.recoverPreSend(ctx, j)
@@ -122,16 +130,8 @@ func (e *executor) verifyAndFinishCreate(ctx context.Context, j Journal, current
 
 func (e *executor) recoverPreSend(ctx context.Context, j Journal) error {
 	if j.Operation.Kind == OpUpload {
-		if err := e.currentUploadRemote(ctx, j.Operation.Entry); err != nil {
-			if errors.Is(err, errPendingRemoteChanged) {
-				return blockedRecovery("remote-changed")
-			}
+		if err := e.retirePreflight(ctx, j); err != nil {
 			return err
-		}
-		if j.PreflightPinWasKept != nil && !*j.PreflightPinWasKept {
-			if err := e.releasePreflightPinIfPresent(ctx, j.Operation.Entry.Remote.ID, j.PreflightRevisionID); err != nil {
-				return err
-			}
 		}
 	}
 	j.Phase = "retired"
@@ -140,6 +140,19 @@ func (e *executor) recoverPreSend(ctx context.Context, j Journal) error {
 		return err
 	}
 	return e.cleanupRetiredUpload(ctx, j)
+}
+
+func (e *executor) retirePreflight(ctx context.Context, j Journal) error {
+	if err := e.currentUploadRemote(ctx, j.Operation.Entry); err != nil {
+		if errors.Is(err, errPendingRemoteChanged) {
+			return blockedRecovery("remote-changed")
+		}
+		return err
+	}
+	if j.PreflightPinWasKept != nil && !*j.PreflightPinWasKept {
+		return e.releasePreflightPinIfPresent(ctx, j.Operation.Entry.Remote.ID, j.PreflightRevisionID)
+	}
+	return nil
 }
 
 func (e *executor) cleanupRetiredUpload(ctx context.Context, j Journal) error {
@@ -179,31 +192,12 @@ func (e *executor) finishRecoveredUpdate(ctx context.Context, j Journal, current
 	if err != nil {
 		return err
 	}
-	foundPreflight, foundHead := false, false
-	seen := map[string]bool{}
-	for _, revision := range revisions {
-		if revision.ID == "" || seen[revision.ID] {
-			return blockedRecovery("history-incomplete")
-		}
-		seen[revision.ID] = true
-		foundPreflight = foundPreflight || revision.ID == j.PreflightRevisionID
-		foundHead = foundHead || revision.ID == current.HeadRevisionID
-	}
-	if !foundPreflight || !foundHead {
-		return blockedRecovery("history-incomplete")
+	seen, err := recoveredHistory(revisions, j.PreflightRevisionID, current.HeadRevisionID)
+	if err != nil {
+		return err
 	}
 	competitors, verified := competingRevisionIDs(revisions, j.Operation.Entry.Remote.ModifiedTime, j.PreflightRevisionID, current.HeadRevisionID)
-	obligations := append([]string(nil), j.CompetingRevisionIDs...)
-	known := map[string]bool{}
-	for _, id := range obligations {
-		known[id] = true
-	}
-	for _, id := range competitors {
-		if !known[id] {
-			obligations = append(obligations, id)
-			known[id] = true
-		}
-	}
+	obligations := mergeRevisionIDs(j.CompetingRevisionIDs, competitors)
 	j.After = []Completed{completed}
 	j.Phase = "uploaded"
 	j.CompetingRevisionIDs = obligations
@@ -225,8 +219,44 @@ func (e *executor) finishRecoveredUpdate(ctx context.Context, j Journal, current
 	if len(obligations) > 0 {
 		return e.captureRecoveredCompetitor(ctx, j)
 	}
+	return e.commitRecoveredUpdate(ctx, j, current.ID, completed)
+}
+
+func recoveredHistory(revisions []drive.Revision, preflight, head string) (map[string]bool, error) {
+	foundPreflight, foundHead := false, false
+	seen := map[string]bool{}
+	for _, revision := range revisions {
+		if revision.ID == "" || seen[revision.ID] {
+			return nil, blockedRecovery("history-incomplete")
+		}
+		seen[revision.ID] = true
+		foundPreflight = foundPreflight || revision.ID == preflight
+		foundHead = foundHead || revision.ID == head
+	}
+	if !foundPreflight || !foundHead {
+		return nil, blockedRecovery("history-incomplete")
+	}
+	return seen, nil
+}
+
+func mergeRevisionIDs(existing, competitors []string) []string {
+	obligations := append([]string(nil), existing...)
+	known := map[string]bool{}
+	for _, id := range obligations {
+		known[id] = true
+	}
+	for _, id := range competitors {
+		if !known[id] {
+			obligations = append(obligations, id)
+			known[id] = true
+		}
+	}
+	return obligations
+}
+
+func (e *executor) commitRecoveredUpdate(ctx context.Context, j Journal, id string, completed Completed) error {
 	// Recheck the head after the history read before recording the baseline.
-	after, err := e.api.Get(ctx, current.ID)
+	after, err := e.api.Get(ctx, id)
 	if err != nil {
 		return err
 	}
