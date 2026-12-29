@@ -40,7 +40,7 @@ class GroveOverlay : public KOverlayIconPlugin
             if (busy)
                 QTimer::singleShot(0, this, &GroveOverlay::flush);
         };
-        connect(process, &QProcess::finished, this, finish);
+        connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this, finish);
         connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart)
                 finish();

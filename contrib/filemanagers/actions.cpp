@@ -36,7 +36,7 @@ public:
             auto *action = new QAction(QIcon::fromTheme(badge["icon"].toString()), label, parent);
             connect(action, &QAction::triggered, qApp, [id, badge, paths]() {
                 auto *process = new QProcess(qApp);
-                connect(process, &QProcess::finished, process, &QObject::deleteLater);
+                connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), process, &QObject::deleteLater);
                 connect(process, &QProcess::errorOccurred, process, &QObject::deleteLater);
                 QTimer::singleShot(10000, process, &QProcess::kill);
                 startHelper(process, {{"paths", paths}, {"action", id}, {"account", badge["account"]}, {"key", badge["key"]}});
