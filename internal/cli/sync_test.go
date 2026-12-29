@@ -197,3 +197,78 @@ func TestDiscoverFoldersCommand(t *testing.T) {
 		t.Fatalf("output = %q, error = %v", out.String(), err)
 	}
 }
+
+func TestFixtureDispatch(t *testing.T) {
+	remote := FixtureOptions{RunDir: "run", TokenFile: "test"}
+	wantErr := errors.New("fixture failed")
+	for _, tc := range []struct {
+		command, output string
+	}{
+		{"seed", "Fixture run saved to fixture-dir\n"},
+		{"inspect", "Verified files: 2; directories: 1\n"},
+		{"cleanup", "Fixture cleanup complete\n"},
+	} {
+		for _, fail := range []bool{false, true} {
+			var called string
+			var got FixtureOptions
+			var result error
+			if fail {
+				result = wantErr
+			}
+			root := NewRoot(Services{
+				Seed: func(_ context.Context, o FixtureOptions) (string, error) {
+					called, got = "seed", o
+					return "fixture-dir", result
+				},
+				Inspect: func(_ context.Context, o FixtureOptions) (fixture.Report, error) {
+					called, got = "inspect", o
+					return fixture.Report{Files: 2, Directories: 1}, result
+				},
+				Cleanup: func(_ context.Context, o FixtureOptions) error { called, got = "cleanup", o; return result },
+			})
+			args := []string{"fixture", tc.command, "--run-dir", "run", "--token-file", "test"}
+			want := remote
+			if tc.command == "seed" {
+				args = append(args, "--manifest", "manifest")
+				want.Manifest = "manifest"
+			}
+			root.SetArgs(args)
+			var out bytes.Buffer
+			root.SetOut(&out)
+			err := root.Execute()
+			if called != tc.command || got != want || !errors.Is(err, result) {
+				t.Fatalf("%s dispatch: %s %v %v", tc.command, called, got, err)
+			}
+			if fail && out.Len() != 0 || !fail && out.String() != tc.output {
+				t.Fatalf("%s unexpected output %q", tc.command, out.String())
+			}
+		}
+	}
+}
+
+func TestFixtureMissingService(t *testing.T) {
+	for _, name := range []string{"inspect", "cleanup", "seed", "verify"} {
+		args := []string{"fixture", name}
+		if name == "seed" || name == "verify" {
+			args = append(args, "--manifest", "m")
+		}
+		if name == "verify" {
+			args = append(args, "--local-dir", "local")
+		} else {
+			args = append(args, "--run-dir", "run", "--token-file", "test")
+		}
+		root := NewRoot(Services{})
+		root.SetArgs(args)
+		if err := root.Execute(); err == nil || err.Error() != "fixture service unavailable" {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestFixtureVerifyRequiresLocalDirectory(t *testing.T) {
+	root := NewRoot(Services{})
+	root.SetArgs([]string{"fixture", "verify", "--manifest", "m"})
+	if err := root.Execute(); err == nil || err.Error() != "--local-dir is required" {
+		t.Fatalf("missing local directory: %v", err)
+	}
+}
