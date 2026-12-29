@@ -315,10 +315,16 @@ func TestStateRejectsMalformedVersion3UploadJournal(t *testing.T) {
 		PreflightRevisionID: "revision-1", PinnedRevisionID: "revision-1",
 	}
 	for name, mutate := range map[string]func(*Journal){
-		"unknown phase":            func(j *Journal) { j.Phase = "retry" },
-		"escaping stage":           func(j *Journal) { j.StagePath = "../outside" },
-		"missing owner":            func(j *Journal) { j.StageIdentity = nil },
-		"wrong preflight revision": func(j *Journal) { j.PreflightRevisionID = "other" },
+		"unknown phase":             func(j *Journal) { j.Phase = "retry" },
+		"escaping stage":            func(j *Journal) { j.StagePath = "../outside" },
+		"missing owner":             func(j *Journal) { j.StageIdentity = nil },
+		"wrong preflight revision":  func(j *Journal) { j.PreflightRevisionID = "other" },
+		"missing pin":               func(j *Journal) { j.PinnedRevisionID = "" },
+		"uncertain write wrong pin": func(j *Journal) { j.Phase = "upload-intent"; j.PinnedRevisionID = "other" },
+		"premature result":          func(j *Journal) { j.Phase = "staged"; j.After = []Completed{baseline} },
+		"missing stage inode":       func(j *Journal) { j.StageIdentity = &FileIdentity{Device: 1} },
+		"missing result":            func(j *Journal) { j.Phase = "uploaded" },
+		"duplicate alternatives":    func(j *Journal) { j.CompetingRevisionIDs = []string{"r", "r"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			journal := valid
@@ -515,5 +521,44 @@ func TestSelectionSubtreeRevision(t *testing.T) {
 		if (err == nil) != (revision == 2) {
 			t.Errorf("pending subtree revision %d: %v", revision, err)
 		}
+	}
+}
+
+func TestRejectCorruptTrashWithoutRewritingState(t *testing.T) {
+	base := baselineFile("file", "id", []byte("saved"))
+	remote := file(base.RemoteID, base.Path)
+	base.ModifiedTime, base.HeadRevisionID = remote.ModifiedTime, remote.HeadRevisionID
+	remote.MD5, remote.Size = base.MD5, base.Size
+	entry := Entry{Path: base.Path, Remote: remote}
+	for name, change := range map[string]func(*Journal){
+		"valid":     func(*Journal) {},
+		"phase":     func(j *Journal) { j.Phase = "backed-up" },
+		"operation": func(j *Journal) { j.Operation.Kind = "unknown" },
+		"identity":  func(j *Journal) { j.Operation.RemoteSubtree[0].RemoteID = "other" },
+		"revision":  func(j *Journal) { j.Operation.RemoteSubtree[0].HeadRevisionID = "other" },
+		"path":      func(j *Journal) { j.Operation.RemoteSubtree[0].Path = "../outside" },
+		"artifact":  func(j *Journal) { j.StagePath = ".grove-upload-unrelated" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			op := Operation{Kind: OpTrash, Entry: entry, Before: []Completed{base}, RemoteSubtree: []Completed{completedEntry(entry, "")}}
+			j := Journal{Operation: op, Phase: "trash-intent"}
+			change(&j)
+			dir := t.TempDir()
+			if err := saveState(dir, State{Version: 3, PopulationComplete: true, Completed: []Completed{base}, Transaction: &j}); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "state.json")
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := loadState(dir, Binding{}); (err == nil) != (name == "valid") {
+				t.Fatalf("load result: %v", err)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || string(before) != string(after) {
+				t.Fatalf("journal modified: %v", err)
+			}
+		})
 	}
 }
