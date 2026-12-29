@@ -11,11 +11,11 @@ import (
 
 // An unnamed inode disappears on close until linkat publishes it. Only the
 // verified state needs to be durable before the destination becomes visible.
-func (e *executor) anonymousDownload(ctx context.Context, entry Entry) (bool, error) {
+func (e *downloadPublisher) anonymousDownload(ctx context.Context, entry Entry) (bool, error) {
 	return e.stageAnonymous(ctx, entry, unix.Linkat)
 }
 
-func (e *executor) stageAnonymous(ctx context.Context, entry Entry, link func(int, string, int, string, int) error) (bool, error) {
+func (e *downloadPublisher) stageAnonymous(ctx context.Context, entry Entry, link func(int, string, int, string, int) error) (bool, error) {
 	parent := filepath.Dir(entry.Path)
 	dir, err := e.root.Open(parent)
 	if err != nil {
@@ -43,7 +43,7 @@ func (e *executor) stageAnonymous(ctx context.Context, entry Entry, link func(in
 	if err != nil {
 		return false, err
 	}
-	next := *e.state
+	next := e.snapshot()
 	next.Pending = &Pending{Entry: entry, Phase: "verified", VerifiedSHA256: hash, TempIdentity: &identity, SelectionRevision: next.selectionRevision()}
 	if err = e.persist(next); err != nil {
 		return false, err

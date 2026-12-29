@@ -119,14 +119,14 @@ func withoutConflict(conflicts []Conflict, id string) []Conflict {
 	return filtered
 }
 
-func (e *executor) cleanupResolvedConflict(ctx context.Context, c Conflict) error {
-	if c.LocalStagePath != "" && !conflictUsesStage(e.state.Conflicts, c.LocalStagePath) {
+func (e *uploadReplay) cleanupResolvedConflict(ctx context.Context, c Conflict) error {
+	if c.LocalStagePath != "" && !conflictUsesStage(e.snapshot().Conflicts, c.LocalStagePath) {
 		if err := removeVerifiedStageIfPresent(ctx, e.profileDir, c.LocalStagePath, c.LocalStageIdentity, c.LocalSHA256, "", c.LocalSize); err != nil {
 			return err
 		}
 	}
 	for _, candidate := range conflictCandidates(c) {
-		if !conflictUsesStage(e.state.Conflicts, candidate.StagePath) {
+		if !conflictUsesStage(e.snapshot().Conflicts, candidate.StagePath) {
 			if err := removeVerifiedStageIfPresent(ctx, e.profileDir, candidate.StagePath, candidate.StageIdentity, candidate.SHA256, candidate.MD5, candidate.Size); err != nil {
 				return err
 			}

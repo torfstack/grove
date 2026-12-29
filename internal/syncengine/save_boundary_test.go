@@ -50,7 +50,7 @@ func TestUploadCleanupSaveBoundary(t *testing.T) {
 			if err := e.root.WriteFile("a", []byte("new edit"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			reopened := interruptSave(t, e, visible, 3, func() error { return e.recoverUpload(t.Context()) })
+			reopened := interruptSave(t, e, visible, 3, func() error { return e.replay().recoverUpload(t.Context()) })
 			if (reopened.Transaction == nil) != visible || len(reopened.Completed) != 1 || reopened.Completed[0].SHA256 != hashText("edit") {
 				t.Fatalf("wrong commit or journal after save")
 			}
@@ -62,7 +62,7 @@ func TestUploadCleanupSaveBoundary(t *testing.T) {
 				if s.Transaction.Phase != "committed" {
 					t.Fatal(s.Transaction.Phase)
 				}
-				if err := e.recoverUpload(t.Context()); err != nil {
+				if err := e.replay().recoverUpload(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -89,11 +89,11 @@ func TestConflictSaveBoundary(t *testing.T) {
 				c := Conflict{Path: "a", Baseline: s.Completed[0], LocalSHA256: hashText("edit"), LocalSize: 4, RemoteID: "a", RemoteVersion: "2", RemoteMD5: api.file.MD5, RemoteSize: 5}
 				op.Conflict = &c
 				reopened := interruptSave(t, e, visible, target, func() error {
-					if err := e.recordConflict(t.Context(), op); err != nil {
+					if err := e.conflicts().recordConflict(t.Context(), op); err != nil {
 						return err
 					}
 					c.SelectedSide = SideCloud
-					return e.installCloudCandidate(t.Context(), c, api.file)
+					return e.conflicts().installCloudCandidate(t.Context(), c, api.file)
 				})
 				if len(s.Conflicts) != target-1 {
 					t.Fatal("failed save changed conflict state")
@@ -158,7 +158,7 @@ func TestForgetConflictSaveBoundary(t *testing.T) {
 				before := slices.Clone(s.Conflicts)
 				removed := before[idx]
 				after := append(slices.Clone(before[:idx]), before[idx+1:]...)
-				run := func() error { return e.forgetConflict(t.Context(), removed) }
+				run := func() error { return e.conflicts().forgetConflict(t.Context(), removed) }
 				if mode == "success" {
 					if err := run(); err != nil {
 						t.Fatal(err)

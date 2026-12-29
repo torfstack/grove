@@ -97,7 +97,7 @@ func TestPublicationCrash(t *testing.T) {
 		}
 		defer func() { _ = root.Close() }()
 		api := downloader()
-		ex := executor{root: root, api: api, state: &State{Version: 2}, anonymous: os.Getenv("GROVE_TEST_ANONYMOUS") == "1"}
+		ex := executor{root: root, api: api, state: &State{Version: 2}, downloadSession: downloadSession{anonymous: os.Getenv("GROVE_TEST_ANONYMOUS") == "1"}}
 		ex.save = func() error {
 			p := ex.state.Pending
 			if p == nil && phase == "after" {

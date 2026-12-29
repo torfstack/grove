@@ -41,7 +41,7 @@ func TestAnonymousDownload(t *testing.T) {
 			api := downloader()
 			entry := Entry{Path: "file.txt", Remote: api.children[0]}
 			op := Operation{Kind: OpDownload, Entry: entry}
-			ex := executor{root: root, state: &State{Version: 2}, api: api, anonymous: true}
+			ex := executor{root: root, state: &State{Version: 2}, api: api, downloadSession: downloadSession{anonymous: true}}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			saves := 0
@@ -68,7 +68,7 @@ func TestAnonymousDownload(t *testing.T) {
 				ex.api = fullDiskDownload{api}
 			}
 			if scenario == "unsupported" {
-				handled, err := ex.stageAnonymous(ctx, entry, func(int, string, int, string, int) error { return unix.EPERM })
+				handled, err := ex.downloads().stageAnonymous(ctx, entry, func(int, string, int, string, int) error { return unix.EPERM })
 				if handled || err != nil || ex.state.Pending != nil || saves != 2 {
 					t.Fatalf("fallback: %v %v", handled, err)
 				}

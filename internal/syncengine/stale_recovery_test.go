@@ -62,7 +62,7 @@ func TestStaleReplacementRecovery(t *testing.T) {
 			if err := ex.journal(j); err != nil {
 				t.Fatal(err)
 			}
-			hash, err := ex.stageDownload(context.Background(), op.Entry, j.TempPath)
+			hash, err := ex.downloads().stageDownload(context.Background(), op.Entry, j.TempPath)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -127,7 +127,7 @@ func TestReplacementCancellationRecovery(t *testing.T) {
 			if err := ex.journal(j); err != nil {
 				t.Fatal(err)
 			}
-			hash, err := ex.stageDownload(context.Background(), op.Entry, j.TempPath)
+			hash, err := ex.downloads().stageDownload(context.Background(), op.Entry, j.TempPath)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -180,7 +180,7 @@ func TestStaleReplacementAfterBackupPreserved(t *testing.T) {
 	if err := ex.journal(j); err != nil {
 		t.Fatal(err)
 	}
-	hash, err := ex.stageDownload(context.Background(), op.Entry, j.TempPath)
+	hash, err := ex.downloads().stageDownload(context.Background(), op.Entry, j.TempPath)
 	if err != nil {
 		t.Fatal(err)
 	}

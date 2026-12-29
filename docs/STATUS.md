@@ -6,7 +6,9 @@
 
 [GROV-111](https://github.com/torfstack/grove/issues/127) adds rejected and ambiguous save tests for downloads, conflicts and upload cleanup. A cloud resolution could leave a profile unable to reopen between saves. It now commits the baseline and conflict removal together. Offline tests also cover cancellation during Drive backoff and failed desktop disconnects after a service ownership change.
 
-[GROV-115](https://github.com/torfstack/grove/issues/129) fixes GROV-131 and normalizes conflict candidates without mutating earlier snapshots. Named downloads and conflict capture follow the [state commit contract](decisions/0054-state-commit.md). The 101-file benchmark retained 113 state replacements and 446 fsync calls. Next, separate executor responsibilities.
+[GROV-115](https://github.com/torfstack/grove/issues/129) fixes GROV-131 and normalizes conflict candidates without mutating earlier snapshots. Named downloads and conflict capture follow the [state commit contract](decisions/0054-state-commit.md). The 101-file benchmark retained 113 state replacements and 446 fsync calls.
+
+[GROV-119](https://github.com/torfstack/grove/issues/131) separates [transfer responsibilities](decisions/0055-transfer-boundaries.md) and limits upload replay to reads and revision management. Both Linux builds have 44 executor methods and no forbidden dependencies. Next, review the short duplication candidates.
 
 ## Maintainability cleanup
 

@@ -26,7 +26,7 @@ func TestRecoveryCommittedConflictOutcome(t *testing.T) {
 		}
 		return save()
 	}
-	if err := ex.recoverUpload(context.Background()); err == nil {
+	if err := ex.replay().recoverUpload(context.Background()); err == nil {
 		t.Fatal("expected injected failure")
 	}
 	if state.Transaction.Phase != "committed" || len(state.Conflicts) != 1 {
@@ -55,7 +55,7 @@ func TestRecoveryInvalidHistoryAnchor(t *testing.T) {
 			if err := ex.journal(j); err != nil {
 				t.Fatal(err)
 			}
-			if err := ex.recoverUpload(context.Background()); err == nil {
+			if err := ex.replay().recoverUpload(context.Background()); err == nil {
 				t.Fatal("accepted invalid timestamp anchor and cleared transaction")
 			}
 		})
@@ -82,7 +82,7 @@ func TestRecoveryCaptureProviderIdentity(t *testing.T) {
 	sentinel := errors.New("provider failure")
 	api := &reviewListFailureAPI{uploadAPI: base, sentinel: sentinel}
 	ex.api, ex.mutation = api, api
-	if err := ex.recoverUpload(context.Background()); !errors.Is(err, sentinel) {
+	if err := ex.replay().recoverUpload(context.Background()); !errors.Is(err, sentinel) {
 		t.Fatalf("provider cause lost: %v", err)
 	}
 }
@@ -95,7 +95,7 @@ func TestRecoveryResolutionInterruptLoadable(t *testing.T) {
 			state.Transaction = nil
 			c := Conflict{Path: "a", Baseline: state.Completed[0], LocalSHA256: hashText("edit"), LocalSize: 4, RemoteID: base.file.ID, RemoteVersion: base.file.Version, RemoteMD5: base.file.MD5, RemoteSize: base.file.Size}
 			op.Conflict = &c
-			if err := ex.recordConflict(context.Background(), op); err != nil {
+			if err := ex.conflicts().recordConflict(context.Background(), op); err != nil {
 				t.Fatal(err)
 			}
 			c = state.Conflicts[0]
@@ -117,7 +117,7 @@ func TestRecoveryResolutionInterruptLoadable(t *testing.T) {
 				}
 				return nil
 			}
-			err := ex.resolveConflictOperation(context.Background(), Operation{Kind: OpConflict, Entry: op.Entry, Local: op.Local, Conflict: &c, ResolutionSide: SideLocal, Before: op.Before})
+			err := ex.conflicts().resolveConflictOperation(context.Background(), Operation{Kind: OpConflict, Entry: op.Entry, Local: op.Local, Conflict: &c, ResolutionSide: SideLocal, Before: op.Before})
 			if err == nil {
 				t.Fatal("expected interruption")
 			}
@@ -186,7 +186,7 @@ func TestRecoveryCaptureRechecksHead(t *testing.T) {
 	reviewCompetitor(base)
 	api := &reviewCaptureMovesHeadAPI{base}
 	ex.api, ex.mutation = api, api
-	if err := ex.recoverUpload(context.Background()); err == nil {
+	if err := ex.replay().recoverUpload(context.Background()); err == nil {
 		t.Fatalf("cleared transaction with stale baseline %s while remote head is %s; transaction retained=%v", state.Completed[0].HeadRevisionID, base.file.HeadRevisionID, state.Transaction != nil)
 	}
 }
@@ -203,7 +203,7 @@ func TestRecoveryCapturePreservesPinAndDownloadFailures(t *testing.T) {
 			} else {
 				base.revisionDownloadErr = sentinel
 			}
-			if err := ex.recoverUpload(context.Background()); !errors.Is(err, sentinel) || state.Transaction == nil {
+			if err := ex.replay().recoverUpload(context.Background()); !errors.Is(err, sentinel) || state.Transaction == nil {
 				t.Fatalf("capture cause lost: %v", err)
 			}
 		})
@@ -230,7 +230,7 @@ func TestRecoveryCaptureSecondPinPreservesCause(t *testing.T) {
 	sentinel := errors.New("second pin failure")
 	api := &reviewPinFailureAPI{uploadAPI: base, sentinel: sentinel}
 	ex.api, ex.mutation = api, api
-	if err := ex.recoverUpload(context.Background()); !errors.Is(err, sentinel) || state.Transaction == nil {
+	if err := ex.replay().recoverUpload(context.Background()); !errors.Is(err, sentinel) || state.Transaction == nil {
 		t.Fatalf("pin cause lost: %v", err)
 	}
 }

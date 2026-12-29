@@ -780,7 +780,7 @@ func TestInstallRejectsMissingReplacedOrEditedStage(t *testing.T) {
 			alterCloudStage(t, filepath.Join(profile, stage), mode)
 			c := Conflict{Path: "a", LocalSHA256: hashText("local"), LocalSize: 5, SelectedSide: SideCloud, SelectedCandidate: 1, CandidateSetVersion: 1, CloudCandidates: []CloudCandidate{{RevisionID: "rev", StagePath: stage, StageIdentity: &identity, Size: 5, SHA256: hashText("cloud"), MD5: md5Text("cloud")}}}
 			ex := executor{profileDir: profile, root: root, state: &State{}, save: func() error { return nil }}
-			if err := ex.installCloudCandidate(t.Context(), c, drive.File{}); err == nil {
+			if err := ex.conflicts().installCloudCandidate(t.Context(), c, drive.File{}); err == nil {
 				t.Fatal("installed invalid stage")
 			}
 			if data, err := root.ReadFile("a"); err != nil || string(data) != "local" {

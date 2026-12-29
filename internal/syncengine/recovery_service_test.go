@@ -48,7 +48,7 @@ func recoveryFixture(t *testing.T, kind OperationKind) (Service, Options, *State
 	}
 	t.Cleanup(func() { _ = root.Close() })
 	ex := &executor{root: root, profileDir: opts.ProfileDir, remoteRoot: opts.RemoteRoot, api: api, mutation: api, state: state, save: func() error { return saveState(opts.ProfileDir, *state) }, resumeUploads: true}
-	if err = ex.prepareUpload(context.Background(), op); err != nil {
+	if err = ex.uploads().prepareUpload(context.Background(), op); err != nil {
 		t.Fatal(err)
 	}
 	service := Service{RegistryDir: registry, OpenAPI: func(context.Context, string, string) (drive.API, func() error, error) {

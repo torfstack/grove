@@ -13,7 +13,7 @@ import (
 
 var errDownloadMismatch = errors.New("download checksum or size mismatch")
 
-func (e *executor) stageDownload(ctx context.Context, entry Entry, path string) (string, error) {
+func (e *downloadPublisher) stageDownload(ctx context.Context, entry Entry, path string) (string, error) {
 	f, err := e.root.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return "", errors.New("cannot create exclusive download file")
@@ -30,7 +30,7 @@ func (e *executor) stageDownload(ctx context.Context, entry Entry, path string) 
 	if err = e.parentSync(path); err != nil {
 		return "", err
 	}
-	next := *e.state
+	next := e.snapshot()
 	if next.Pending != nil {
 		pending := *next.Pending
 		pending.TempIdentity = &identity
@@ -58,7 +58,7 @@ func (e *executor) stageDownload(ctx context.Context, entry Entry, path string) 
 	return hash, nil
 }
 
-func (e *executor) writeDownload(ctx context.Context, entry Entry, f *os.File) (string, error) {
+func (e *downloadPublisher) writeDownload(ctx context.Context, entry Entry, f *os.File) (string, error) {
 	md5hash := md5.New()
 	sha := sha256.New()
 	counter := &countWriter{writer: io.MultiWriter(f, md5hash, sha)}

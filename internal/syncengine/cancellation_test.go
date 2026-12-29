@@ -145,7 +145,7 @@ func TestUploadStagingCancellation(t *testing.T) {
 			defer cancel()
 			checked := &cancellingCheck{Context: ctx, cancel: cancel, at: at}
 			ex := executor{root: root, profileDir: profile}
-			_, err = ex.stageUpload(checked, LocalEntry{Path: "a", Kind: "file", Size: 4, SHA256: hashText("edit")})
+			_, err = ex.source().stageUpload(checked, LocalEntry{Path: "a", Kind: "file", Size: 4, SHA256: hashText("edit")})
 			if !errors.Is(err, context.Canceled) {
 				t.Fatalf("staging cancellation lost: %v (checks %d)", err, checked.checks)
 			}
@@ -191,7 +191,7 @@ func TestConflictCancellation(t *testing.T) {
 			}
 			api := cancelledReadAPI{uploadAPI: &uploadAPI{file: remote}, cause: context.Canceled}
 			ex := executor{root: root, profileDir: profile, api: api, state: &state, save: func() error { return nil }}
-			err = ex.recordConflict(ctx, Operation{Kind: OpConflict, Entry: Entry{Path: "a", Remote: remote}, Local: LocalEntry{Path: "a", Kind: "file", Size: 4, SHA256: hashText("edit")}, Conflict: &conflict})
+			err = ex.conflicts().recordConflict(ctx, Operation{Kind: OpConflict, Entry: Entry{Path: "a", Remote: remote}, Local: LocalEntry{Path: "a", Kind: "file", Size: 4, SHA256: hashText("edit")}, Conflict: &conflict})
 			if !errors.Is(err, context.Canceled) {
 				t.Fatalf("conflict cancellation lost: %v", err)
 			}
@@ -229,7 +229,7 @@ func TestPrivateStageVerificationCancellation(t *testing.T) {
 	}
 	defer func() { _ = root.Close() }()
 	ex := executor{root: root, profileDir: profile}
-	stage, err := ex.stageUpload(context.Background(), LocalEntry{Path: "a", Kind: "file", Size: 4, SHA256: hashText("edit")})
+	stage, err := ex.source().stageUpload(context.Background(), LocalEntry{Path: "a", Kind: "file", Size: 4, SHA256: hashText("edit")})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -221,7 +221,7 @@ func TestRunExistingProfileUncertainWrite(t *testing.T) {
 	api := &uploadAPI{file: remote, pinned: map[string]bool{remote.HeadRevisionID: true}}
 	ex := executor{root: root, profileDir: opts.ProfileDir, api: api, mutation: api, state: &state, save: func() error { return saveState(opts.ProfileDir, state) }, resumeUploads: true}
 	op := Operation{Kind: OpUpload, Entry: Entry{Path: "a", Remote: remote}, Local: LocalEntry{Path: "a", Kind: "file", SHA256: hashText("edit"), Size: 4}, Before: []Completed{baseline}}
-	if err := ex.prepareUpload(context.Background(), op); err != nil {
+	if err := ex.uploads().prepareUpload(context.Background(), op); err != nil {
 		t.Fatal(err)
 	}
 	j := *state.Transaction

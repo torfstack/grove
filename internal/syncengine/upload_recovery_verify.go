@@ -35,7 +35,7 @@ func recoveredStructure(j Journal, f drive.File) bool {
 	return j.Operation.Kind != OpCreate || f.Properties["grove_operation"] == j.OperationMarker
 }
 
-func (e *executor) verifyRecoveredRemote(ctx context.Context, j Journal, current drive.File) (Completed, error) {
+func (e *uploadReplay) verifyRecoveredRemote(ctx context.Context, j Journal, current drive.File) (Completed, error) {
 	if !recoveredStructure(j, current) {
 		return Completed{}, blockedRecovery("remote-changed")
 	}

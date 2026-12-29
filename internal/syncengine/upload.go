@@ -19,8 +19,9 @@ type uploadStage struct {
 	Size     int64
 }
 
-func (e *executor) prepareUpload(ctx context.Context, op Operation) error {
-	if e.state == nil || e.state.Version != 3 || e.state.Transaction != nil || (op.Kind != OpUpload && op.Kind != OpCreate) {
+func (e *uploadWriter) prepareUpload(ctx context.Context, op Operation) error {
+	state := e.snapshot()
+	if state.Version != 3 || state.Transaction != nil || (op.Kind != OpUpload && op.Kind != OpCreate) {
 		return errors.New("upload requires an idle version 3 profile")
 	}
 	journal := Journal{Operation: op, Phase: "staged"}
@@ -32,7 +33,7 @@ func (e *executor) prepareUpload(ctx context.Context, op Operation) error {
 		journal.OperationMarker = op.OperationMarker
 	}
 	if op.Local.Kind == "file" {
-		stage, err := e.stageUpload(ctx, op.Local)
+		stage, err := e.source.stageUpload(ctx, op.Local)
 		if err != nil {
 			return err
 		}
@@ -45,7 +46,7 @@ func (e *executor) prepareUpload(ctx context.Context, op Operation) error {
 	return e.journal(journal)
 }
 
-func (e *executor) stageUpload(ctx context.Context, entry LocalEntry) (_ uploadStage, retErr error) {
+func (e uploadSource) stageUpload(ctx context.Context, entry LocalEntry) (_ uploadStage, retErr error) {
 	if entry.Kind != "file" || !safeRelative(entry.Path) || entry.Size < 0 || !validHash(entry.SHA256, 32) || e.profileDir == "" {
 		return uploadStage{}, errors.New("invalid local upload stage")
 	}
@@ -105,7 +106,7 @@ func (e *executor) stageUpload(ctx context.Context, entry LocalEntry) (_ uploadS
 	return uploadStage{Path: name, Identity: identity, SHA256: entry.SHA256, MD5: hex.EncodeToString(md5sum.Sum(nil)), Size: count}, nil
 }
 
-func (e *executor) openUploadSource(entry LocalEntry) (*os.File, FileIdentity, error) {
+func (e uploadSource) openUploadSource(entry LocalEntry) (*os.File, FileIdentity, error) {
 	if err := rootPath(e.root, entry.Path); err != nil {
 		return nil, FileIdentity{}, err
 	}
