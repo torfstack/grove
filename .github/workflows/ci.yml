@@ -40,7 +40,7 @@ jobs:
           mise run fmt
           git diff --exit-code
           mise run lint
-      - name: Check maintainability
+      - name: Check maintainability and engine imports
         run: mise run metrics
       - name: D-Bus protocol test prerequisite
         run: command -v dbus-daemon
@@ -56,7 +56,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev desktop-file-utils dpkg-dev python3-yaml
       - name: Lint Linux desktop
         run: mise run lint-desktop
-      - name: Check desktop maintainability
+      - name: Check desktop maintainability and engine imports
         run: mise run metrics-desktop
       - name: Test workflow job selection
         if: needs.changes.outputs.workflows != 'false'
