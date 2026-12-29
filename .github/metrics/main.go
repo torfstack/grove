@@ -164,7 +164,7 @@ func run(tags string) error {
 	if problems := violations(current); len(problems) > 0 {
 		return fmt.Errorf("production violations:\n%s", strings.Join(problems, "\n"))
 	}
-	return nil
+	return architecture(tags)
 }
 
 func main() {

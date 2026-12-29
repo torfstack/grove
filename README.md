@@ -33,7 +33,7 @@ Formatting uses `mise run fmt` (gofmt). The pinned golangci-lint checks formatti
 unchecked errors, suspicious code, unused code, and ineffective assignments.
 Its explicit rule set in `.golangci.yml` includes tests and protects engine import boundaries.
 Lint also runs actionlint, ShellCheck and ESLint. The first run installs locked
-JavaScript tools with npm. The metrics tasks check production code against fixed limits.
+JavaScript tools with npm. The metrics tasks check production limits and indirect engine imports. They also report file sizes, method counts and package dependencies.
 Coverage reports statement totals by package and changes in CI. For Linux with native
 Wails dependencies, see the [desktop checks and coverage commands](docs/CODING.md#coverage-and-maintainability).
 

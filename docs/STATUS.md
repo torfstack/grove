@@ -10,7 +10,9 @@
 
 [GROV-119](https://github.com/torfstack/grove/issues/131) separates [transfer responsibilities](decisions/0055-transfer-boundaries.md) and limits upload replay to reads and revision management. Both Linux builds have 44 executor methods and no forbidden dependencies.
 
-[GROV-124](https://github.com/torfstack/grove/issues/133) consolidates [three of four short duplicate pairs](decisions/0053-maintainability-limits.md#short-duplicate-review). Tray shutdown stays independent. The blocking threshold remains 150 tokens. Next, verify indirect imports and trial advisory metrics.
+[GROV-124](https://github.com/torfstack/grove/issues/133) consolidates [three of four short duplicate pairs](decisions/0053-maintainability-limits.md#short-duplicate-review). Tray shutdown stays independent. The blocking threshold remains 150 tokens.
+
+[GROV-127](https://github.com/torfstack/grove/issues/135) enforces [transitive engine import boundaries](decisions/0056-architecture-checks.md) in both builds. Structural rankings remain advisory. The isolated path probes cover permitted and prohibited dependencies with both tag selections. Against 559b4b9, the offline comparison measured 83.0% overall (+0.2 percentage points), 83.7% in the engine (+0.3) and 65.7% for the separate desktop profile (+0.2). Recovery and service failure paths remain priorities for the advisory goals.
 
 ## Maintainability cleanup
 

@@ -37,11 +37,11 @@ description = "Lint the Linux desktop build with native Wails dependencies"
 run = "golangci-lint run --config .golangci.yml --build-tags=grove_desktop ./..."
 
 [tasks.metrics]
-description = "Enforce production maintainability limits"
+description = "Check production limits and engine imports, report structure"
 run = "python3 .github/quality.py --metrics"
 
 [tasks.metrics-desktop]
-description = "Enforce production limits including tagged desktop code"
+description = "Check production limits and engine imports with desktop tags"
 run = "python3 .github/quality.py --metrics --desktop"
 
 [tasks.test]

@@ -29,7 +29,7 @@ Fix the underlying issue first. For a demonstrated false positive, scope a `//no
 Run `mise install` and use the pinned tasks from the repository root. CI skips the Linux job for Markdown-only changes.
 
 - `mise run fmt` applies gofmt. CI rejects a formatting diff.
-- `mise run lint` runs the [Go allowlist](../.golangci.yml) including tests. It checks errors, assignments, unused code, suspicious conditions, built-in shadowing and suppressions. The engine cannot directly import the desktop, tray, CLI, daemon, Cobra or Wails. Reviewers still check indirect dependencies.
+- `mise run lint` runs the [Go allowlist](../.golangci.yml) including tests. It checks errors, assignments, unused code, suspicious conditions, built-in shadowing and suppressions. The engine cannot directly import the desktop, tray, CLI, daemon, Cobra or Wails. Both metrics tasks also check indirect production dependencies.
 - The same task checks Actions workflow syntax and expressions with actionlint and runs ShellCheck at warning severity or higher on `.sh` files under `contrib` and `tests`. ESLint checks the app, browser fixture and the packaged test appended to the app as in the actual build. Node is pinned in mise. ESLint and its recommended rules are locked in `.github/js`. Inline workflow scripts still need review.
 - On Linux with GTK 4 and WebKitGTK 6 development packages, run `mise run lint-desktop` and `mise run test-desktop`. The regular Go build omits the Wails entry point and session code.
 - Run `mise run test` and, for concurrency, `mise run test-race`. Use `mise run test-ci` for workflow changes.
@@ -46,4 +46,6 @@ Run `mise run metrics` and, with Linux dependencies, `mise run metrics-desktop`.
 
 - Keep production functions at or below 25 cognitive complexity, 80 lines and 50 statements. Keep nested conditional complexity below 6 and avoid duplicate blocks at the 150-token threshold.
 - Every production finding fails CI, including findings in new helpers. Use the reported path and line to locate the code. Extract responsibilities that can be named and tested independently.
+- Keep presentation and daemon dependencies out of the entire production engine import graph. The [architecture check](decisions/0056-architecture-checks.md) prints a failing path. Move shared logic below the engine or pass dependencies from its caller.
+- The structure table ranks local imports and importers, declared receiver methods and physical file lines. It is advisory. Review responsibility and state ownership before splitting a package.
 - Test metrics are advisory. Preserve readable scenarios and failure assertions. Never weaken limits or tests to make a change pass.

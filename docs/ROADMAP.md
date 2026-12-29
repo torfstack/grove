@@ -1,6 +1,6 @@
 # Roadmap
 
-[GROV-106](https://torfstack.atlassian.net/browse/GROV-106) follows the [sync architecture audit](SYNC-ARCHITECTURE-AUDIT.md) with failure tests, state persistence fixes, executor decomposition, duplication review and boundary checks.
+[GROV-106](https://torfstack.atlassian.net/browse/GROV-106) followed the [sync architecture audit](SYNC-ARCHITECTURE-AUDIT.md) with restart tests, persistence fixes, [transfer boundaries](decisions/0055-transfer-boundaries.md), duplication review and [architecture checks](decisions/0056-architecture-checks.md).
 
 The [Linux private beta](https://torfstack.atlassian.net/browse/GROV-33) starts with [initial download speed](spec/000042-initial-media-design.md), recovery and packaged desktop acceptance. Account recovery, Wayland checks, live account isolation, diagnostics and release readiness follow.
 
