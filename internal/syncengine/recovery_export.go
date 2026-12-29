@@ -97,25 +97,39 @@ func exportRecoveryStage(ctx context.Context, profile string, j Journal, candida
 	if path == "" || identity == nil || !safeRelative(path) || !validHash(shaExpected, 32) || !validHash(md5Expected, 16) || size < 0 {
 		return false, errors.New("candidate is not verified")
 	}
-	sourceRoot, err := os.OpenRoot(profile)
+	stage := exportSource{path: path, identity: *identity, sha: shaExpected, md5: md5Expected, size: size}
+	return stage.export(ctx, profile, d, ops)
+}
+
+type exportSource struct {
+	path, sha, md5 string
+	identity       FileIdentity
+	size           int64
+	root           *os.Root
+	file           *os.File
+	open           bool
+}
+
+func (s *exportSource) export(ctx context.Context, profile string, d *exportDestination, ops recoveryExportIO) (published bool, err error) {
+	s.root, err = os.OpenRoot(profile)
 	if err != nil {
 		return false, err
 	}
-	defer func() { err = errors.Join(err, sourceRoot.Close()) }()
-	if err = checkExportSource(sourceRoot, path, *identity, size); err != nil {
+	defer func() { err = errors.Join(err, s.root.Close()) }()
+	if err = checkExportSource(s.root, s.path, s.identity, s.size); err != nil {
 		return false, err
 	}
-	source, err := sourceRoot.Open(path)
+	s.file, err = s.root.Open(s.path)
 	if err != nil {
 		return false, err
 	}
-	sourceOpen := true
+	s.open = true
 	defer func() {
-		if sourceOpen {
-			err = errors.Join(err, ops.close(source))
+		if s.open {
+			err = errors.Join(err, ops.close(s.file))
 		}
 	}()
-	if err = checkExportDescriptor(source, *identity, size); err != nil {
+	if err = checkExportDescriptor(s.file, s.identity, s.size); err != nil {
 		return false, err
 	}
 	tempDir := ".grove-export-" + nonce()
@@ -139,6 +153,22 @@ func exportRecoveryStage(ctx context.Context, profile string, j Journal, candida
 			err = errors.Join(err, removeOwnedExportDir(d.root, tempDir, dirIdentity))
 		}
 	}()
+	published, err = s.publish(ctx, d, ops, tempDir)
+	if err != nil {
+		return published, err
+	}
+	if err = removeOwnedExportDir(d.root, tempDir, dirIdentity); err != nil {
+		return true, err
+	}
+	tempDirPresent = false
+	if err = ops.syncParent(d.root); err != nil {
+		return true, err
+	}
+	return true, nil
+
+}
+
+func (s *exportSource) publish(ctx context.Context, d *exportDestination, ops recoveryExportIO, tempDir string) (published bool, err error) {
 	tempRoot, err := d.root.OpenRoot(tempDir)
 	if err != nil {
 		return false, err
@@ -171,25 +201,9 @@ func exportRecoveryStage(ctx context.Context, profile string, j Journal, candida
 	if err != nil {
 		return false, err
 	}
-	sha, md5sum := sha256.New(), md5.New()
-	count, err := ops.copy(io.MultiWriter(target, sha, md5sum), &contextReader{ctx: ctx, reader: source})
-	if err != nil {
+	if err = s.copyVerified(ctx, target, ops); err != nil {
 		return false, err
 	}
-	if count != size || hex.EncodeToString(sha.Sum(nil)) != shaExpected || hex.EncodeToString(md5sum.Sum(nil)) != md5Expected {
-		return false, errors.New("candidate content changed")
-	}
-	if err = checkExportDescriptor(source, *identity, size); err != nil {
-		return false, err
-	}
-	if err = checkExportSource(sourceRoot, path, *identity, size); err != nil {
-		return false, err
-	}
-	if err = ops.close(source); err != nil {
-		sourceOpen = false
-		return false, err
-	}
-	sourceOpen = false
 	if err = ops.syncFile(target); err != nil {
 		return false, err
 	}
@@ -198,24 +212,9 @@ func exportRecoveryStage(ctx context.Context, profile string, j Journal, candida
 		return false, err
 	}
 	targetOpen = false
-	if err = checkExportSource(tempRoot, "stage", tempIdentity, size); err != nil {
-		return false, err
-	}
-	if err = d.checkParent(); err != nil {
-		return false, err
-	}
-	if err = ctx.Err(); err != nil {
-		return false, err
-	}
-	linked, linkErr := ops.link(tempRoot, "stage", d.root, d.target)
-	if linked {
-		published = true
-	}
-	if linkErr != nil {
-		return published, linkErr
-	}
-	if !linked {
-		return false, errors.New("export publication did not occur")
+	published, err = d.linkVerified(ctx, tempRoot, tempIdentity, s.size, ops)
+	if err != nil {
+		return published, err
 	}
 	if err = removeOwnedStage(tempRoot, "stage", tempIdentity); err != nil {
 		return true, err
@@ -226,14 +225,51 @@ func exportRecoveryStage(ctx context.Context, profile string, j Journal, candida
 		return true, err
 	}
 	tempRootOpen = false
-	if err = removeOwnedExportDir(d.root, tempDir, dirIdentity); err != nil {
-		return true, err
+	return true, nil
+}
+
+func (d *exportDestination) linkVerified(ctx context.Context, tempRoot *os.Root, tempIdentity FileIdentity, size int64, ops recoveryExportIO) (bool, error) {
+	if err := checkExportSource(tempRoot, "stage", tempIdentity, size); err != nil {
+		return false, err
 	}
-	tempDirPresent = false
-	if err = ops.syncParent(d.root); err != nil {
-		return true, err
+	if err := d.checkParent(); err != nil {
+		return false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	linked, linkErr := ops.link(tempRoot, "stage", d.root, d.target)
+	if linkErr != nil {
+		return linked, linkErr
+	}
+	if !linked {
+		return false, errors.New("export publication did not occur")
 	}
 	return true, nil
+}
+
+func (s *exportSource) copyVerified(ctx context.Context, target *os.File, ops recoveryExportIO) error {
+	sha, md5sum := sha256.New(), md5.New()
+	count, err := ops.copy(io.MultiWriter(target, sha, md5sum), &contextReader{ctx: ctx, reader: s.file})
+	if err != nil {
+		return err
+	}
+	if count != s.size || hex.EncodeToString(sha.Sum(nil)) != s.sha || hex.EncodeToString(md5sum.Sum(nil)) != s.md5 {
+		return errors.New("candidate content changed")
+	}
+	if err = checkExportDescriptor(s.file, s.identity, s.size); err != nil {
+		return err
+	}
+	if err = checkExportSource(s.root, s.path, s.identity, s.size); err != nil {
+		return err
+	}
+	if err = ops.close(s.file); err != nil {
+		s.open = false
+		return err
+	}
+	s.open = false
+	return nil
+
 }
 
 func removeOwnedExportDir(root *os.Root, path string, identity FileIdentity) error {
