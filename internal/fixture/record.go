@@ -32,6 +32,16 @@ func LoadRun(dir string) (Run, error) {
 	if _, err := manifestPaths(r.Manifest); err != nil {
 		return Run{}, err
 	}
+	if err := validateRunObjects(r); err != nil {
+		return Run{}, err
+	}
+	if err := validateChange(r); err != nil {
+		return Run{}, err
+	}
+	return r, nil
+}
+
+func validateRunObjects(r Run) error {
 	entries := runEntries(r)
 	objects := map[string]Object{}
 	for _, object := range r.Objects {
@@ -41,38 +51,35 @@ func LoadRun(dir string) (Run, error) {
 	remote := map[string]bool{}
 	for _, o := range r.Objects {
 		if logical[o.LogicalID] || o.LogicalID == "" {
-			return Run{}, errors.New("invalid fixture run entries")
+			return errors.New("invalid fixture run entries")
 		}
 		logical[o.LogicalID] = true
 		entry, ok := entries[o.LogicalID]
 		if !ok {
-			return Run{}, errors.New("unrecognized fixture logical identity")
+			return errors.New("unrecognized fixture logical identity")
 		}
 		if entry.Parent == "" {
 			if o.ParentID != "" {
-				return Run{}, errors.New("invalid fixture root parent")
+				return errors.New("invalid fixture root parent")
 			}
 		} else {
 			parent, ok := objects[entry.Parent]
 			if !ok || parent.RemoteID == "" || parent.RemoteID != o.ParentID {
-				return Run{}, errors.New("fixture parent does not match manifest")
+				return errors.New("fixture parent does not match manifest")
 			}
 		}
 		if o.Status != "pending" && o.RemoteID == "" {
-			return Run{}, errors.New("missing confirmed fixture identity")
+			return errors.New("missing confirmed fixture identity")
 		}
 		if o.RemoteID != "" {
 			if remote[o.RemoteID] {
-				return Run{}, errors.New("duplicate fixture remote identity")
+				return errors.New("duplicate fixture remote identity")
 			}
 			remote[o.RemoteID] = true
 		}
 		if o.Status != "pending" && o.Status != "created" && o.Status != "trashed" {
-			return Run{}, errors.New("invalid fixture run status")
+			return errors.New("invalid fixture run status")
 		}
 	}
-	if err := validateChange(r); err != nil {
-		return Run{}, err
-	}
-	return r, nil
+	return nil
 }
