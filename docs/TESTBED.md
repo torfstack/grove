@@ -1035,6 +1035,48 @@ A separate temporary offline test used the sync engine with 101 synthetic 1 KiB 
 
 With similar average delays, slow files can hold up ordered publication and admission of new downloads. Even instantaneous verification missed five seconds in the variable case. The simulation tests sensitivity to timing and cannot attribute delays in a particular live run.
 
+### Ordered queue and storage timing
+
+[Issue 93](https://github.com/torfstack/grove/issues/93) compared the existing queue with a temporary prototype at `7b8e30c`. The prototype assigned successive downloads to 16 slots in rotation. Each slot could start another download when its previous transfer finished, even while the writer was busy with earlier files. The prototype allowed up to 32 or 48 pending files within the same 4 MiB limit. Verification still looked ahead 12 files. In the [variable delay simulation](#response-time-variation), both prototypes took 6.945 s versus 9.800 s by default and 5.955 s with the existing 32-file option. Simulated time omits actual disk waits.
+
+The live comparison used one disposable fixture and fresh profiles. All eight initial runs verified 101 files with 205 requests and zero retries or refreshes. The table shows wall time in seconds in trial order. Media wait ends when the current download finishes. Check wait covers the remaining wait for the worker and any synchronous recheck. Both measure time blocked in the writer. Other loop time includes journaling, hashing and publication. Total time also includes scanning, destination validation and finalization outside the loop.
+
+| Queue | Media wait | Check wait | Other loop time | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Default 16 | 0.410 | 0.302 | 6.845 | 8.674 |
+| 16 slots, 32 pending | 0.468 | 0.532 | 6.921 | 8.978 |
+| 16 slots, 48 pending | 0.372 | 0.322 | 6.870 | 8.589 |
+| Existing 32 | 0.524 | 0.203 | 6.880 | 8.696 |
+| Existing 32 | 0.490 | 0.250 | 6.868 | 8.676 |
+| 16 slots, 48 pending | 0.492 | 0.213 | 6.920 | 8.605 |
+| 16 slots, 32 pending | 0.375 | 0.322 | 6.819 | 8.531 |
+| Default 16 | 0.474 | 0.203 | 6.895 | 8.566 |
+
+Keep the 16-file default. Extra read-ahead gave no clear live improvement. Even removing all measured writer waits would leave over six seconds of work in the loop on this host.
+
+#### Reproduce the local storage cost
+
+Run `mise run bench-initial-storage` for three single-iteration samples of the [offline workload](#initial-read-scaling) at 101 files. Set `TMPDIR` to an existing writable directory on the filesystem of interest outside a Git checkout. Go also needs a location for its executable build output. If the test filesystem is mounted noexec, set `GOTMPDIR` to a separate executable temporary directory. Both the synthetic profile and destination use the selected test filesystem. No credentials or Drive access are needed.
+
+On this host the median was 14.27 ms on tmpfs and 7.047 s on the ext4 filesystem used for live tests. These are separate runs with no network delay. Filesystem, hardware and concurrent writes can change the result substantially.
+
+To count durability calls on Linux, select the same disk-backed `TMPDIR` and run the compiled benchmark under strace. The summary includes test process setup and teardown. Tracing adds overhead.
+
+```sh
+mise exec -- go test -exec 'strace -f -qq -c -w -e trace=fsync' -run '^$' -bench '^BenchmarkInitialReads$/^101$' -benchtime=1x ./internal/syncengine
+```
+
+The summary counted 1,151 calls in 7.009 s. A separate per-thread trace grouped all 1,151 calls by file descriptor path.
+
+| Target | Calls | Summed time |
+| --- | ---: | ---: |
+| Profile state files and profile directory | 831 | 5.071 s |
+| Initial history file | 11 | 0.067 s |
+| Destination directories and files | 307 | 1.887 s |
+| Registry file and directory | 2 | 0.021 s |
+
+Each ordinary initial download records intent, the temporary file identity, verification and completion. Each profile replacement syncs the new state file and the directory after rename. That accounts for 808 calls across 101 downloads before setup and finalization. [Initial checkpoints](decisions/0047-initial-checkpoints.md) reduced serialization while preserving these recovery boundaries. Any proposal to reduce flushes needs crash tests at the affected boundaries.
+
 ### Comparing initial read windows
 
 Add `GROVE_PERFORMANCE_SWEEP=1` to the gated command above to run four additional initial syncs. Each uses a fresh directory, registry and profile on the same fixture. The limit controls simultaneous file reads. The [verification window](decisions/0046-verified-reads.md) separately bounds metadata lookahead. Each run verifies all local files. Times to response headers are sums across requests, so overlapping work can exceed wall time. The sums exclude response body reads.
