@@ -142,6 +142,7 @@ func TestTrayProfileUnavailable(t *testing.T) {
 }
 
 type testController struct {
+	attempts int
 	mu       sync.Mutex
 	state    ServiceState
 	requests []Action
@@ -156,6 +157,7 @@ func (s *testController) Observe(context.Context) (ServiceState, error) {
 func (s *testController) Request(_ context.Context, a Action, current Sample) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.attempts++
 	if current.Status.Owner != "inactive" {
 		return errors.New("not freshly inactive")
 	}
@@ -405,5 +407,43 @@ func TestEmbeddedTrayWindowActionsLeaveServiceAlone(t *testing.T) {
 	defer ctrl.mu.Unlock()
 	if len(ctrl.requests) != 0 || !ctrl.closed {
 		t.Fatalf("window actions changed service: %+v", ctrl.requests)
+	}
+}
+
+func TestStartRechecksOwnerBeforeRequest(t *testing.T) {
+	opts := optionsFixture(t)
+	opts.ServiceInstance = "personal"
+	bus := newTestTray()
+	ctrl := &testController{state: ServiceState{Unit: "groved@personal.service", Phase: "inactive", CanStart: true}}
+	var calls atomic.Int32
+	inspect := func(context.Context, string) (daemon.StatusReport, error) {
+		s := healthy().Status
+		if calls.Add(1) == 1 {
+			s.Owner = "inactive"
+		}
+		return s, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		result <- Run(ctx, opts, Dependencies{Inspect: inspect, Clock: &manualClock{make(chan *manualTimer, 10)}, OpenBus: func(context.Context, Options) (TrayBus, error) { return bus, nil }, OpenService: func(context.Context, Options) (Controller, error) { return ctrl, nil }})
+	}()
+	nextView(t, bus)
+	bus.actions <- ActionStart
+	view := nextView(t, bus)
+	for _, row := range view.Rows {
+		if row.Action == ActionStart && row.Enabled {
+			t.Fatal("start enabled after ownership changed")
+		}
+	}
+	bus.actions <- ActionQuit
+	if err := <-result; err != nil || ctx.Err() != nil {
+		t.Fatalf("shutdown: %v %v", err, ctx.Err())
+	}
+	ctrl.mu.Lock()
+	defer ctrl.mu.Unlock()
+	if ctrl.attempts != 0 {
+		t.Fatal("started over active owner")
 	}
 }

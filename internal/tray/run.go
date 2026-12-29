@@ -72,17 +72,16 @@ func Run(ctx context.Context, opts Options, deps Dependencies) (err error) {
 	if err != nil {
 		return trayFailed("session bus unavailable or tray already running", err)
 	}
-	var controller Controller
-	var workers sync.WaitGroup
-	var timer daemon.Timer
+	r := &trayLoop{bus: bus, opts: opts, deps: deps, current: Sample{Status: report},
+		requests: make(chan struct{}, 1), observed: make(chan observation, 1), controlDone: make(chan error, 1)}
 	defer func() {
 		cancel()
-		if timer != nil {
-			timer.Stop()
+		if r.timer != nil {
+			r.timer.Stop()
 		}
-		workers.Wait()
-		if controller != nil {
-			if closeErr := controller.Close(); closeErr != nil {
+		r.workers.Wait()
+		if r.controller != nil {
+			if closeErr := r.controller.Close(); closeErr != nil {
 				err = errors.Join(err, trayFailed("service cleanup failed", closeErr))
 			}
 		}
@@ -90,193 +89,222 @@ func Run(ctx context.Context, opts Options, deps Dependencies) (err error) {
 			err = errors.Join(err, trayFailed("bus cleanup failed", closeErr))
 		}
 	}()
-	service := ServiceState{}
-	if opts.ServiceInstance != "" {
-		controller, err = deps.OpenService(life, opts)
-		if err != nil {
-			controller = nil
-			service = ServiceState{Unit: "groved@" + opts.ServiceInstance + ".service", Phase: "unavailable", Reason: "service monitoring unavailable"}
-			err = nil
-		} else {
-			service, _ = controller.Observe(life)
-		}
-	}
+	r.openService(life)
 	if ctx.Err() != nil {
 		return nil
 	}
-	memory := Memory{}
-	current := Sample{Status: report}
-	var view View
-	controlActive := false
-	controlError := ""
-	publish := func() error {
-		display := service
-		if controlActive {
-			display.CanStart = false
-			display.CanStop = false
-		}
-		if controlError != "" {
-			display.Reason = controlError
-		}
-		memory, view = Reduce(memory, current, display, opts)
-		if err := bus.Publish(view); err != nil {
-			return trayFailed("status publication failed", err)
-		}
-		return nil
-	}
-	if err := publish(); err != nil {
+	if err := r.publish(); err != nil {
 		return err
 	}
-	type observation struct {
-		sample  Sample
-		service ServiceState
+	r.workers.Add(1)
+	go r.inspect(life)
+	r.resetTimer()
+	return r.loop(life)
+}
+
+type observation struct {
+	sample  Sample
+	service ServiceState
+}
+
+type trayLoop struct {
+	bus           TrayBus
+	opts          Options
+	deps          Dependencies
+	controller    Controller
+	workers       sync.WaitGroup
+	timer         daemon.Timer
+	current       Sample
+	memory        Memory
+	view          View
+	service       ServiceState
+	pending       Action
+	controlActive bool
+	controlError  string
+	requests      chan struct{}
+	observed      chan observation
+	controlDone   chan error
+}
+
+func (r *trayLoop) openService(ctx context.Context) {
+	if r.opts.ServiceInstance == "" {
+		return
 	}
-	requests := make(chan struct{}, 1)
-	observed := make(chan observation, 1)
-	controlDone := make(chan error, 1)
-	requestRefresh := func() {
-		select {
-		case requests <- struct{}{}:
-		default:
-		}
+	controller, err := r.deps.OpenService(ctx, r.opts)
+	if err != nil {
+		r.service = ServiceState{Unit: "groved@" + r.opts.ServiceInstance + ".service", Phase: "unavailable", Reason: "service monitoring unavailable"}
+		return
 	}
-	workers.Add(1)
-	go func() {
-		defer workers.Done()
-		for {
-			select {
-			case <-life.Done():
-				return
-			case <-requests:
-				report, err := deps.Inspect(life, opts.ProfileDir)
-				result := observation{sample: Sample{Status: report, Err: err}}
-				if controller != nil {
-					result.service, _ = controller.Observe(life)
-				}
-				select {
-				case observed <- result:
-				case <-life.Done():
-					return
-				}
-			}
-		}
-	}()
-	resetTimer := func() {
-		if timer != nil {
-			timer.Stop()
-		}
-		timer = deps.Clock.NewTimer(2 * time.Second)
+	r.controller = controller
+	r.service, _ = controller.Observe(ctx)
+}
+
+func (r *trayLoop) publish() error {
+	display := r.service
+	if r.controlActive {
+		display.CanStart = false
+		display.CanStop = false
 	}
-	resetTimer()
-	pending := ActionNone
-	enabled := func(action Action) bool {
-		for _, row := range view.Rows {
-			if row.Action == action && row.Enabled {
-				return true
-			}
-		}
-		return false
+	if r.controlError != "" {
+		display.Reason = r.controlError
 	}
+	r.memory, r.view = Reduce(r.memory, r.current, display, r.opts)
+	if err := r.bus.Publish(r.view); err != nil {
+		return trayFailed("status publication failed", err)
+	}
+	return nil
+}
+
+func (r *trayLoop) requestRefresh() {
+	select {
+	case r.requests <- struct{}{}:
+	default:
+	}
+}
+
+func (r *trayLoop) inspect(ctx context.Context) {
+	defer r.workers.Done()
 	for {
-		if ctx.Err() != nil {
-			return nil
+		select {
+		case <-ctx.Done():
+			return
+		case <-r.requests:
+			report, err := r.deps.Inspect(ctx, r.opts.ProfileDir)
+			result := observation{sample: Sample{Status: report, Err: err}}
+			if r.controller != nil {
+				result.service, _ = r.controller.Observe(ctx)
+			}
+			select {
+			case r.observed <- result:
+			case <-ctx.Done():
+				return
+			}
 		}
+	}
+}
+
+func (r *trayLoop) resetTimer() {
+	if r.timer != nil {
+		r.timer.Stop()
+	}
+	r.timer = r.deps.Clock.NewTimer(2 * time.Second)
+}
+
+func (r *trayLoop) enabled(action Action) bool {
+	for _, row := range r.view.Rows {
+		if row.Action == action && row.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *trayLoop) loop(ctx context.Context) error {
+	for ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-bus.Done():
+		case <-r.bus.Done():
 			if ctx.Err() != nil {
 				return nil
 			}
 			return trayFailed("session bus disconnected", nil)
-		case <-timer.C():
-			requestRefresh()
-		case action := <-bus.Actions():
-			switch action {
-			case ActionQuit:
-				if opts.QuitWindow != nil {
-					opts.QuitWindow()
+		case <-r.timer.C():
+			r.requestRefresh()
+		case action := <-r.bus.Actions():
+			if action == ActionQuit {
+				if r.opts.QuitWindow != nil {
+					r.opts.QuitWindow()
 				}
 				return nil
-			case ActionOpen:
-				if opts.OpenWindow != nil {
-					opts.OpenWindow()
-				}
-			case ActionRefresh:
-				requestRefresh()
-			case ActionPause, ActionResume, ActionSync:
-				if !controlActive && pending == ActionNone && opts.Control != nil && enabled(action) {
-					controlActive = true
-					controlError = ""
-					workers.Add(1)
-					go func() {
-						defer workers.Done()
-						err := opts.Control(life, action)
-						select {
-						case controlDone <- err:
-						case <-life.Done():
-						}
-					}()
-				}
-			case ActionStart, ActionStop:
-				if !controlActive && pending == ActionNone && controller != nil && enabled(action) {
-					pending = action
-					requestRefresh()
-				}
 			}
-		case result := <-observed:
+			r.handleAction(ctx, action)
+		case result := <-r.observed:
 			if ctx.Err() != nil {
 				return nil
 			}
-			current = result.sample
-			if controller != nil {
-				service = result.service
-			}
-			resetTimer()
-			if err := publish(); err != nil {
+			if err := r.applyObservation(ctx, result); err != nil {
 				return err
 			}
-			if pending != ActionNone {
-				action := pending
-				pending = ActionNone
-				if enabled(action) && !controlActive {
-					controlActive = true
-					controlError = ""
-					service.CanStart = false
-					service.CanStop = false
-					service.Phase = "starting"
-					if action == ActionStop {
-						service.Phase = "stopping"
-					}
-					if err := publish(); err != nil {
-						return err
-					}
-					snapshot := current
-					workers.Add(1)
-					go func() {
-						defer workers.Done()
-						err := controller.Request(life, action, snapshot)
-						select {
-						case controlDone <- err:
-						case <-life.Done():
-						}
-					}()
-				}
-			}
-		case controlErr := <-controlDone:
+		case controlErr := <-r.controlDone:
 			if ctx.Err() != nil {
 				return nil
 			}
-			controlActive = false
+			r.controlActive = false
 			if controlErr != nil {
-				controlError = "service action failed or outcome unknown"
+				r.controlError = "service action failed or outcome unknown"
 			}
-			if err := publish(); err != nil {
+			if err := r.publish(); err != nil {
 				return err
 			}
-			requestRefresh()
+			r.requestRefresh()
 		}
 	}
+	return nil
+}
+
+func (r *trayLoop) handleAction(ctx context.Context, action Action) {
+	switch action {
+	case ActionOpen:
+		if r.opts.OpenWindow != nil {
+			r.opts.OpenWindow()
+		}
+	case ActionRefresh:
+		r.requestRefresh()
+	case ActionPause, ActionResume, ActionSync:
+		if !r.controlActive && r.pending == ActionNone && r.opts.Control != nil && r.enabled(action) {
+			r.controlActive = true
+			r.controlError = ""
+			r.runControl(ctx, func() error { return r.opts.Control(ctx, action) })
+		}
+	case ActionStart, ActionStop:
+		if !r.controlActive && r.pending == ActionNone && r.controller != nil && r.enabled(action) {
+			r.pending = action
+			r.requestRefresh()
+		}
+	}
+}
+
+func (r *trayLoop) applyObservation(ctx context.Context, result observation) error {
+	r.current = result.sample
+	if r.controller != nil {
+		r.service = result.service
+	}
+	r.resetTimer()
+	if err := r.publish(); err != nil {
+		return err
+	}
+	action := r.pending
+	r.pending = ActionNone
+	if action == ActionNone || !r.enabled(action) || r.controlActive {
+		return nil
+	}
+	r.controlActive = true
+	r.controlError = ""
+	r.service.CanStart = false
+	r.service.CanStop = false
+	r.service.Phase = "starting"
+	if action == ActionStop {
+		r.service.Phase = "stopping"
+	}
+	if err := r.publish(); err != nil {
+		return err
+	}
+	snapshot := r.current
+	r.runControl(ctx, func() error { return r.controller.Request(ctx, action, snapshot) })
+	return nil
+}
+
+func (r *trayLoop) runControl(ctx context.Context, run func() error) {
+	r.workers.Add(1)
+	go func() {
+		defer r.workers.Done()
+		err := run()
+		select {
+		case r.controlDone <- err:
+		case <-ctx.Done():
+		}
+	}()
 }
 
 type trayClock struct{}
