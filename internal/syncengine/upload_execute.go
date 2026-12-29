@@ -50,10 +50,12 @@ func (e *executor) recordConflict(ctx context.Context, op Operation) error {
 	conflict.CloudRevisionID = conflict.RemoteRevisionID
 	conflict.CloudMD5 = conflict.RemoteMD5
 	conflict.CloudSize = conflict.RemoteSize
+	conflict = normalizeConflict(conflict)
 	conflict.ID = conflictID(conflict)
 	*op.Conflict = conflict
-	e.state.Conflicts = append(e.state.Conflicts, conflict)
-	return e.save()
+	next := *e.state
+	next.Conflicts = append(next.Conflicts, conflict)
+	return e.persist(next)
 }
 
 func (e *executor) recordDeletionConflict(conflict Conflict) error {
@@ -708,13 +710,7 @@ func findConflict(conflicts []Conflict, id string) *Conflict {
 
 func (e *executor) forgetConflict(ctx context.Context, conflict Conflict) error {
 	next := *e.state
-	filtered := next.Conflicts[:0]
-	for _, current := range next.Conflicts {
-		if current.ID != conflict.ID {
-			filtered = append(filtered, current)
-		}
-	}
-	next.Conflicts = filtered
+	next.Conflicts = withoutConflict(next.Conflicts, conflict.ID)
 	if err := e.persist(next); err != nil {
 		return err
 	}

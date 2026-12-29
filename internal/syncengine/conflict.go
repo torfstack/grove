@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -51,6 +52,7 @@ func conflictID(c Conflict) string {
 
 func normalizeConflict(c Conflict) Conflict {
 	if c.CandidateSetVersion == 1 && len(c.CloudCandidates) > 1 {
+		c.CloudCandidates = slices.Clone(c.CloudCandidates)
 		sort.Slice(c.CloudCandidates, func(i, j int) bool {
 			return cloudCandidateLess(c.CloudCandidates[i], c.CloudCandidates[j])
 		})
@@ -78,6 +80,7 @@ func normalizeConflict(c Conflict) Conflict {
 }
 
 func normalizeConflicts(conflicts []Conflict) []Conflict {
+	conflicts = slices.Clone(conflicts)
 	for i := range conflicts {
 		conflicts[i] = normalizeConflict(conflicts[i])
 	}

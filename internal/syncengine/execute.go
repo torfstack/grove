@@ -164,8 +164,9 @@ func (e *executor) populate(ctx context.Context, op Operation) error {
 		}
 		p.TempPath = filepath.Join(filepath.Dir(entry.Path), ".grove-download-"+id)
 	}
-	e.state.Pending = p
-	if err := e.save(); err != nil {
+	next := *e.state
+	next.Pending = p
+	if err := e.persist(next); err != nil {
 		return err
 	}
 	if op.Kind == OpMkdir {
@@ -188,10 +189,12 @@ func (e *executor) publishDownload(ctx context.Context, entry Entry, p *Pending)
 	if err != nil {
 		return err
 	}
-	p = e.state.Pending
-	p.VerifiedSHA256 = hash
-	p.Phase = "verified"
-	if err = e.save(); err != nil {
+	next := *e.state
+	verified := *next.Pending
+	verified.VerifiedSHA256 = hash
+	verified.Phase = "verified"
+	next.Pending = &verified
+	if err = e.persist(next); err != nil {
 		return err
 	}
 	if err = rootPath(e.root, entry.Path); err != nil {
@@ -203,7 +206,7 @@ func (e *executor) publishDownload(ctx context.Context, entry Entry, p *Pending)
 	if err = e.parentSync(entry.Path); err != nil {
 		return err
 	}
-	return e.finish(entry, p.VerifiedSHA256)
+	return e.finish(entry, hash)
 
 }
 

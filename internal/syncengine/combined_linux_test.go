@@ -206,6 +206,9 @@ func TestNamedDownloadSaveBoundary(t *testing.T) {
 					t.Fatal(err)
 				}
 				reopened := interruptSave(t, e, visible, target, func() error { return e.populate(t.Context(), ops[0]) })
+				if target == 1 && e.state.Pending != nil || target == 3 && e.state.Pending.Phase != "downloading" {
+					t.Fatal("failed save changed pending phase")
+				}
 				committed := target - 1
 				if visible {
 					committed++
@@ -248,6 +251,24 @@ func TestDeferredFlushSaveBoundary(t *testing.T) {
 			}
 			if _, err := e.root.Stat("b"); !errors.Is(err, os.ErrNotExist) {
 				t.Fatal("published successor after failed flush")
+			}
+		})
+	}
+}
+
+func TestPendingRecoverySaveBoundary(t *testing.T) {
+	for _, visible := range []bool{false, true} {
+		t.Run(fmt.Sprint(visible), func(t *testing.T) {
+			e, ops := combinedFixture(t, t.TempDir())
+			entry := ops[0].Entry
+			pending := &Pending{Entry: entry, Phase: "intent", TempPath: ".grove-download-temp"}
+			e.state.Pending = pending
+			if err := e.save(); err != nil {
+				t.Fatal(err)
+			}
+			reopened := interruptSave(t, e, visible, 1, func() error { return e.recover(t.Context(), Snapshot{Entries: []Entry{entry}}) })
+			if e.state.Pending != pending || (reopened.Pending == nil) != visible {
+				t.Fatal("lost prior pending record")
 			}
 		})
 	}
