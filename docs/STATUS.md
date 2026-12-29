@@ -16,7 +16,9 @@
 
 [Execution](https://github.com/torfstack/grove/issues/112) brings five more functions within the limits. Tests check that intent is durable before publication and that a mismatched remote identity cannot clear trash recovery.
 
-[Recovery and orchestration](https://github.com/torfstack/grove/issues/113) brings 12 more functions within the limits. Move recovery now keeps the journal and prior baseline if the destination disappears before the final check. Tests also cover lock release after a failed profile commit. Next, verify daemon scheduling and cancellation.
+[Recovery and orchestration](https://github.com/torfstack/grove/issues/113) brings 12 more functions within the limits. Move recovery now keeps the journal and prior baseline if the destination disappears before the final check. Tests also cover lock release after a failed profile commit.
+
+[Daemon scheduling](https://github.com/torfstack/grove/issues/115) brings four more functions within the limits. Tests exercise startup, timer and watcher behavior with cancellation and job cleanup. Next, separate authorization and Drive request handling.
 
 ## Coding guidelines and enforcement
 
