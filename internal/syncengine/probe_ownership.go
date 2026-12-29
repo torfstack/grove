@@ -30,10 +30,7 @@ func createProbe(root *os.Root, state *State, path, kind string, save func() err
 	if err != nil {
 		return err
 	}
-	if state.ProbeIdentities == nil {
-		state.ProbeIdentities = map[string]FileIdentity{}
-	}
-	state.ProbeIdentities[path] = identity
+	state.recordProbe(path, identity)
 	if err = save(); err != nil {
 		if checkErr := checkProbe(root, state, path, kind); checkErr != nil {
 			return errors.Join(err, checkErr)
@@ -66,4 +63,14 @@ func checkProbe(root *os.Root, state *State, path, kind string) error {
 		return errors.New("validation probe ownership is unconfirmed")
 	}
 	return nil
+}
+
+func (s *State) recordProbe(path string, id FileIdentity) {
+	if s.ProbeIdentities == nil {
+		s.ProbeIdentities = map[string]FileIdentity{}
+	}
+	s.ProbeIdentities[path] = id
+	if s.probeChanges != nil {
+		s.probeChanges[path] = id
+	}
 }

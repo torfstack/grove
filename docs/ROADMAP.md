@@ -4,7 +4,7 @@ The [Linux private beta](https://torfstack.atlassian.net/browse/GROV-33) starts 
 
 [GROV-35](spec/000050-google-documents-design.md) adds local browser links and optional snapshots of owned Docs, Sheets and Slides. [GROV-34](spec/000051-file-managers-design.md) adds optional Nautilus and Dolphin integration on Debian 13. [Issue 83](https://github.com/torfstack/grove/issues/83) extends the optional packages to Ubuntu 24.04, Fedora 45 and Arch Linux.
 
-The [initial verification work](spec/000052-verified-reads-design.md) overlaps small downloads and their metadata checks. [Large-tree measurements](TESTBED.md#initial-read-scaling) identify repeated profile serialization as the next local performance problem.
+The [initial verification work](spec/000052-verified-reads-design.md) overlaps small downloads and their metadata checks. [Initial checkpoints](spec/000053-initial-state-design.md) reduce repeated profile serialization during [large-tree downloads](TESTBED.md#initial-read-scaling).
 
 Milestones are ordered proposals; detailed implementation plans come before code.
 

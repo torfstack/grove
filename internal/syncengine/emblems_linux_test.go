@@ -126,3 +126,18 @@ func TestFileManagerGuest(t *testing.T) {
 	}
 	t.Fatal("fixture timeout")
 }
+
+func TestFileIndexInitialCheckpoint(t *testing.T) {
+	opts, registry, _, path := interruptedInitial(t)
+	s := testProfileState(t, opts)
+	idx := ReadFileIndex(opts.ProfileDir, registry, s.Binding)
+	if idx == nil || idx.ready || len(idx.completed) != 67 {
+		t.Fatal("inconsistent partial file index")
+	}
+	if err := os.Truncate(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	if ReadFileIndex(opts.ProfileDir, registry, s.Binding) != nil {
+		t.Fatal("indexed damaged history")
+	}
+}

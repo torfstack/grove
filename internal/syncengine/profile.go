@@ -53,8 +53,8 @@ func existingProfile(ctx context.Context, dir string) (Options, State, *privatef
 			_ = lock.Close()
 		}
 	}()
-	var state State
-	if err := privatefs.ReadJSON(filepath.Join(profile, "state.json"), &state); err != nil {
+	state, err := readState(profile)
+	if err != nil {
 		return Options{}, State{}, nil, err
 	}
 	opts, err := canonicalOptions(Options{ProfileDir: profile, RemoteRoot: state.Binding.RemoteRoot, LocalDir: state.Binding.LocalDir, TokenFile: state.Binding.TokenFile})

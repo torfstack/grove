@@ -949,7 +949,20 @@ Run the flat 1 KiB file workload with the real Drive client and an in-memory HTT
 mise exec -- go test -exec 'env TMPDIR=/dev/shm' -run '^$' -bench '^BenchmarkInitialReads$' -benchtime=1x -timeout 30m ./internal/syncengine
 ```
 
-On 2026-12-29 the 16-file default took 1.198 s for 1,000 files and 101.116 s for 10,000 files on the same host as the baseline above. Cumulative allocations were 712 MB and 72.39 GB respectively. In a separate three-iteration 1,000-file CPU profile, saving profile state accounted for 80.5% of samples including JSON serialization. Each journal transition rewrites the growing baseline. Improving that cost needs separate interruption and recovery testing.
+On 2026-12-29 the 16-file default took 1.198 s for 1,000 files and 101.116 s for 10,000 files on the same host as the baseline above. Cumulative allocations were 712 MB and 72.39 GB respectively. In a separate three-iteration 1,000-file CPU profile, saving profile state accounted for 80.5% of samples including JSON serialization. Each journal transition rewrote the growing baseline.
+
+With [initial checkpoints](decisions/0047-initial-checkpoints.md), five repetitions of the same benchmark on the same host gave these medians. Add `-count=5` to reproduce. The earlier baseline is a single sample.
+
+| Files | Earlier time | Checkpoint time | Earlier allocation | Checkpoint allocation |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 1.198 s | 0.146 s | 712 MB | 72.7 MB |
+| 10,000 | 101.116 s | 1.306 s | 72.39 GB | 732.4 MB |
+
+The five 10,000-file runs ranged from 1.284 to 1.318 s. Allocation is cumulative. These timings isolate local work on tmpfs with simulated Drive responses and exclude live network and physical disk latency.
+
+Run `mise exec -- go test -race -run '^Test(InitialState|InitialProbe|FileIndexInitial|PublicationCrash|DiskFullMidDownload)' ./internal/syncengine` on Linux. Child exits after syncing a block and after publishing its reference must recover exactly the previous and new counts respectively. The other cases check partial appends, blocked writes, missing or corrupt history, profile inspection, file manager reads, probe ownership, and final compaction.
+
+A separate dedicated 101-file Drive run with checkpoints took 11.614 s for initial population. It made 2 list, 123 metadata and 101 media requests. This is slower than the earlier 8.858 s sample at the same concurrency, with 21 extra metadata requests. The counters include retries and freshness checks and do not distinguish them. The offline improvement does not establish a live speedup.
 
 ## Live Drive performance
 

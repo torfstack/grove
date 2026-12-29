@@ -179,3 +179,52 @@ func TestPublicationCrash(t *testing.T) {
 		})
 	}
 }
+
+func TestInitialStateCrash(t *testing.T) {
+	if phase := os.Getenv("GROVE_TEST_INITIAL_COMMIT"); phase != "" {
+		if err := os.Mkdir("profile", 0700); err != nil {
+			t.Fatal(err)
+		}
+		w := initialWriter{profile: "profile"}
+		if err := w.save(folderHistory(initialBlock)); err != nil {
+			t.Fatal(err)
+		}
+		next := folderHistory(2 * initialBlock)
+		if err := w.appendChanges(next); err != nil {
+			t.Fatal(err)
+		}
+		if phase == "published" {
+			if err := w.save(next); err != nil {
+				t.Fatal(err)
+			}
+		}
+		os.Exit(73)
+	}
+	for phase, want := range map[string]int{"appended": initialBlock, "published": 2 * initialBlock} {
+		t.Run(phase, func(t *testing.T) {
+			exe, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestInitialStateCrash$")
+			cmd.Dir = t.TempDir()
+			cmd.Env = append(os.Environ(), "GROVE_TEST_INITIAL_COMMIT="+phase)
+			output, err := cmd.CombinedOutput()
+			if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 73 {
+				t.Fatalf("crash point missed: %v %s", err, output)
+			}
+			profile := filepath.Join(cmd.Dir, "profile")
+			s, err := loadState(profile, Binding{})
+			if err != nil || len(s.Completed) != want {
+				t.Fatalf("recovered %d, want %d: %v", len(s.Completed), want, err)
+			}
+			s.PopulationComplete = true
+			if err := saveState(profile, s); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(s.source.path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("obsolete history was not removed")
+			}
+		})
+	}
+}

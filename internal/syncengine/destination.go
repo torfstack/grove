@@ -262,7 +262,7 @@ func probeDestinationWithLink(root *os.Root, snapshot Snapshot, state *State, sa
 		err := createProbe(root, state, sourcePath, "file", save)
 		if err == nil {
 			targetPath := filepath.Join(state.ProbePath, target)
-			state.ProbeIdentities[targetPath] = state.ProbeIdentities[sourcePath]
+			state.recordProbe(targetPath, state.ProbeIdentities[sourcePath])
 			err = save()
 			if err == nil {
 				err = link(sourcePath, targetPath)
@@ -304,7 +304,7 @@ func probeNames(root *os.Root, state *State, entries []Entry, save func() error,
 			continue
 		}
 		for _, path := range group[1:] {
-			state.ProbeIdentities[path] = state.ProbeIdentities[source]
+			state.recordProbe(path, state.ProbeIdentities[source])
 		}
 		if err := save(); err != nil {
 			return err

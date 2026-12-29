@@ -36,8 +36,8 @@ func ReadFileIndex(profile, registry string, binding Binding) *FileIndex {
 	if !found {
 		return nil
 	}
-	var state State
-	if privatefs.ReadJSON(filepath.Join(profile, "state.json"), &state) != nil {
+	state, err := readState(profile)
+	if err != nil {
 		return nil
 	}
 	if _, err := validateState(state, binding); err != nil {
