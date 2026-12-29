@@ -20,11 +20,13 @@
 
 [Daemon scheduling](https://github.com/torfstack/grove/issues/115) brings four more functions within the limits. Tests exercise startup, timer and watcher behavior with cancellation and job cleanup.
 
-[OAuth and Drive request handling](https://github.com/torfstack/grove/issues/117) brings the last two functions within the limits. Tests check that invalid callbacks leave sign-in pending and Drive closes rejected responses before retrying reads. Next, audit the complete inventory before changing enforcement.
+[OAuth and Drive request handling](https://github.com/torfstack/grove/issues/117) brings the last two functions within the limits. Tests check that invalid callbacks leave sign-in pending and Drive closes rejected responses before retrying reads.
+
+[The final audit](decisions/0053-maintainability-limits.md) accounts for all 65 functions. Both builds fell from 156 production findings to zero. [Issue 118](https://github.com/torfstack/grove/issues/118) replaces the production comparison with direct checks. Test diagnostics and coverage remain advisory. Next, expand failure tests for upload recovery and desktop services.
 
 ## Coding guidelines and enforcement
 
-[Issue 99](https://github.com/torfstack/grove/issues/99) covers the [contributor guide](CODING.md), [lint audit](decisions/0051-coding-checks.md) and CI checks for default and Linux desktop builds. Run `mise run lint` and, with native Linux dependencies, `mise run lint-desktop`. [Issue 101](https://github.com/torfstack/grove/issues/101) adds [coverage and maintainability reports](CODING.md#coverage-and-maintainability), targeted Go checks and ESLint. The first refactors simplify fixture dispatch, daemon configuration and conflict restoration. The [baseline and follow-ups](decisions/0052-maintainability.md) identify journal validation as a high-risk follow-up.
+[Issue 99](https://github.com/torfstack/grove/issues/99) covers the [contributor guide](CODING.md), [lint audit](decisions/0051-coding-checks.md) and CI checks for default and Linux desktop builds. Run `mise run lint` and, with native Linux dependencies, `mise run lint-desktop`. [Issue 101](https://github.com/torfstack/grove/issues/101) adds [coverage and maintainability reports](CODING.md#coverage-and-maintainability), targeted Go checks and ESLint. The first refactors simplify fixture dispatch, daemon configuration and conflict restoration. The [original baseline](decisions/0052-maintainability.md) explains the initial thresholds.
 
 ## Initial Drive latency
 

@@ -42,8 +42,8 @@ Run `mise run coverage` for offline Go tests. On Linux with Wails development pa
 
 CI compares both profiles against fresh runs of the base and publishes statement-weighted package totals, percentage point changes and functions with zero coverage in the job summary. Local coverage skips the comparison by default. To reproduce it, set `GROVE_QUALITY_BASE` to a full commit SHA before running the tasks. An unavailable delta appears as `n/a`. Investigate losses against the changed paths and check the extracted helpers. A percentage alone cannot verify crash safety.
 
-Run `mise run metrics` and, with Linux dependencies, `mise run metrics-desktop`. These use Python 3.12 or newer and the same pinned analyzer on both revisions. The local base defaults to the merge base with `origin/main`. Fetch main before comparing. CI uses the PR target SHA or the pre-push SHA. See the [decision and baseline](decisions/0052-maintainability.md).
+Run `mise run metrics` and, with Linux dependencies, `mise run metrics-desktop`. Both commands use Python 3.12 or newer and the pinned golangci-lint on the current checkout. They work without Git history. See the [audit and enforcement decision](decisions/0053-maintainability-limits.md).
 
 - Keep production functions at or below 25 cognitive complexity, 80 lines and 50 statements. Keep nested conditional complexity below 6 and avoid duplicate blocks at the 150-token threshold.
-- Existing excesses can shrink. CI rejects new or larger ones per file, receiver, function and metric. Multiple nested findings are compared from worst to least within the function. Moving or renaming an over-limit function requires addressing its excess. Once merged, the improved revision becomes the next baseline. There is no allowance file to refresh.
-- Test metrics are advisory. Preserve readable scenarios and failure assertions. For substantial edits to an over-limit function, improve the offending code and document remaining risks. Never weaken limits or tests to make a change pass.
+- Every production finding fails CI, including findings in new helpers. Use the reported path and line to locate the code. Extract responsibilities that can be named and tested independently.
+- Test metrics are advisory. Preserve readable scenarios and failure assertions. Never weaken limits or tests to make a change pass.

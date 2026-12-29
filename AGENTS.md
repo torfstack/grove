@@ -47,8 +47,8 @@ Follow the [coding and review guide](docs/CODING.md).
   Keep `.golangci.yml`'s linter list explicit; preserve gofmt as the formatter.
   Check errors that affect behavior; explicitly discard only best-effort errors.
 - Run `mise run metrics` for Go changes and `mise run metrics-desktop` for the
-  Linux desktop. Substantial edits to an over-limit function must reduce its
-  violations. Extract meaningful responsibilities, never split code just for a score.
+  Linux desktop. Both checks reject every production violation. Test diagnostics
+  are advisory. Extract meaningful responsibilities. Never split code just for a score.
 - Preserve behavioral tests and assertions. Never weaken a quality gate to land
   a feature. Changes to thresholds, baselines, exclusions or check selection need
   a separately scoped review. Justify any suppression at the affected statement.

@@ -1,4 +1,4 @@
-// Compare production findings by declaration, independent of source line shifts.
+// Check production maintainability and report test diagnostics separately.
 package main
 
 import (
@@ -69,7 +69,9 @@ func collect(root string, issues []issue) (scores, error) {
 			continue
 		}
 		if item.FromLinter == "dupl" {
-			return nil, fmt.Errorf("%s:%d duplicate production block: %s", item.Pos.Filename, item.Pos.Line, item.Text)
+			name := item.Pos.Filename + " " + item.Text
+			result[name] = append(result[name], finding{kind: "duplication", line: item.Pos.Line})
+			continue
 		}
 		name, lines, err := declaration(root, item)
 		if err != nil {
@@ -98,52 +100,25 @@ func metric(item issue) (string, int, error) {
 	return "", 0, fmt.Errorf("unexpected %s diagnostic: %s", item.FromLinter, item.Text)
 }
 
-func ranked(items []finding) map[string][]finding {
-	groups := map[string][]finding{}
-	for _, v := range items {
-		groups[v.kind] = append(groups[v.kind], v)
-	}
-	for _, group := range groups {
-		slices.SortFunc(group, func(a, b finding) int { return cmp.Compare(b.value, a.value) })
-	}
-	return groups
-}
-
-func regressions(before, after scores) []string {
+func violations(current scores) []string {
 	var failures []string
-	for name, items := range after {
-		prior := ranked(before[name])
-		for kind, group := range ranked(items) {
-			for i, v := range group {
-				old := "within limit"
-				if i < len(prior[kind]) {
-					if v.value <= prior[kind][i].value {
-						continue
-					}
-					old = strconv.Itoa(prior[kind][i].value)
-				}
-				failures = append(failures, fmt.Sprintf("%s (line %d): %s %s -> %d", name, v.line, kind, old, v.value))
+	for name, items := range current {
+		for _, v := range items {
+			detail := v.kind
+			if v.kind != "duplication" {
+				detail += " " + strconv.Itoa(v.value)
 			}
+			failures = append(failures, fmt.Sprintf("%s (line %d): %s", name, v.line, detail))
 		}
 	}
 	slices.Sort(failures)
 	return failures
 }
 
-func measure(root, tags string) (scores, int, error) {
-	config, err := filepath.Abs(".golangci-metrics.yml")
-	if err != nil {
-		return nil, 0, err
-	}
-	cmd := exec.Command("golangci-lint", "run", "-c", config, "--build-tags="+tags,
+func measure(tags string) (scores, int, error) {
+	cmd := exec.Command("golangci-lint", "run", "-c", ".golangci-metrics.yml", "--build-tags="+tags,
 		"--issues-exit-code=0", "--show-stats=false", "--output.json.path=stdout",
-		"--output.text.path=/dev/null", "./...")
-	if _, err := os.Stat(filepath.Join(root, ".github/metrics")); err == nil {
-		cmd.Args = append(cmd.Args, "./.github/metrics")
-	} else if !os.IsNotExist(err) {
-		return nil, 0, err
-	}
-	cmd.Dir = root
+		"--output.text.path=/dev/null", "./...", "./.github/metrics")
 	cmd.Stderr = os.Stderr
 	output, err := cmd.Output()
 	if err != nil {
@@ -159,7 +134,7 @@ func measure(root, tags string) (scores, int, error) {
 			tests++
 		}
 	}
-	result, err := collect(root, report.Issues)
+	result, err := collect(".", report.Issues)
 	return result, tests, err
 }
 
@@ -173,35 +148,31 @@ func count(s scores) map[string]int {
 	return totals
 }
 
-func run(base, tags string) error {
-	before, oldTests, err := measure(base, tags)
+func run(tags string) error {
+	current, tests, err := measure(tags)
 	if err != nil {
 		return err
 	}
-	after, tests, err := measure(".", tags)
-	if err != nil {
-		return err
-	}
-	old, current := count(before), count(after)
+	totals := count(current)
 	fmt.Printf("### Maintainability (%s)\n\n", cmp.Or(tags, "default"))
-	fmt.Println("| Violations | Base | Current |")
-	fmt.Println("| --- | ---: | ---: |")
+	fmt.Println("| Violations | Current |")
+	fmt.Println("| --- | ---: |")
 	for _, kind := range []string{"complexity", "lines", "statements", "nesting", "duplication"} {
-		fmt.Printf("| %s | %d | %d |\n", kind, old[kind], current[kind])
+		fmt.Printf("| %s | %d |\n", kind, totals[kind])
 	}
-	fmt.Printf("| Test diagnostics (advisory) | %d | %d |\n\n", oldTests, tests)
-	if problems := regressions(before, after); len(problems) > 0 {
-		return fmt.Errorf("production regressions:\n%s", strings.Join(problems, "\n"))
+	fmt.Printf("| Test diagnostics (advisory) | %d |\n\n", tests)
+	if problems := violations(current); len(problems) > 0 {
+		return fmt.Errorf("production violations:\n%s", strings.Join(problems, "\n"))
 	}
 	return nil
 }
 
 func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "expected base directory and build tags")
+	if len(os.Args) != 2 {
+		fmt.Fprintln(os.Stderr, "expected build tags")
 		os.Exit(2)
 	}
-	if err := run(os.Args[1], os.Args[2]); err != nil {
+	if err := run(os.Args[1]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

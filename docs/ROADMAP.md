@@ -6,7 +6,7 @@ The [Linux private beta](https://torfstack.atlassian.net/browse/GROV-33) starts 
 
 The [initial verification work](spec/000052-verified-reads-design.md) overlaps small downloads and their metadata checks. [Initial checkpoints](spec/000053-initial-state-design.md) reduce repeated profile serialization during [large-tree downloads](TESTBED.md#initial-read-scaling). [Drive verification after stalls](spec/000054-drive-latency-design.md) reduces repeated metadata reads during slow media transfers. [Anonymous staging](spec/000056-anonymous-download-design.md) reduces durable writes for small initial downloads on supported Linux filesystems. [Combined journal saves](spec/000057-combined-journal-design.md) share one durable update between adjacent ready downloads.
 
-[GROV-56](https://torfstack.atlassian.net/browse/GROV-56) tracks the [maintainability baseline](decisions/0052-maintainability.md). Start with commands and fixtures, then desktop and tray. Continue through journal validation, planning, conflicts, transfers, recovery, scheduling and authentication. Audit both production builds before replacing comparative checks with unconditional limits. Coverage goals of 85% overall and 90% in the sync engine remain advisory.
+[GROV-56](https://torfstack.atlassian.net/browse/GROV-56) brought all 65 flagged functions within the limits and introduced [direct checks](decisions/0053-maintainability-limits.md). Prioritize upload recovery and desktop service failure tests toward the advisory coverage goals of 85% overall and 90% in the sync engine.
 
 Milestones are ordered proposals; detailed implementation plans come before code.
 

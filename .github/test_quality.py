@@ -7,6 +7,24 @@ from unittest.mock import patch
 import quality
 
 
+class MetricsTest(unittest.TestCase):
+    def test_metrics_use_only_checkout_and_publish_failures(self):
+        for flags, tags, code in [([], "", 0), (["--desktop"], "grove_desktop", 1)]:
+            command = ["go", "run", "./.github/metrics", tags]
+            result = subprocess.CompletedProcess(command, code, stdout="report")
+            with (self.subTest(tags=tags), patch("sys.argv", ["quality.py", "--metrics", *flags]),
+                  patch("quality.archive") as archive, patch("quality.publish") as publish,
+                  patch("subprocess.run", return_value=result) as run):
+                if code:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        quality.main()
+                else:
+                    quality.main()
+                archive.assert_not_called()
+                run.assert_called_once_with(command, stdout=subprocess.PIPE, text=True)
+                publish.assert_called_once_with("report")
+
+
 class CoverageTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

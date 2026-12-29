@@ -93,7 +93,7 @@ for tool versions and command definitions.
 | `test` | Default Go tests with live gates off |
 | `test-race` | Go tests with the race detector |
 | `coverage`, `coverage-desktop` | [Offline and separate tagged statement coverage](CODING.md#coverage-and-maintainability) |
-| `metrics`, `metrics-desktop` | Go maintainability changes against the base |
+| `metrics`, `metrics-desktop` | Production Go limits and advisory test diagnostics |
 | `test-ci` | Coverage reporting, metric comparisons and [Git path and workflow job selection](decisions/0039-workflow-tests.md) |
 | `bench` | [Offline sync performance](#offline-sync-benchmarks) |
 | `test-desktop` | [Linux desktop Go tests with native Wails dependencies](#configured-desktop-sign-in) |
