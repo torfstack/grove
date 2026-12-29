@@ -125,3 +125,23 @@ func TestPendingTransferRecord(t *testing.T) {
 		t.Fatal("pending counts survived completion")
 	}
 }
+
+func TestRemoteRecordRequiresMatchingTimeAndOutcome(t *testing.T) {
+	now := time.Unix(1000, 0).UTC()
+	for _, tc := range []struct {
+		interval time.Duration
+		outcome  string
+		stamp    *time.Time
+		valid    bool
+	}{
+		{0, "", nil, true}, {0, "completed", &now, false},
+		{time.Second, "never", nil, false}, {10 * time.Second, "never", &now, false},
+		{10 * time.Second, "never", nil, true}, {10 * time.Second, "failed", nil, false},
+		{10 * time.Second, "busy", &now, true}, {10 * time.Second, "unknown", &now, false},
+	} {
+		r := Record{Version: 1, SessionID: "session", Mode: ModeDownload, Interval: time.Minute, Phase: "starting", Outcome: "never", UpdatedAt: now, RemotePollInterval: tc.interval, RemoteOutcome: tc.outcome, RemoteCheckedAt: tc.stamp}
+		if validRecord(r) != tc.valid {
+			t.Errorf("record %+v, want valid %t", r, tc.valid)
+		}
+	}
+}
