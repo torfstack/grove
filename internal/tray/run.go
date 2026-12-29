@@ -89,7 +89,16 @@ func Run(ctx context.Context, opts Options, deps Dependencies) (err error) {
 			err = errors.Join(err, trayFailed("bus cleanup failed", closeErr))
 		}
 	}()
-	r.openService(life)
+	err = r.run(life)
+	// Canceling the tray also closes its D-Bus connection during in-flight publications.
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+func (r *trayLoop) run(ctx context.Context) error {
+	r.openService(ctx)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -97,9 +106,9 @@ func Run(ctx context.Context, opts Options, deps Dependencies) (err error) {
 		return err
 	}
 	r.workers.Add(1)
-	go r.inspect(life)
+	go r.inspect(ctx)
 	r.resetTimer()
-	return r.loop(life)
+	return r.loop(ctx)
 }
 
 type observation struct {

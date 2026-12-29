@@ -278,7 +278,7 @@ type canceledBus struct {
 
 func (b *canceledBus) Publish(v View) error {
 	b.once.Do(func() { b.cancel(); close(b.done) })
-	return nil
+	return b.fail
 }
 func TestTrayCanceledBus(t *testing.T) {
 	for i := 0; i < 20; i++ {
@@ -288,6 +288,23 @@ func TestTrayCanceledBus(t *testing.T) {
 		cancel()
 		if err != nil {
 			t.Fatalf("requested shutdown reported as failure: %v", err)
+		}
+	}
+}
+
+func TestTrayPublicationFailureDuringShutdown(t *testing.T) {
+	for _, shutdown := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		bus := newTestTray()
+		bus.fail = errors.New("connection closed")
+		var transport TrayBus = bus
+		if shutdown {
+			transport = &canceledBus{testTray: bus, cancel: cancel}
+		}
+		err := Run(ctx, optionsFixture(t), Dependencies{Inspect: func(context.Context, string) (daemon.StatusReport, error) { return healthy().Status, nil }, OpenBus: func(context.Context, Options) (TrayBus, error) { return transport, nil }})
+		cancel()
+		if (err == nil) != shutdown || !bus.closed.Load() {
+			t.Fatalf("shutdown %t, closed %t, error %v", shutdown, bus.closed.Load(), err)
 		}
 	}
 }
