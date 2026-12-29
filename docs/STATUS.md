@@ -6,7 +6,9 @@
 
 [Fixture cleanup](https://github.com/torfstack/grove/issues/105) brings six more functions within the limits. Fixture coverage rose from 82.0% to 85.4%. Tests exercise changed ownership, foreign descendants on later pages and retry after uncertain writes.
 
-[Desktop and tray cleanup](https://github.com/torfstack/grove/issues/106) brings 12 more functions within the limits. Race tests exercise shutdown and service ownership changes. A cancellation during D-Bus publication now exits cleanly while ordinary publication and cleanup failures remain visible. Linux desktop and UI checks, offline launchd fixtures and portable Darwin CLI and daemon builds passed. The native macOS tray needs a Mac for verification. Next, verify journal phases and persisted state.
+[Desktop and tray cleanup](https://github.com/torfstack/grove/issues/106) brings 12 more functions within the limits. Race tests exercise shutdown and service ownership changes. A cancellation during D-Bus publication now exits cleanly while ordinary publication and cleanup failures remain visible. Linux desktop and UI checks, offline launchd fixtures and portable Darwin CLI and daemon builds passed. The native macOS tray needs a Mac for verification.
+
+[State validation](https://github.com/torfstack/grove/issues/108) brings seven more functions within the limits. Tests reject changed trash revisions, missing upload pins, incorrect checkpoint counts and overlapping moves. Invalid checkpoint history prevents Drive access. Next, separate sync scans and planning decisions.
 
 ## Coding guidelines and enforcement
 
