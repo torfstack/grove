@@ -254,13 +254,18 @@ func TestFailedIntentLeavesDestinationUntouched(t *testing.T) {
 			api := downloader()
 			state := State{}
 			failed := errors.New("intent not saved")
-			ex := executor{root: root, api: api, state: &state, save: func() error { return failed }}
+			ex := executor{root: root, api: api, state: &state, save: func() error {
+				if state.Pending == nil || state.Pending.Phase != "intent" || state.Pending.Entry.Path != "file.txt" {
+					t.Fatal("writer did not receive the expected intent")
+				}
+				return failed
+			}}
 			op := Operation{Kind: kind, Entry: Entry{Path: "file.txt", Remote: api.children[0]}}
 			if err := ex.execute(t.Context(), op); !errors.Is(err, failed) {
 				t.Fatalf("save failure: %v", err)
 			}
 			entries, err := os.ReadDir(root.Name())
-			if err != nil || len(entries) != 0 || api.downloads != 0 || state.Pending == nil || state.Pending.Phase != "intent" {
+			if err != nil || len(entries) != 0 || api.downloads != 0 || state.Pending != nil {
 				t.Fatalf("entries %v downloads %d pending %+v error %v", entries, api.downloads, state.Pending, err)
 			}
 		})

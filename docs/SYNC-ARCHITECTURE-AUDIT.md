@@ -1,5 +1,7 @@
 # Sync architecture audit
 
+Historical baseline. [Decision 0054](decisions/0054-state-commit.md) records the subsequent fixes.
+
 [GROV-107](https://torfstack.atlassian.net/browse/GROV-107) · [Source baseline 5246653](https://github.com/torfstack/grove/tree/5246653) · Linux amd64
 
 **Fix conflict rollback before decomposing the executor.** A rejected save can leave two copies of the same conflict in memory. The package graph is currently clean. Shared mutable state across operations deserves attention first. This audit describes existing behavior and recommends follow-ups. It changes no production code or enforcement policy.

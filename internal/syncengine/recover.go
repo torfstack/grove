@@ -53,8 +53,9 @@ func (e *executor) recover(ctx context.Context, snapshot Snapshot) error {
 	if err = e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.state.Version == 1 && p.Phase != "intent"); err != nil {
 		return err
 	}
-	e.state.Pending = nil
-	return e.save()
+	next := *e.state
+	next.Pending = nil
+	return e.persist(next)
 }
 
 func validatePendingRemote(snapshot Snapshot, p *Pending) error {

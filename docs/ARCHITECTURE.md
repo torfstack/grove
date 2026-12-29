@@ -178,6 +178,8 @@ uploads consume the per-file 200-revision pin quota. Incomplete capture remains
 journaled and pinned; a complete verified candidate set becomes a durable
 conflict available for deliberate resolution.
 
+See the [state commit contract](decisions/0054-state-commit.md) for rollback and restart rules.
+
 After installing a cloud file, Grove saves the new baseline and removes the
 resolved conflict in one state replacement. Saving them separately could leave
 a conflict pointing at an obsolete baseline. Stages are cleaned up only after
