@@ -67,22 +67,29 @@ func LoadConfig(path string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	return fields.config(path)
+}
+
+type configValues map[string]json.RawMessage
+
+func (fields configValues) readString(key string) (string, error) {
+	raw := fields[key]
+	if len(raw) == 0 || raw[0] != '"' {
+		return "", configError(key)
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", configError(key)
+	}
+	return value, nil
+}
+
+func (fields configValues) config(path string) (Config, error) {
 	var version int
 	if err := json.Unmarshal(fields["version"], &version); err != nil || version != 1 {
 		return Config{}, configError("version")
 	}
-	readString := func(key string) (string, error) {
-		raw := fields[key]
-		if len(raw) == 0 || raw[0] != '"' {
-			return "", configError(key)
-		}
-		var value string
-		if err := json.Unmarshal(raw, &value); err != nil {
-			return "", configError(key)
-		}
-		return value, nil
-	}
-	profile, err := readString("profile_dir")
+	profile, err := fields.readString("profile_dir")
 	if err != nil || !filepath.IsAbs(profile) {
 		return Config{}, configError("profile_dir")
 	}
@@ -95,7 +102,7 @@ func LoadConfig(path string) (Config, error) {
 	}
 	var registry string
 	if _, exists := fields["registry_dir"]; exists {
-		registry, err = readString("registry_dir")
+		registry, err = fields.readString("registry_dir")
 		if err != nil || !filepath.IsAbs(registry) {
 			return Config{}, configError("registry_dir")
 		}
@@ -104,79 +111,95 @@ func LoadConfig(path string) (Config, error) {
 			return Config{}, configError("registry_dir")
 		}
 	}
-	mode, err := readString("mode")
+	mode, err := fields.readString("mode")
 	if err != nil || Mode(mode) != ModeDownload && Mode(mode) != ModeTwoWay {
 		return Config{}, configError("mode")
 	}
-	interval := 5 * time.Minute
-	if _, exists := fields["interval"]; exists {
-		text, err := readString("interval")
-		if err != nil {
-			return Config{}, err
-		}
-		interval, err = time.ParseDuration(text)
-		if err != nil || interval < time.Second {
-			return Config{}, configError("interval")
-		}
+	cfg := Config{ConfigPath: path, ProfileDir: profile, RegistryDir: registry, Mode: Mode(mode)}
+	if err := fields.schedule(&cfg); err != nil {
+		return Config{}, err
 	}
-	watch := false
+	if err := fields.desktopOptions(&cfg); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+func (fields configValues) duration(key string, minimum, fallback time.Duration) (time.Duration, error) {
+	if _, ok := fields[key]; !ok {
+		return fallback, nil
+	}
+	text, err := fields.readString(key)
+	if err != nil {
+		return 0, err
+	}
+	value, err := time.ParseDuration(text)
+	if err != nil || value < minimum {
+		return 0, configError(key)
+	}
+	return value, nil
+}
+
+func (fields configValues) schedule(cfg *Config) error {
+	var err error
+	cfg.Interval, err = fields.duration("interval", time.Second, 5*time.Minute)
+	if err != nil {
+		return err
+	}
+
 	if raw, exists := fields["watch_local"]; exists {
 		if string(raw) != "true" && string(raw) != "false" {
-			return Config{}, configError("watch_local")
+			return configError("watch_local")
 		}
-		watch = string(raw) == "true"
+		cfg.WatchLocal = string(raw) == "true"
 	}
-	if watch && !localWatchSupported() {
-		return Config{}, configError("watch_local is unavailable on this platform")
+	if cfg.WatchLocal && !localWatchSupported() {
+		return configError("watch_local is unavailable on this platform")
 	}
-	remoteInterval := time.Duration(0)
-	if _, exists := fields["remote_poll_interval"]; exists {
-		value, readErr := readString("remote_poll_interval")
-		if readErr != nil {
-			return Config{}, readErr
-		}
-		remoteInterval, err = time.ParseDuration(value)
-		if err != nil || remoteInterval < 10*time.Second {
-			return Config{}, configError("remote_poll_interval")
-		}
-	}
+	cfg.RemotePollInterval, err = fields.duration("remote_poll_interval", 10*time.Second, 0)
+	return err
+}
+
+func (fields configValues) desktopOptions(cfg *Config) error {
 	var desktop, paused bool
 	var id uint64
 	if raw, ok := fields["desktop"]; ok {
-		if string(raw) != "true" || watch || remoteInterval != 0 || registry == "" {
-			return Config{}, configError("desktop")
+		if string(raw) != "true" || cfg.WatchLocal || cfg.RemotePollInterval != 0 || cfg.RegistryDir == "" {
+			return configError("desktop")
 		}
 		desktop = true
 	}
 	if raw, ok := fields["paused"]; ok {
 		if !desktop || (string(raw) != "true" && string(raw) != "false") {
-			return Config{}, configError("paused")
+			return configError("paused")
 		}
 		paused = string(raw) == "true"
 	}
 	if raw, ok := fields["request_id"]; ok {
 		if !desktop || string(raw) == "null" || json.Unmarshal(raw, &id) != nil {
-			return Config{}, configError("request_id")
+			return configError("request_id")
 		}
 	}
 	var limits drive.Limits
 	for key, target := range map[string]*int64{"upload_kib_s": &limits.UploadKiB, "download_kib_s": &limits.DownloadKiB} {
 		if raw, ok := fields[key]; ok {
 			if !desktop || string(raw) == "null" || json.Unmarshal(raw, target) != nil || !limits.Valid() {
-				return Config{}, configError(key)
+				return configError(key)
 			}
 		}
 	}
-	return Config{Limits: limits, Desktop: desktop, Paused: paused, RequestID: id, RemotePollInterval: remoteInterval, WatchLocal: watch, ConfigPath: path, ProfileDir: profile, RegistryDir: registry, Mode: Mode(mode), Interval: interval}, nil
+	cfg.Desktop, cfg.Paused = desktop, paused
+	cfg.RequestID, cfg.Limits = id, limits
+	return nil
 }
 
-func configFields(data []byte) (map[string]json.RawMessage, error) {
+func configFields(data []byte) (configValues, error) {
 	d := json.NewDecoder(bytes.NewReader(data))
 	token, err := d.Token()
 	if err != nil || token != json.Delim('{') {
 		return nil, configError("JSON object required")
 	}
-	fields := map[string]json.RawMessage{}
+	fields := configValues{}
 	for d.More() {
 		token, err := d.Token()
 		if err != nil {
