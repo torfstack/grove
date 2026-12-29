@@ -195,3 +195,24 @@ func TestApplyChangesPreservesUncertainUpdate(t *testing.T) {
 		t.Fatalf("updates=%d after resume: %v", api.updates, err)
 	}
 }
+
+func TestApplyChangesMovesAndReplacesContent(t *testing.T) {
+	base, dir, _ := seedFake(t)
+	api := &mutationFake{fakeDrive: base}
+	target := baseline(t)
+	entries := runEntries(Run{Manifest: target.Manifest})
+	for i, e := range target.Manifest.Entries {
+		if e.ID == "empty.bin" {
+			source := entries["hello.txt"]
+			e.Size, e.Payload, e.SHA256 = source.Size, source.Payload, source.SHA256
+			e.Parent = "nested"
+			target.Manifest.Entries[i] = e
+		}
+	}
+	if err := ApplyChanges(context.Background(), api, dir, target); err != nil || api.updates != 1 {
+		t.Fatal("combined fixture move and content change", err)
+	}
+	if _, err := Inspect(context.Background(), api, dir); err != nil {
+		t.Fatal(err)
+	}
+}

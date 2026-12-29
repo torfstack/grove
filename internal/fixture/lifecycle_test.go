@@ -313,3 +313,13 @@ func TestCleanupChecksLaterMembershipPages(t *testing.T) {
 		t.Fatal("missed foreign child on later page", err)
 	}
 }
+
+func TestTrashFixtureFolderRechecksChildren(t *testing.T) {
+	base, _, r := seedFake(t)
+	for _, incomplete := range []bool{false, true} {
+		base.failList = incomplete
+		if err := trashFixtureObject(context.Background(), base, r, r.Objects[0]); err == nil || len(base.trash) != 0 {
+			t.Fatal("unsafe folder removal")
+		}
+	}
+}
