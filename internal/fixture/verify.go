@@ -28,8 +28,12 @@ func VerifyLocal(ctx context.Context, v Verified, localDir string) (Report, erro
 	for _, e := range v.Manifest.Entries {
 		expected[paths[e.ID]] = e
 	}
+	return verifyLocalTree(ctx, localDir, expected)
+}
+
+func verifyLocalTree(ctx context.Context, localDir string, expected map[string]Entry) (Report, error) {
 	report := Report{}
-	err = filepath.WalkDir(localDir, func(path string, d fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(localDir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return errors.New("cannot inspect local fixture")
 		}

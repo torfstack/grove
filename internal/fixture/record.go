@@ -54,19 +54,8 @@ func validateRunObjects(r Run) error {
 			return errors.New("invalid fixture run entries")
 		}
 		logical[o.LogicalID] = true
-		entry, ok := entries[o.LogicalID]
-		if !ok {
-			return errors.New("unrecognized fixture logical identity")
-		}
-		if entry.Parent == "" {
-			if o.ParentID != "" {
-				return errors.New("invalid fixture root parent")
-			}
-		} else {
-			parent, ok := objects[entry.Parent]
-			if !ok || parent.RemoteID == "" || parent.RemoteID != o.ParentID {
-				return errors.New("fixture parent does not match manifest")
-			}
+		if err := validateObjectParent(o, entries, objects); err != nil {
+			return err
 		}
 		if o.Status != "pending" && o.RemoteID == "" {
 			return errors.New("missing confirmed fixture identity")
@@ -79,6 +68,24 @@ func validateRunObjects(r Run) error {
 		}
 		if o.Status != "pending" && o.Status != "created" && o.Status != "trashed" {
 			return errors.New("invalid fixture run status")
+		}
+	}
+	return nil
+}
+
+func validateObjectParent(o Object, entries map[string]Entry, objects map[string]Object) error {
+	entry, ok := entries[o.LogicalID]
+	if !ok {
+		return errors.New("unrecognized fixture logical identity")
+	}
+	if entry.Parent == "" {
+		if o.ParentID != "" {
+			return errors.New("invalid fixture root parent")
+		}
+	} else {
+		parent, ok := objects[entry.Parent]
+		if !ok || parent.RemoteID == "" || parent.RemoteID != o.ParentID {
+			return errors.New("fixture parent does not match manifest")
 		}
 	}
 	return nil
