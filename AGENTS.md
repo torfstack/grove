@@ -46,6 +46,12 @@ Follow the [coding and review guide](docs/CODING.md).
   Use `mise run test-race` where concurrency is involved and supported.
   Keep `.golangci.yml`'s linter list explicit; preserve gofmt as the formatter.
   Check errors that affect behavior; explicitly discard only best-effort errors.
+- Run `mise run metrics` for Go changes and `mise run metrics-desktop` for the
+  Linux desktop. Substantial edits to an over-limit function must reduce its
+  violations. Extract meaningful responsibilities, never split code just for a score.
+- Preserve behavioral tests and assertions. Never weaken a quality gate to land
+  a feature. Changes to thresholds, baselines, exclusions or check selection need
+  a separately scoped review. Justify any suppression at the affected statement.
 - Live Drive tests must be explicitly enabled and use the dedicated test profile,
   disposable local directories, and fixture-owned remote data.
 - Keep credentials, tokens, generated Drive IDs, and synced data out of Git and
