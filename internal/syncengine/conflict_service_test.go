@@ -777,21 +777,7 @@ func TestInstallRejectsMissingReplacedOrEditedStage(t *testing.T) {
 				t.Fatal(err)
 			}
 			stage, identity := createConflictTestStage(t, profile, ".grove-cloud-conflict-stage", []byte("cloud"))
-			path := filepath.Join(profile, stage)
-			if mode != "edited" {
-				if err := os.Rename(path, path+".saved"); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if mode != "missing" {
-				content := "cloud"
-				if mode == "edited" {
-					content = "other"
-				}
-				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
+			alterCloudStage(t, filepath.Join(profile, stage), mode)
 			c := Conflict{Path: "a", LocalSHA256: hashText("local"), LocalSize: 5, SelectedSide: SideCloud, SelectedCandidate: 1, CandidateSetVersion: 1, CloudCandidates: []CloudCandidate{{RevisionID: "rev", StagePath: stage, StageIdentity: &identity, Size: 5, SHA256: hashText("cloud"), MD5: md5Text("cloud")}}}
 			ex := executor{profileDir: profile, root: root, state: &State{}, save: func() error { return nil }}
 			if err := ex.installCloudCandidate(t.Context(), c, drive.File{}); err == nil {
@@ -801,5 +787,23 @@ func TestInstallRejectsMissingReplacedOrEditedStage(t *testing.T) {
 				t.Fatalf("local edit lost: %v", err)
 			}
 		})
+	}
+}
+
+func alterCloudStage(t *testing.T, path, mode string) {
+	t.Helper()
+	if mode != "edited" {
+		if err := os.Rename(path, path+".saved"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if mode != "missing" {
+		content := "cloud"
+		if mode == "edited" {
+			content = "other"
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
