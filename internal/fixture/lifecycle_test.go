@@ -258,3 +258,58 @@ func TestInspectRejectsRecordedParentMismatch(t *testing.T) {
 		t.Fatal("inspection accepted child outside root")
 	}
 }
+
+type changingFixture struct {
+	*fakeDrive
+	reads map[string]int
+	paged bool
+}
+
+func (f *changingFixture) List(ctx context.Context, q, token string) (drive.Page, error) {
+	if f.paged && strings.Contains(q, "in parents") {
+		if token == "" {
+			return drive.Page{NextToken: "more"}, nil
+		}
+		return drive.Page{Files: []drive.File{{ID: "foreign"}}}, nil
+	}
+	return f.fakeDrive.List(ctx, q, token)
+}
+
+func (f *changingFixture) Get(ctx context.Context, id string) (drive.File, error) {
+	item, err := f.fakeDrive.Get(ctx, id)
+	f.reads[id]++
+	if f.reads[id] > 1 && len(f.trash) == 1 {
+		item.OwnedByMe = false
+	}
+	return item, err
+}
+
+func TestCleanupRechecksOwnershipAfterPartialProgress(t *testing.T) {
+	base, dir, r := seedFake(t)
+	api := &changingFixture{fakeDrive: base, reads: map[string]int{}}
+	err := Cleanup(context.Background(), api, dir)
+	if err == nil || err.Error() != "fixture ownership changed during cleanup" || len(api.trash) != 1 {
+		t.Fatalf("expected refusal after first trash, got %d and %v", len(api.trash), err)
+	}
+	saved, err := LoadRun(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range saved.Objects {
+		if (o.Status == "trashed") != (o.RemoteID == api.trash[0]) {
+			t.Fatal("incorrect cleanup checkpoint")
+		}
+	}
+	if err := Cleanup(context.Background(), base, dir); err != nil || len(base.trash) != len(r.Objects) || base.trash[len(base.trash)-1] != r.Objects[0].RemoteID {
+		t.Fatal("unsafe cleanup resume", err)
+	}
+}
+
+func TestCleanupChecksLaterMembershipPages(t *testing.T) {
+	base, dir, _ := seedFake(t)
+	api := &changingFixture{fakeDrive: base, reads: map[string]int{}, paged: true}
+	err := Cleanup(context.Background(), api, dir)
+	if err == nil || !strings.Contains(err.Error(), "unrecorded fixture descendant") || len(api.trash) != 0 {
+		t.Fatal("missed foreign child on later page", err)
+	}
+}
