@@ -124,6 +124,8 @@ type Selection struct {
 	FolderIDs         []string                    `json:"folder_ids,omitempty"`
 }
 type State struct {
+	probeChanges       map[string]FileIdentity
+	source             *initialSource
 	Documents          string                  `json:"documents,omitempty"`
 	Selection          *Selection              `json:"selection,omitempty"`
 	ConflictPolicy     ConflictPolicy          `json:"conflict_policy,omitempty"`

@@ -305,6 +305,12 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, err
 		}
 	}
+	if !opts.TwoWay && appendOnlyInitial(state, plan) {
+		writer := &initialWriter{profile: opts.ProfileDir}
+		defer writer.close()
+		state.probeChanges = make(map[string]FileIdentity)
+		ex.save = func() error { return writer.save(state) }
+	}
 	if work {
 		needsMove := false
 		for _, op := range plan.Operations {
@@ -320,7 +326,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 				return result, err
 			}
 		}
-		if err = probeDestination(root, probeSnapshot(snapshot, planningState.Completed, local), &state, save); err != nil {
+		if err = probeDestination(root, probeSnapshot(snapshot, planningState.Completed, local), &state, ex.save); err != nil {
 			return result, err
 		}
 	}

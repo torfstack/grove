@@ -1,5 +1,9 @@
 # Project status
 
+## Initial sync checkpoints
+
+[Issue 87](https://github.com/torfstack/grove/issues/87) adds [durable history](decisions/0047-initial-checkpoints.md) for append-only initial sync. The [offline 10,000-file benchmark](TESTBED.md#initial-read-scaling) fell from 101.116 s to a median 1.306 s across five runs. At 1,000 files the median was 0.146 s. Linux crash, corruption, resume, foreign probe preservation and reader checks passed. Successful population restores a self-contained state file. Keep the whole profile together during recovery. The live 101-file sample took 11.614 s versus 8.858 s previously, with 21 additional metadata requests. No live speedup was observed.
+
 ## Linux beta acceptance on 2026-12-29
 
 [Issue 83](https://github.com/torfstack/grove/issues/83) covers the package and live checks below. [GROV-41](https://torfstack.atlassian.net/browse/GROV-41) remains blocked. Only one dedicated test grant is available. Offline independent-account and second-account disconnect tests passed. Once a second grant is available, follow [the isolation procedure](spec/000047-live-accounts-design.md) for concurrent transfers, pause, restart, disconnect and cleanup.
@@ -18,7 +22,7 @@ Ubuntu 24.04, Fedora 45 and Arch x86-64 containers built and installed the deskt
 
 ## Initial download verification
 
-[Issue 85](https://github.com/torfstack/grove/issues/85) overlaps [post-transfer metadata reads](decisions/0046-verified-reads.md) while retaining ordered publication, one writer and a 4 MiB payload cap. With eight files and simulated 100 ms media and metadata calls, a four-file window took 400 ms versus 900 ms with serial verification. [Local scaling tests](TESTBED.md#initial-read-scaling) point to repeated profile serialization as the next bottleneck on large trees.
+[Issue 85](https://github.com/torfstack/grove/issues/85) overlaps [post-transfer metadata reads](decisions/0046-verified-reads.md) while retaining ordered publication, one writer and a 4 MiB payload cap. With eight files and simulated 100 ms media and metadata calls, a four-file window took 400 ms versus 900 ms with serial verification. [Local scaling tests](TESTBED.md#initial-read-scaling) identified repeated profile serialization as the next bottleneck on large trees, addressed by issue 87.
 
 The [live comparison](TESTBED.md#comparing-initial-read-windows) took 8.858 s with the selected 16-file window versus 34.186 s on the previous engine in a separate run. A 32-file window took 8.796 s. Both made 205 requests and passed local verification. The five-second target remains open.
 

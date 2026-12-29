@@ -29,8 +29,8 @@ func loadState(profile string, binding Binding) (State, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return State{Version: 2, Binding: binding, ConflictPolicy: ConflictAsk}, nil
 	}
-	var s State
-	if err = privatefs.ReadJSON(path, &s); err != nil {
+	s, err := readState(profile)
+	if err != nil {
 		return State{}, err
 	}
 	return validateState(s, binding)
@@ -183,7 +183,11 @@ func validateState(s State, binding Binding) (State, error) {
 }
 func saveState(profile string, state State) error {
 	state.Conflicts = normalizeConflicts(state.Conflicts)
-	return privatefs.WriteCompactJSON(filepath.Join(profile, "state.json"), state)
+	if err := privatefs.WriteCompactJSON(filepath.Join(profile, "state.json"), state); err != nil {
+		return err
+	}
+	state.source.retire(profile)
+	return nil
 }
 func within(parent, path string) bool {
 	rel, err := filepath.Rel(parent, path)
