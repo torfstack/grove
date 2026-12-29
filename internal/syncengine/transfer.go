@@ -51,17 +51,14 @@ func (e *executor) stageDownload(ctx context.Context, entry Entry, path string) 
 	md5hash := md5.New()
 	sha := sha256.New()
 	counter := &countWriter{writer: io.MultiWriter(f, md5hash, sha)}
-	if err = e.api.Download(ctx, entry.Remote.ID, counter); err != nil {
+	buffer, err := e.readMedia(ctx, entry.Remote.ID, counter)
+	if err != nil {
 		return "", err
 	}
 	if counter.count != entry.Remote.Size || hex.EncodeToString(md5hash.Sum(nil)) != entry.Remote.MD5 {
 		return "", errDownloadMismatch
 	}
-	fresh, err := e.api.Get(ctx, entry.Remote.ID)
-	if err != nil {
-		return "", err
-	}
-	if err := validateDownloadRemote(entry.Remote, fresh); err != nil {
+	if err := e.verifyMedia(ctx, entry.Remote, buffer); err != nil {
 		return "", fmt.Errorf("download verification: %w", err)
 	}
 	if err = ctx.Err(); err != nil {

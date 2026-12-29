@@ -16,6 +16,7 @@ type executor struct {
 	profileDir    string
 	remoteRoot    string
 	api           drive.API
+	reads         *mediaQueue
 	mutation      drive.SyncMutationAPI
 	resumeUploads bool
 	state         *State

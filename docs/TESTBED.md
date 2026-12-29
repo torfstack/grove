@@ -941,6 +941,16 @@ Use the [live workload](#live-drive-performance) for Drive request counts
 and network timings. These local medians are reference points without a
 CI pass threshold.
 
+## Initial read scaling
+
+Run the flat 1 KiB file workload with the real Drive client and an in-memory HTTP transport. The fixture returns the full listing in one response and adds no network delay. Each run checks the transfer count and all local bytes. On Linux with enough tmpfs space, use the following command.
+
+```sh
+mise exec -- go test -exec 'env TMPDIR=/dev/shm' -run '^$' -bench '^BenchmarkInitialReads$' -benchtime=1x -timeout 30m ./internal/syncengine
+```
+
+On 2026-12-29 the 16-file default took 1.198 s for 1,000 files and 101.116 s for 10,000 files on the same host as the baseline above. Cumulative allocations were 712 MB and 72.39 GB respectively. In a separate three-iteration 1,000-file CPU profile, saving profile state accounted for 80.5% of samples including JSON serialization. Each journal transition rewrites the growing baseline. Improving that cost needs separate interruption and recovery testing.
+
 ## Live Drive performance
 
 [Design](spec/000039-live-performance-design.md) · [Plan](implementation-plans/000039-live-performance-plan.md)
@@ -963,6 +973,24 @@ OAuth, fixture operations and independent checks of the local tree and
 SHA-256 hashes. The test allows 20 minutes for the workload and another
 eight for ownership-checked cleanup, even after a failure. If cleanup
 fails, preserve the reported private run directory for recovery.
+
+### Comparing initial read windows
+
+Add `GROVE_PERFORMANCE_SWEEP=1` to the gated command above to run four additional initial syncs. Each uses a fresh directory, registry and profile on the same fixture. The limit controls simultaneous file reads. The [verification window](decisions/0046-verified-reads.md) separately bounds metadata lookahead. Each run verifies all local files. Times to response headers are sums across requests, so overlapping work can exceed wall time. The sums exclude response body reads.
+
+The first version started every verification immediately after media transfer. Windows of 4, 8 and 16 took 21.360, 12.121 and 8.642 s. At 32, serial refresh of aged results increased metadata requests from 102 to 188 and elapsed time to 31.067 s. A repeat took 31.908 s with 195 metadata calls. This motivated the separate verification window and concurrent refresh.
+
+On 2026-12-29 a second dedicated-account fixture with the revised scheduler gave the following results. Each row downloaded 101 files of 1 KiB each with 2 list, 102 metadata and 101 media requests. All local hashes matched.
+
+| Files in flight | Wall time | Sum of list waits | Sum of metadata waits | Sum of media waits |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 22.086 s | 803 ms | 24.414 s | 51.697 s |
+| 8 | 13.096 s | 785 ms | 24.122 s | 50.388 s |
+| 16 | 8.858 s | 869 ms | 22.623 s | 49.174 s |
+| 32 | 8.796 s | 622 ms | 22.838 s | 61.584 s |
+| 32 repeat | 8.732 s | 630 ms | 22.604 s | 55.596 s |
+
+After the 32-file repeat, a single replacement took 2.128 s with one media request. Idle sync took 821, 865 and 1,011 ms with zero media requests. The 16-file default was chosen after these trials. The 34.186 s baseline used four overlapping media requests and serial verification on an earlier fixture. Network variation and trial order limit comparisons. No trial reached five seconds.
 
 ### Dedicated-account results on 2026-12-28
 
