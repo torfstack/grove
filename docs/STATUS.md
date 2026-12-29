@@ -14,7 +14,9 @@
 
 [Conflict handling](https://github.com/torfstack/grove/issues/111) brings five more functions within the limits. Tests verify that a replaced cloud stage cannot overwrite local edits and that revision metadata changes invalidate captured evidence.
 
-[Execution](https://github.com/torfstack/grove/issues/112) brings five more functions within the limits. Tests check that intent is durable before publication and that a mismatched remote identity cannot clear trash recovery. Next, simplify recovery and locked sync orchestration.
+[Execution](https://github.com/torfstack/grove/issues/112) brings five more functions within the limits. Tests check that intent is durable before publication and that a mismatched remote identity cannot clear trash recovery.
+
+[Recovery and orchestration](https://github.com/torfstack/grove/issues/113) brings 12 more functions within the limits. Move recovery now keeps the journal and prior baseline if the destination disappears before the final check. Tests also cover lock release after a failed profile commit. Next, verify daemon scheduling and cancellation.
 
 ## Coding guidelines and enforcement
 
