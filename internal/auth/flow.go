@@ -48,78 +48,9 @@ func (f Flow) Authorize(parent context.Context, client Client, scope string) (*o
 		ctx = context.WithValue(ctx, oauth2.HTTPClient, f.HTTPClient)
 	}
 	results := make(chan flowResult, 1)
-	var consumed atomic.Bool
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		if r.URL.Path != "/callback" {
-			http.Error(w, "Not found", http.StatusNotFound)
-			return
-		}
-		if r.Method != http.MethodGet {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		query, parseErr := url.ParseQuery(r.URL.RawQuery)
-		if parseErr != nil || len(query["state"]) != 1 || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(state)) != 1 {
-			http.Error(w, "Invalid authentication callback", 400)
-			return
-		}
-		codes, codePresent := query["code"]
-		failures, errorPresent := query["error"]
-		if codePresent == errorPresent || (codePresent && (len(codes) != 1 || codes[0] == "")) || (errorPresent && (len(failures) != 1 || failures[0] == "")) {
-			http.Error(w, "Invalid authentication callback", 400)
-			return
-		}
-		if !consumed.CompareAndSwap(false, true) {
-			http.Error(w, "Authentication callback already received", http.StatusConflict)
-			return
-		}
-		if errorPresent {
-			http.Error(w, "Authorization was declined. Return to Grove.", 400)
-			results <- flowResult{err: errors.New("authorization with Google was declined")}
-			return
-		}
-		token, exchangeErr := config.Exchange(ctx, codes[0], oauth2.VerifierOption(verifier))
-		if exchangeErr != nil {
-			http.Error(w, "Authorization failed. Return to Grove.", 400)
-			if ctx.Err() != nil {
-				results <- flowResult{err: ctx.Err()}
-			} else {
-				results <- flowResult{err: errors.New("token exchange with Google failed; try signing in again")}
-			}
-			return
-		}
-		if token.AccessToken == "" || token.RefreshToken == "" {
-			http.Error(w, "Authorization did not provide complete credentials. Return to Grove.", 400)
-			results <- flowResult{err: errors.New("missing access or refresh token from Google; try signing in again and grant consent")}
-			return
-		}
-		_, _ = fmt.Fprintln(w, "Google authorization received. Return to Grove to confirm token storage.")
-		results <- flowResult{token: token}
-	})
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
-	serveDone := make(chan struct{})
-	go func() {
-		defer close(serveDone)
-		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			select {
-			case results <- flowResult{err: errors.New("authentication listener failed")}:
-			default:
-			}
-		}
-	}()
-	defer func() {
-		if parent.Err() == nil {
-			// Let the callback handler return and flush its completion response.
-			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), time.Second)
-			defer shutdownCancel()
-			_ = server.Shutdown(shutdownCtx)
-		}
-		_ = server.Close()
-		<-serveDone
-	}()
+	handler := authorizationCallback(ctx, &config, state, verifier, results)
+	shutdown := serveCallback(ctx, parent, listener, handler, results)
+	defer shutdown()
 	authorizationURL := config.AuthCodeURL(state, oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent select_account"), oauth2.S256ChallengeOption(verifier))
 	output := f.Output
 	if output == nil {
@@ -149,4 +80,95 @@ func (f Flow) Authorize(parent context.Context, client Client, scope string) (*o
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+func serveCallback(ctx, parent context.Context, listener net.Listener, handler http.Handler, results chan<- flowResult) func() {
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	serveDone := make(chan struct{})
+	go func() {
+		defer close(serveDone)
+		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			select {
+			case results <- flowResult{err: errors.New("authentication listener failed")}:
+			default:
+			}
+		}
+	}()
+	return func() {
+		if parent.Err() == nil {
+			// Let the callback handler return and flush its completion response.
+			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), time.Second)
+			defer shutdownCancel()
+			_ = server.Shutdown(shutdownCtx)
+		}
+		_ = server.Close()
+		<-serveDone
+	}
+}
+
+func authorizationCallback(ctx context.Context, config *oauth2.Config, state, verifier string, results chan<- flowResult) http.Handler {
+	var consumed atomic.Bool
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if r.URL.Path != "/callback" {
+			http.Error(w, "Not found", http.StatusNotFound)
+			return
+		}
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		code, declined, valid := parseCallback(r.URL.RawQuery, state)
+		if !valid {
+			http.Error(w, "Invalid authentication callback", http.StatusBadRequest)
+			return
+		}
+		if !consumed.CompareAndSwap(false, true) {
+			http.Error(w, "Authentication callback already received", http.StatusConflict)
+			return
+		}
+		if declined {
+			http.Error(w, "Authorization was declined. Return to Grove.", 400)
+			results <- flowResult{err: errors.New("authorization with Google was declined")}
+			return
+		}
+		token, exchangeErr := config.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+		if exchangeErr != nil {
+			http.Error(w, "Authorization failed. Return to Grove.", 400)
+			if ctx.Err() != nil {
+				results <- flowResult{err: ctx.Err()}
+			} else {
+				results <- flowResult{err: errors.New("token exchange with Google failed; try signing in again")}
+			}
+			return
+		}
+		if token.AccessToken == "" || token.RefreshToken == "" {
+			http.Error(w, "Authorization did not provide complete credentials. Return to Grove.", 400)
+			results <- flowResult{err: errors.New("missing access or refresh token from Google; try signing in again and grant consent")}
+			return
+		}
+		_, _ = fmt.Fprintln(w, "Google authorization received. Return to Grove to confirm token storage.")
+		results <- flowResult{token: token}
+	})
+}
+
+func parseCallback(raw, state string) (code string, declined, valid bool) {
+	query, parseErr := url.ParseQuery(raw)
+	if parseErr != nil || len(query["state"]) != 1 || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(state)) != 1 {
+		return "", false, false
+	}
+	codes, codePresent := query["code"]
+	failures, errorPresent := query["error"]
+	if codePresent == errorPresent {
+		return "", false, false
+	}
+	if errorPresent {
+		return "", true, len(failures) == 1 && failures[0] != ""
+	}
+	if len(codes) != 1 || codes[0] == "" {
+		return "", false, false
+	}
+	return codes[0], false, true
 }

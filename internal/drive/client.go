@@ -64,34 +64,47 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return resp, nil
 		}
-		if err := accessError(resp); err != nil {
-			_ = resp.Body.Close()
+		if err := rejectResponse(resp, readOnly && n+1 < attempts); err != nil {
 			return nil, err
 		}
-		_ = resp.Body.Close()
-		if resp.StatusCode == 404 {
-			return nil, ErrNotFound
-		}
-		transient := resp.StatusCode == 429 || resp.StatusCode >= 500
-		if !readOnly || !transient || n+1 == attempts {
-			return nil, errors.New("drive request rejected with HTTP " + strconv.Itoa(resp.StatusCode))
-		}
-		delay := time.Duration(n+1) * 100 * time.Millisecond
-		if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && seconds > 0 {
-			if seconds > 2 {
-				seconds = 2
-			}
-			delay = time.Duration(seconds) * time.Second
-		}
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, privateError{"drive request cancelled", ctx.Err()}
-		case <-timer.C:
+		if err := waitForRetry(ctx, resp.Header, n); err != nil {
+			return nil, err
 		}
 	}
 	return nil, errors.New("drive request failed")
+}
+
+func rejectResponse(resp *http.Response, retry bool) error {
+	defer func() { _ = resp.Body.Close() }()
+	if err := accessError(resp); err != nil {
+		return err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return ErrNotFound
+	}
+	if retry && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500) {
+		return nil
+	}
+	return errors.New("drive request rejected with HTTP " + strconv.Itoa(resp.StatusCode))
+}
+
+func waitForRetry(ctx context.Context, header http.Header, n int) error {
+	delay := time.Duration(n+1) * 100 * time.Millisecond
+	if seconds, err := strconv.Atoi(header.Get("Retry-After")); err == nil && seconds > 0 {
+		if seconds > 2 {
+			seconds = 2
+		}
+		delay = time.Duration(seconds) * time.Second
+	}
+	timer := time.NewTimer(delay)
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		return privateError{"drive request cancelled", ctx.Err()}
+	case <-timer.C:
+	}
+	return nil
+
 }
 
 func accessError(resp *http.Response) error {

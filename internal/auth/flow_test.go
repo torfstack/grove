@@ -119,7 +119,7 @@ func TestFlowSuccessAndPKCE(t *testing.T) {
 }
 
 func TestInvalidCallbacksLeaveLoginPending(t *testing.T) {
-	for _, kind := range []string{"wrong-state", "path", "post", "missing-state", "duplicate-state", "missing-code", "duplicate-code", "duplicate-error", "code-and-error", "malformed-query"} {
+	for _, kind := range []string{"wrong-state", "path", "post", "missing-state", "duplicate-state", "missing-code", "empty-code", "empty-error", "duplicate-code", "duplicate-error", "code-and-error", "malformed-query"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newFlowFixture(t, goodToken, false)
 			f.flow.OpenBrowser = f.open(t, func() {
@@ -137,6 +137,11 @@ func TestInvalidCallbacksLeaveLoginPending(t *testing.T) {
 					q.Del("state")
 				case "duplicate-state":
 					q.Add("state", state)
+				case "empty-code":
+					q.Set("code", "")
+				case "empty-error":
+					q.Del("code")
+					q.Set("error", "")
 				case "missing-code":
 					q.Del("code")
 				case "duplicate-code":

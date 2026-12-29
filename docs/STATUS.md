@@ -18,7 +18,9 @@
 
 [Recovery and orchestration](https://github.com/torfstack/grove/issues/113) brings 12 more functions within the limits. Move recovery now keeps the journal and prior baseline if the destination disappears before the final check. Tests also cover lock release after a failed profile commit.
 
-[Daemon scheduling](https://github.com/torfstack/grove/issues/115) brings four more functions within the limits. Tests exercise startup, timer and watcher behavior with cancellation and job cleanup. Next, separate authorization and Drive request handling.
+[Daemon scheduling](https://github.com/torfstack/grove/issues/115) brings four more functions within the limits. Tests exercise startup, timer and watcher behavior with cancellation and job cleanup.
+
+[OAuth and Drive request handling](https://github.com/torfstack/grove/issues/117) brings the last two functions within the limits. Tests check that invalid callbacks leave sign-in pending and Drive closes rejected responses before retrying reads. Next, audit the complete inventory before changing enforcement.
 
 ## Coding guidelines and enforcement
 
