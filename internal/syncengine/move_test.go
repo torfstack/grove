@@ -160,3 +160,24 @@ func TestMoveRecoveryUnexpected(t *testing.T) {
 		t.Fatal("user data lost")
 	}
 }
+
+func TestMoveMissingAtFinalCheckKeepsJournal(t *testing.T) {
+	ex, op, profile := moving(t)
+	j := Journal{Operation: op, Phase: "intent", After: remapBaseline(op.Before, "old", "new")}
+	if err := ex.journal(j); err != nil {
+		t.Fatal(err)
+	}
+	if err := ex.root.Rename("old", "new"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ex.root.Rename("new", "elsewhere"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ex.finishMove(t.Context(), j, op.Before[0]); err == nil {
+		t.Fatal("committed a missing destination")
+	}
+	saved, err := loadState(profile, Binding{})
+	if err != nil || saved.Transaction == nil || saved.Transaction.Phase != "intent" || saved.Completed[0].Path != "old" {
+		t.Fatalf("move history lost: %v", err)
+	}
+}

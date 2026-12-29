@@ -85,34 +85,47 @@ func (e *executor) recoverMove(ctx context.Context) error {
 		return errors.New("ambiguous move source and destination")
 	}
 	if from {
-		if j.Phase == "committed" {
-			return errors.New("committed move source reappeared")
+		if err := e.resumeMove(ctx, j, source); err != nil {
+			return err
 		}
-		if err = e.currentRemote(ctx, j.Operation.Entry); err != nil {
-			if errors.Is(err, errPendingRemoteChanged) {
-				if clearErr := e.clearJournal(); clearErr != nil {
-					return clearErr
-				}
+	}
+	return e.finishMove(ctx, j, source)
+}
+
+func (e *executor) resumeMove(ctx context.Context, j Journal, source Completed) error {
+	if j.Phase == "committed" {
+		return errors.New("committed move source reappeared")
+	}
+	if err := e.currentRemote(ctx, j.Operation.Entry); err != nil {
+		if errors.Is(err, errPendingRemoteChanged) {
+			if clearErr := e.clearJournal(); clearErr != nil {
+				return clearErr
 			}
-			return err
 		}
-		if err = moveNoReplace(e.root, source.Path, j.Operation.Entry.Path); err != nil {
-			return err
-		}
-	}
-	if err = e.parentSync(source.Path); err != nil {
 		return err
 	}
-	if err = e.parentSync(j.Operation.Entry.Path); err != nil {
+	return moveNoReplace(e.root, source.Path, j.Operation.Entry.Path)
+}
+
+func (e *executor) finishMove(ctx context.Context, j Journal, source Completed) error {
+	if err := e.parentSync(source.Path); err != nil {
 		return err
 	}
-	if _, err = e.inspectSubtree(ctx, j.Operation.Entry.Path, j.After); err != nil {
+	if err := e.parentSync(j.Operation.Entry.Path); err != nil {
 		return err
+	}
+	present, err := e.inspectSubtree(ctx, j.Operation.Entry.Path, j.After)
+	if err != nil {
+		return err
+	}
+	if !present {
+		return errors.New("move destination missing before commit")
 	}
 	if j.Phase != "committed" {
-		if err = e.commitJournal(j); err != nil {
+		if err := e.commitJournal(j); err != nil {
 			return err
 		}
 	}
 	return e.clearJournal()
+
 }

@@ -69,22 +69,34 @@ func inspectRecoveryState(ctx context.Context, profile string, state State) (Rec
 	r.Phase = j.Phase
 	r.CompetitorCount = len(j.CompetingRevisionIDs)
 	r.RecordedCandidateCount = len(j.CompetingRevisionIDs)
-	for _, capture := range j.CandidateCaptures {
-		if capture.Phase == "captured" {
-			status, inspectErr := inspectRecoveryStage(ctx, profile, capture.Candidate.StagePath, capture.Candidate.StageIdentity, capture.Candidate.SHA256, capture.Candidate.MD5, capture.Candidate.Size)
-			if inspectErr != nil {
-				return r, inspectErr
-			}
-			if status == "verified" {
-				r.VerifiedCandidateCount++
-			}
-		}
+	if err := r.inspectCaptures(ctx, profile, j); err != nil {
+		return r, err
 	}
 	if j.Operation.Kind != OpUpload && j.Operation.Kind != OpCreate {
 		r.Reason = "unsupported-operation"
 		r.Actions = []RecoveryAction{"sync"}
 		return r, nil
 	}
+	return r.inspectUpload(ctx, profile, j)
+}
+
+func (r *RecoveryReport) inspectCaptures(ctx context.Context, profile string, j *Journal) error {
+	for _, capture := range j.CandidateCaptures {
+		if capture.Phase == "captured" {
+			status, inspectErr := inspectRecoveryStage(ctx, profile, capture.Candidate.StagePath, capture.Candidate.StageIdentity, capture.Candidate.SHA256, capture.Candidate.MD5, capture.Candidate.Size)
+			if inspectErr != nil {
+				return inspectErr
+			}
+			if status == "verified" {
+				r.VerifiedCandidateCount++
+			}
+		}
+	}
+	return nil
+
+}
+
+func (r RecoveryReport) inspectUpload(ctx context.Context, profile string, j *Journal) (RecoveryReport, error) {
 	r.Reason = "remote-check-required"
 	r.Actions = []RecoveryAction{"retry"}
 	var err error
@@ -121,6 +133,7 @@ func inspectRecoveryState(ctx context.Context, profile string, state State) (Rec
 		r.Reason = "uncertain-write"
 	}
 	return r, nil
+
 }
 
 func inspectRecoveryStage(ctx context.Context, profile, path string, identity *FileIdentity, sha, md5 string, size int64) (RecoveryStageStatus, error) {
@@ -186,10 +199,14 @@ func (s Service) RetryRecovery(ctx context.Context, opts Options) (report Recove
 	if !ok {
 		return report, errors.New("recovery requires mutation-capable Drive API")
 	}
+	return retryUpload(ctx, canonical, state, root, api, mutation)
+}
+
+func retryUpload(ctx context.Context, canonical Options, state State, root *os.Root, api drive.API, mutation drive.SyncMutationAPI) (RecoveryReport, error) {
 	startingJournal := *state.Transaction
 	ex := executor{root: root, profileDir: canonical.ProfileDir, remoteRoot: canonical.RemoteRoot, api: api, mutation: mutation, state: &state, save: func() error { return saveState(canonical.ProfileDir, state) }, resumeUploads: true}
 	recoveryErr := ex.recoverUpload(ctx)
-	report, err = inspectRecoveryState(ctx, canonical.ProfileDir, state)
+	report, err := inspectRecoveryState(ctx, canonical.ProfileDir, state)
 	if err != nil {
 		return report, err
 	}
@@ -212,6 +229,7 @@ func (s Service) RetryRecovery(ctx context.Context, opts Options) (report Recove
 		}
 	}
 	return report, nil
+
 }
 
 func closeRecoveryResource(closeFn func() error, report *RecoveryReport, err *error) {

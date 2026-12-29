@@ -34,6 +34,30 @@ func (e *executor) recover(ctx context.Context, snapshot Snapshot) error {
 	if p == nil {
 		return nil
 	}
+	if err := validatePendingRemote(snapshot, p); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := rootPath(e.root, p.Entry.Path); err != nil {
+		return err
+	}
+	info, err := e.root.Lstat(p.Entry.Path)
+	if err == nil {
+		return e.finishPending(ctx, p, info)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return errors.New("cannot inspect pending destination")
+	}
+	if err = e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.state.Version == 1 && p.Phase != "intent"); err != nil {
+		return err
+	}
+	e.state.Pending = nil
+	return e.save()
+}
+
+func validatePendingRemote(snapshot Snapshot, p *Pending) error {
 	var current *Entry
 	for _, entry := range snapshot.Entries {
 		if entry.Remote.ID == p.Entry.Remote.ID {
@@ -53,60 +77,49 @@ func (e *executor) recover(ctx context.Context, snapshot Snapshot) error {
 	} else if !same(*current, expected) {
 		return errors.New("pending remote entry changed; initial sync cannot resume")
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := rootPath(e.root, p.Entry.Path); err != nil {
-		return err
-	}
-	info, err := e.root.Lstat(p.Entry.Path)
-	if err == nil {
-		if entryKind(p.Entry) == "folder" {
-			if !info.IsDir() {
-				return errors.New("pending directory conflicts with local entry")
-			}
-			if err = e.parentSync(p.Entry.Path); err != nil {
-				return err
-			}
-			return e.finish(p.Entry, "")
+	return nil
+
+}
+
+func (e *executor) finishPending(ctx context.Context, p *Pending, info os.FileInfo) error {
+	if entryKind(p.Entry) == "folder" {
+		if !info.IsDir() {
+			return errors.New("pending directory conflicts with local entry")
 		}
-		if p.Phase != "verified" || p.VerifiedSHA256 == "" || !info.Mode().IsRegular() || info.Size() != p.Entry.Remote.Size {
-			return errors.New("pending final file is unverified or conflicting")
-		}
-		f, err := e.root.Open(p.Entry.Path)
-		if err != nil {
-			return errors.New("cannot inspect pending file")
-		}
-		if p.TempPath == "" && p.TempIdentity != nil {
-			opened, statErr := f.Stat()
-			id, idErr := fileIdentity(info)
-			if statErr != nil || !os.SameFile(info, opened) || idErr != nil || id != *p.TempIdentity {
-				_ = f.Close()
-				return errors.New("published download identity changed")
-			}
-		}
-		hash := sha256.New()
-		_, readErr := io.Copy(hash, f)
-		closeErr := f.Close()
-		if readErr != nil || closeErr != nil || hex.EncodeToString(hash.Sum(nil)) != p.VerifiedSHA256 {
-			return errors.New("pending final file content mismatch")
-		}
-		if err = e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.state.Version == 1 && p.Phase != "intent"); err != nil {
+		if err := e.parentSync(p.Entry.Path); err != nil {
 			return err
 		}
-		if err = e.parentSync(p.Entry.Path); err != nil {
-			return err
+		return e.finish(p.Entry, "")
+	}
+	if p.Phase != "verified" || p.VerifiedSHA256 == "" || !info.Mode().IsRegular() || info.Size() != p.Entry.Remote.Size {
+		return errors.New("pending final file is unverified or conflicting")
+	}
+	f, err := e.root.Open(p.Entry.Path)
+	if err != nil {
+		return errors.New("cannot inspect pending file")
+	}
+	if p.TempPath == "" && p.TempIdentity != nil {
+		opened, statErr := f.Stat()
+		id, idErr := fileIdentity(info)
+		if statErr != nil || !os.SameFile(info, opened) || idErr != nil || id != *p.TempIdentity {
+			_ = f.Close()
+			return errors.New("published download identity changed")
 		}
-		return e.finish(p.Entry, p.VerifiedSHA256)
 	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return errors.New("cannot inspect pending destination")
+	hash := sha256.New()
+	_, readErr := io.Copy(hash, f)
+	closeErr := f.Close()
+	if readErr != nil || closeErr != nil || hex.EncodeToString(hash.Sum(nil)) != p.VerifiedSHA256 {
+		return errors.New("pending final file content mismatch")
 	}
-	if err = e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.state.Version == 1 && p.Phase != "intent"); err != nil {
+	if err := e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.state.Version == 1 && p.Phase != "intent"); err != nil {
 		return err
 	}
-	e.state.Pending = nil
-	return e.save()
+	if err := e.parentSync(p.Entry.Path); err != nil {
+		return err
+	}
+	return e.finish(p.Entry, p.VerifiedSHA256)
+
 }
 func (e *executor) removeTemp(ctx context.Context, path string, identity *FileIdentity, hash string, size int64, legacy bool) error {
 	if path == "" {

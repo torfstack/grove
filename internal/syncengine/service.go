@@ -114,23 +114,8 @@ func runProfile(ctx context.Context, opts Options, registry string, prepare bool
 }
 
 func runLocked(ctx context.Context, opts Options, registry string, state State, isNew, prepare bool, open func(context.Context) (drive.API, func() error, error)) (result Result, err error) {
-	if opts.InitialFolderIDs != nil {
-		if !isNew {
-			return result, errors.New("initial folder selection requires a new profile")
-		}
-		state.Selection = initialSelection(opts.InitialFolderIDs)
-		if _, err := validateState(state, state.Binding); err != nil {
-			return result, err
-		}
-	}
-	partial := state.Selection != nil && state.Selection.Mode == "include"
-	if opts.TwoWay || opts.deletionResolutionID != "" {
-		if partial && ((!state.PopulationComplete && opts.deletionResolutionID == "") || state.Selection.Revision == 0) {
-			return result, errors.New("two-way sync requires a populated selection")
-		}
-		if state.Selection.NeedsDownload() {
-			return result, errors.New("run download-only sync to reconcile the selection before two-way sync")
-		}
+	if err := validateRunSelection(opts, &state, isNew); err != nil {
+		return result, err
 	}
 	if err = ctx.Err(); err != nil {
 		return result, err
@@ -169,26 +154,56 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 		return result, err
 	}
 	if prepare {
-		lease, err := reserveDestination(registry, opts.ProfileDir, opts.LocalDir, func(lease *destinationLease) error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if err := checkInitialDestination(opts.LocalDir); err != nil {
-				return err
-			}
-			if err := os.Mkdir(opts.LocalDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-				return errors.New("cannot create destination")
-			}
-			if err := lease.attachDirectory(opts.LocalDir); err != nil {
-				return err
-			}
-			return saveState(opts.ProfileDir, state)
-		})
-		if err != nil {
-			return result, err
-		}
-		return result, lease.Close()
+		return result, prepareDestination(ctx, registry, opts, state)
 	}
+	return runWithDestination(ctx, opts, lease, state, isNew, api, snapshot)
+}
+
+func validateRunSelection(opts Options, state *State, isNew bool) error {
+	if opts.InitialFolderIDs != nil {
+		if !isNew {
+			return errors.New("initial folder selection requires a new profile")
+		}
+		state.Selection = initialSelection(opts.InitialFolderIDs)
+		if _, err := validateState(*state, state.Binding); err != nil {
+			return err
+		}
+	}
+	partial := state.Selection != nil && state.Selection.Mode == "include"
+	if opts.TwoWay || opts.deletionResolutionID != "" {
+		if partial && ((!state.PopulationComplete && opts.deletionResolutionID == "") || state.Selection.Revision == 0) {
+			return errors.New("two-way sync requires a populated selection")
+		}
+		if state.Selection.NeedsDownload() {
+			return errors.New("run download-only sync to reconcile the selection before two-way sync")
+		}
+	}
+	return nil
+}
+
+func prepareDestination(ctx context.Context, registry string, opts Options, state State) error {
+	lease, err := reserveDestination(registry, opts.ProfileDir, opts.LocalDir, func(lease *destinationLease) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := checkInitialDestination(opts.LocalDir); err != nil {
+			return err
+		}
+		if err := os.Mkdir(opts.LocalDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+			return errors.New("cannot create destination")
+		}
+		if err := lease.attachDirectory(opts.LocalDir); err != nil {
+			return err
+		}
+		return saveState(opts.ProfileDir, state)
+	})
+	if err != nil {
+		return err
+	}
+	return lease.Close()
+}
+
+func runWithDestination(ctx context.Context, opts Options, lease *destinationLease, state State, isNew bool, api drive.API, snapshot Snapshot) (result Result, err error) {
 	if err = os.Mkdir(opts.LocalDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return result, errors.New("cannot create destination")
 	}
@@ -214,20 +229,30 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	if mutation, ok := api.(drive.SyncMutationAPI); ok {
 		ex.mutation = mutation
 	}
+	activity := openActivity(opts.ProfileDir, opts.recordActivity)
+	defer activity.flush()
+	if err = ex.recoverRun(ctx, snapshot, activity, &result); err != nil {
+		return result, err
+	}
+	r := syncRun{ex: &ex, opts: opts, activity: activity, snapshot: snapshot, save: save, result: &result}
+	err = r.run(ctx)
+	return result, err
+}
+
+func (ex *executor) recoverRun(ctx context.Context, snapshot Snapshot, activity *activityLog, result *Result) error {
+	state := ex.state
 	var recoveringTrash *Journal
 	if state.Transaction != nil && state.Transaction.Operation.Kind == OpTrash {
 		pending := *state.Transaction
 		recoveringTrash = &pending
 	}
-	activity := openActivity(opts.ProfileDir, opts.recordActivity)
-	defer activity.flush()
-	recovery := activity.recovering(state)
-	err = ex.recover(ctx, snapshot)
+	recovery := activity.recovering(*state)
+	err := ex.recover(ctx, snapshot)
 	if recovery != nil {
 		recovery(err, false)
 	}
 	if err != nil {
-		return result, err
+		return err
 	}
 	if recoveringTrash != nil && state.Transaction == nil {
 		stillTracked := false
@@ -238,12 +263,127 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			result.Trashed += len(recoveringTrash.Operation.RemoteSubtree)
 		}
 	}
-	includes := state.folderScope(snapshot)
-	rules := state.rules()
-	local, err := scanLocalFiltered(ctx, root, nil, includes, rules, snapshot.ignorePathKinds)
-	if err != nil {
-		return result, err
+	return nil
+}
+
+type syncRun struct {
+	ex            *executor
+	opts          Options
+	activity      *activityLog
+	snapshot      Snapshot
+	save          func() error
+	result        *Result
+	includes      func(string) bool
+	rules         ignoreRules
+	local         []LocalEntry
+	planningState State
+	restoring     func(string) bool
+	plan          Plan
+}
+
+func (r *syncRun) run(ctx context.Context) error {
+	state := r.ex.state
+	api := r.ex.api
+	if err := r.buildPlan(ctx); err != nil {
+		return err
 	}
+	var err error
+	if !r.opts.TwoWay && state.Version == 1 {
+		*state, err = migrateState(r.opts.ProfileDir, *state)
+		if err != nil {
+			return err
+		}
+	}
+	if !r.opts.TwoWay && appendOnlyInitial(*state, r.plan) {
+		_, r.ex.anonymous = api.(*drive.Client)
+		writer := &initialWriter{profile: r.opts.ProfileDir}
+		defer writer.close()
+		state.probeChanges = make(map[string]FileIdentity)
+		r.ex.save = func() error { return writer.save(*state) }
+	}
+	if err := r.probe(); err != nil {
+		return err
+	}
+	if client, ok := api.(*drive.Client); ok && !state.PopulationComplete && !r.opts.TwoWay {
+		reads, cancel := context.WithCancel(ctx)
+		window := r.opts.InitialReadWindow
+		if window <= 0 || window > maxMediaWindow {
+			window = defaultMediaWindow
+		}
+		queue := &mediaQueue{window: window, client: client, ctx: reads, pending: make(map[string]*mediaBuffer)}
+		defer queue.workers.Wait()
+		defer cancel()
+		r.ex.reads = queue
+	}
+	if err := r.transfer(ctx); err != nil {
+		return err
+	}
+	if !state.PopulationComplete || r.restoring != nil {
+		next := *state
+		next.PopulationComplete = true
+		if r.restoring != nil {
+			next.Selection = completeSelection(state.Selection)
+		}
+		if err = r.ex.persist(next); err != nil {
+			return err
+		}
+	}
+	return syncDocuments(ctx, r.ex.root, api, r.snapshot.documents, state.Documents)
+}
+
+func (r *syncRun) buildPlan(ctx context.Context) error {
+	state := r.ex.state
+	root := r.ex.root
+	var err error
+	r.includes = state.folderScope(r.snapshot)
+	r.rules = state.rules()
+	r.local, err = scanLocalFiltered(ctx, root, nil, r.includes, r.rules, r.snapshot.ignorePathKinds)
+	if err != nil {
+		return err
+	}
+	if err := checkDocumentPaths(r.snapshot, r.local); err != nil {
+		return err
+	}
+	if r.opts.TwoWay {
+		if !state.PopulationComplete && r.opts.deletionResolutionID == "" {
+			return errors.New("two-way sync requires a populated profile")
+		}
+		if state.Version == 1 {
+			*state, err = migrateState(r.opts.ProfileDir, *state)
+			if err != nil {
+				return err
+			}
+		}
+		*state, err = migrateUploadState(r.opts.ProfileDir, *state)
+		if err != nil {
+			return err
+		}
+	}
+	r.restoring = restorationScope(state.Selection, r.snapshot)
+	r.planningState = *state
+	if state.filtered() {
+		r.planningState = scopedBaseline(*state, r.snapshot, r.includes)
+	}
+	if r.opts.deletionResolutionID != "" {
+		r.plan, err = BuildDeletionResolutionPlan(r.snapshot, r.local, r.planningState, r.opts.deletionResolutionID)
+	} else if r.opts.TwoWay {
+		r.plan, err = BuildTwoWayPlan(r.snapshot, r.local, r.planningState)
+	} else if !state.PopulationComplete && len(state.Conflicts) > 0 {
+		r.plan, err = BuildRestorationPlan(r.snapshot, r.local, r.planningState)
+	} else {
+		if r.restoring != nil {
+			r.plan, err = buildSelectionRestorationPlan(r.snapshot, r.local, r.planningState, r.restoring)
+		} else {
+			r.plan, err = BuildPlan(r.snapshot, r.local, r.planningState)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func checkDocumentPaths(snapshot Snapshot, local []LocalEntry) error {
 	if len(snapshot.documents) > 0 {
 		names := make(map[string]bool, len(local))
 		for _, item := range local {
@@ -251,182 +391,133 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 		}
 		for _, doc := range snapshot.documents {
 			if names[doc.Path] {
-				return result, errDocumentCollision
+				return errDocumentCollision
 			}
 		}
 	}
-	if opts.TwoWay {
-		if !state.PopulationComplete && opts.deletionResolutionID == "" {
-			return result, errors.New("two-way sync requires a populated profile")
+	return nil
+}
+
+func (r *syncRun) probe() error {
+	state := r.ex.state
+	root := r.ex.root
+	work, needsMove := false, false
+	for _, op := range r.plan.Operations {
+		if op.Kind == OpSkip {
+			continue
 		}
-		if state.Version == 1 {
-			state, err = migrateState(opts.ProfileDir, state)
-			if err != nil {
-				return result, err
-			}
+		work = true
+		if op.Kind == OpMove && (state.filtered() || r.restoring != nil) {
+			return errors.New("selective sync needs reconciliation before moving local entries")
 		}
-		state, err = migrateUploadState(opts.ProfileDir, state)
-		if err != nil {
-			return result, err
-		}
-	}
-	restoring := restorationScope(state.Selection, snapshot)
-	planningState := state
-	if state.filtered() {
-		planningState = scopedBaseline(state, snapshot, includes)
-	}
-	var plan Plan
-	if opts.deletionResolutionID != "" {
-		plan, err = BuildDeletionResolutionPlan(snapshot, local, planningState, opts.deletionResolutionID)
-	} else if opts.TwoWay {
-		plan, err = BuildTwoWayPlan(snapshot, local, planningState)
-	} else if !state.PopulationComplete && len(state.Conflicts) > 0 {
-		plan, err = BuildRestorationPlan(snapshot, local, planningState)
-	} else {
-		if restoring != nil {
-			plan, err = buildSelectionRestorationPlan(snapshot, local, planningState, restoring)
-		} else {
-			plan, err = BuildPlan(snapshot, local, planningState)
+		if op.Kind == OpMove || op.Kind == OpReplace {
+			needsMove = true
 		}
 	}
-	if err != nil {
-		return result, err
+	if !work {
+		return nil
 	}
-	work := false
-	for _, op := range plan.Operations {
-		if op.Kind != "skip" {
-			work = true
-			break
+	if needsMove {
+		if err := probeMove(root, state, r.save); err != nil {
+			return err
 		}
 	}
-	if !opts.TwoWay && state.Version == 1 {
-		state, err = migrateState(opts.ProfileDir, state)
-		if err != nil {
-			return result, err
-		}
-	}
-	if !opts.TwoWay && appendOnlyInitial(state, plan) {
-		_, ex.anonymous = api.(*drive.Client)
-		writer := &initialWriter{profile: opts.ProfileDir}
-		defer writer.close()
-		state.probeChanges = make(map[string]FileIdentity)
-		ex.save = func() error { return writer.save(state) }
-	}
-	if work {
-		needsMove := false
-		for _, op := range plan.Operations {
-			if (state.filtered() || restoring != nil) && op.Kind == OpMove {
-				return result, errors.New("selective sync needs reconciliation before moving local entries")
-			}
-			if op.Kind == OpMove || op.Kind == OpReplace {
-				needsMove = true
-			}
-		}
-		if needsMove {
-			if err = probeMove(root, &state, save); err != nil {
-				return result, err
-			}
-		}
-		if err = probeDestination(root, probeSnapshot(snapshot, planningState.Completed, local), &state, ex.save); err != nil {
-			return result, err
-		}
-	}
-	if client, ok := api.(*drive.Client); ok && !state.PopulationComplete && !opts.TwoWay {
-		reads, cancel := context.WithCancel(ctx)
-		window := opts.InitialReadWindow
-		if window <= 0 || window > maxMediaWindow {
-			window = defaultMediaWindow
-		}
-		queue := &mediaQueue{window: window, client: client, ctx: reads, pending: make(map[string]*mediaBuffer)}
-		defer queue.workers.Wait()
-		defer cancel()
-		ex.reads = queue
-	}
-	completed := trackTransfers(plan, state.Conflicts, opts.progress)
-	for index := 0; index < len(plan.Operations); index++ {
-		op := plan.Operations[index]
-		if err = ex.executeNext(ctx, activity, plan.Operations[index:]); err != nil {
-			return result, err
+	return probeDestination(root, probeSnapshot(r.snapshot, r.planningState.Completed, r.local), state, r.ex.save)
+}
+
+func (r *syncRun) transfer(ctx context.Context) error {
+	state := r.ex.state
+	var err error
+	completed := trackTransfers(r.plan, state.Conflicts, r.opts.progress)
+	for index := 0; index < len(r.plan.Operations); index++ {
+		op := r.plan.Operations[index]
+		if err = r.ex.executeNext(ctx, r.activity, r.plan.Operations[index:]); err != nil {
+			return err
 		}
 		if completed != nil {
 			completed(op)
 		}
 		cloudRestore := op.Kind == OpConflict && op.Conflict != nil && op.Conflict.Deletion && op.ResolutionSide == SideCloud
-		partialLocalResolution := op.Kind == OpTrash && opts.deletionResolutionID != "" && !state.PopulationComplete
+		partialLocalResolution := op.Kind == OpTrash && r.opts.deletionResolutionID != "" && !state.PopulationComplete
 		if cloudRestore || partialLocalResolution {
 			if partialLocalResolution {
-				result.Trashed += len(op.RemoteSubtree)
+				r.result.Trashed += len(op.RemoteSubtree)
 			}
-			snapshot, err = state.scan(ctx, api, opts.RemoteRoot)
-			if err != nil {
-				return result, err
+			if err := r.replanRestoration(ctx); err != nil {
+				return err
 			}
-			planningState = state
-			if state.filtered() {
-				includes = state.folderScope(snapshot)
-				planningState = scopedBaseline(state, snapshot, includes)
-			}
-			local, err = scanLocalFiltered(ctx, root, nil, includes, rules, snapshot.ignorePathKinds)
-			if err != nil {
-				return result, err
-			}
-			plan, err = BuildRestorationPlan(snapshot, local, planningState)
-			if err != nil {
-				return result, err
-			}
-			for _, restoreOp := range plan.Operations {
-				if restoreOp.Kind == OpMove || restoreOp.Kind == OpReplace {
-					if err = probeMove(root, &state, save); err != nil {
-						return result, err
-					}
-					break
-				}
-			}
-			if err = probeDestination(root, probeSnapshot(snapshot, planningState.Completed, local), &state, save); err != nil {
-				return result, err
-			}
-			completed = trackTransfers(plan, state.Conflicts, opts.progress)
+			completed = trackTransfers(r.plan, state.Conflicts, r.opts.progress)
 			index = -1
 			continue
 		}
-		switch op.Kind {
-		case "download":
-			result.Downloaded++
-		case OpReplace:
-			result.Downloaded++
-			result.Updated++
-		case OpMove:
-			result.Moved++
-		case "mkdir":
-			result.CreatedDirectories++
-		case "skip":
-			if entryKind(op.Entry) == "file" {
-				result.Skipped++
-			}
-		case OpUpload:
-			result.Updated++
-		case OpCreate:
-			if op.Local.Kind == "folder" {
-				result.CreatedDirectories++
-			} else {
-				result.Uploaded++
-			}
-		case OpTrash:
-			result.Trashed += len(op.RemoteSubtree)
-		}
+		r.result.recordOperation(op)
 	}
-	if !state.PopulationComplete || restoring != nil {
-		next := state
-		next.PopulationComplete = true
-		if restoring != nil {
-			next.Selection = completeSelection(state.Selection)
-		}
-		if err = ex.persist(next); err != nil {
-			return result, err
-		}
-	}
-	return result, syncDocuments(ctx, root, api, snapshot.documents, state.Documents)
+	return nil
 }
+
+func (r *syncRun) replanRestoration(ctx context.Context) error {
+	state := r.ex.state
+	root, api := r.ex.root, r.ex.api
+	var err error
+	r.snapshot, err = state.scan(ctx, api, r.opts.RemoteRoot)
+	if err != nil {
+		return err
+	}
+	r.planningState = *state
+	if state.filtered() {
+		r.includes = state.folderScope(r.snapshot)
+		r.planningState = scopedBaseline(*state, r.snapshot, r.includes)
+	}
+	r.local, err = scanLocalFiltered(ctx, root, nil, r.includes, r.rules, r.snapshot.ignorePathKinds)
+	if err != nil {
+		return err
+	}
+	r.plan, err = BuildRestorationPlan(r.snapshot, r.local, r.planningState)
+	if err != nil {
+		return err
+	}
+	for _, restoreOp := range r.plan.Operations {
+		if restoreOp.Kind == OpMove || restoreOp.Kind == OpReplace {
+			if err = probeMove(root, state, r.save); err != nil {
+				return err
+			}
+			break
+		}
+	}
+	if err = probeDestination(root, probeSnapshot(r.snapshot, r.planningState.Completed, r.local), state, r.save); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (result *Result) recordOperation(op Operation) {
+	switch op.Kind {
+	case "download":
+		result.Downloaded++
+	case OpReplace:
+		result.Downloaded++
+		result.Updated++
+	case OpMove:
+		result.Moved++
+	case "mkdir":
+		result.CreatedDirectories++
+	case "skip":
+		if entryKind(op.Entry) == "file" {
+			result.Skipped++
+		}
+	case OpUpload:
+		result.Updated++
+	case OpCreate:
+		if op.Local.Kind == "folder" {
+			result.CreatedDirectories++
+		} else {
+			result.Uploaded++
+		}
+	case OpTrash:
+		result.Trashed += len(op.RemoteSubtree)
+	}
+}
+
 func closeResult(closeFn func() error, err *error) {
 	if closeErr := closeFn(); closeErr != nil {
 		*err = errors.Join(*err, errors.New("cannot close sync resource"))
