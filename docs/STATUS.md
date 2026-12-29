@@ -4,7 +4,9 @@
 
 [GROV-56](https://torfstack.atlassian.net/browse/GROV-56) tracks 65 production functions at `b63983d`. [GROV-58](https://github.com/torfstack/grove/issues/103) separates CLI conflict commands and recovery dispatch. Maximum cognitive scores in the two groups fell from 54 and 29 to 21 and 11. CLI coverage rose from 85.3% to 87.5%. The new tests caught inverted deletion labels and lost pending reports in an isolated copy.
 
-[Fixture cleanup](https://github.com/torfstack/grove/issues/105) brings six more functions within the limits. Fixture coverage rose from 82.0% to 85.4%. Tests exercise changed ownership, foreign descendants on later pages and retry after uncertain writes. Next, simplify desktop and tray behavior.
+[Fixture cleanup](https://github.com/torfstack/grove/issues/105) brings six more functions within the limits. Fixture coverage rose from 82.0% to 85.4%. Tests exercise changed ownership, foreign descendants on later pages and retry after uncertain writes.
+
+[Desktop and tray cleanup](https://github.com/torfstack/grove/issues/106) brings 12 more functions within the limits. Race tests exercise shutdown and service ownership changes. Linux desktop and UI checks, offline launchd fixtures and portable Darwin CLI and daemon builds passed. The native macOS tray needs a Mac for verification. Next, verify journal phases and persisted state.
 
 ## Coding guidelines and enforcement
 
