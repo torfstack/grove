@@ -56,14 +56,11 @@ func (job *launchdJob) parseBody(lines []string) error {
 			depth--
 			continue
 		}
-		if depth != 1 {
-			if strings.HasSuffix(line, " = {") {
-				depth++
-			}
+		if strings.HasSuffix(line, " = {") && (depth != 1 || line != "arguments = {") {
+			depth++
 			continue
 		}
-		if line != "arguments = {" && strings.HasSuffix(line, " = {") {
-			depth++
+		if depth != 1 {
 			continue
 		}
 		if line == "arguments = {" {

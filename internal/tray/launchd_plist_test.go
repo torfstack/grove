@@ -95,3 +95,19 @@ func TestLaunchdDaemonAgentTemplate(t *testing.T) {
 		t.Fatalf("template rejected: %v", err)
 	}
 }
+
+func TestPlistRejectsAmbiguousValues(t *testing.T) {
+	valid := string(launchdPlistFixture("job", "/bin/groved", "/config", true, false, 0))
+	for name, fragment := range map[string]string{
+		"duplicate key": "<key>Label</key><string>job</string><key>RunAtLoad</key><true/>",
+		"wrong type":    "<key>RunAtLoad</key><integer>1</integer>",
+		"nested array":  "<key>RunAtLoad</key><array><array/></array>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := strings.Replace(valid, "<key>RunAtLoad</key><true/>", fragment, 1)
+			if _, err := parseLaunchAgent([]byte(data)); err == nil {
+				t.Fatal("accepted ambiguous plist")
+			}
+		})
+	}
+}
