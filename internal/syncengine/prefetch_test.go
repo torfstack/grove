@@ -19,11 +19,13 @@ type delayedMedia struct {
 	remote                 *remoteHTTP
 	active, peak, metadata atomic.Int32
 	stallFirst             bool
+	stallMetadata          bool
 }
 
 func (d *delayedMedia) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.URL.Path != "/drive/v3/files" && req.URL.Path != "/drive/v3/files/root" {
-		if req.URL.Query().Get("alt") != "media" {
+		metadata := req.URL.Query().Get("alt") != "media"
+		if metadata {
 			d.metadata.Add(1)
 		}
 		n := d.active.Add(1)
@@ -31,7 +33,7 @@ func (d *delayedMedia) RoundTrip(req *http.Request) (*http.Response, error) {
 		for previous := d.peak.Load(); n > previous && !d.peak.CompareAndSwap(previous, n); previous = d.peak.Load() {
 		}
 		delay := 100 * time.Millisecond
-		if d.stallFirst && req.URL.Path == "/drive/v3/files/a" && req.URL.Query().Get("alt") == "media" {
+		if d.stallFirst && req.URL.Path == "/drive/v3/files/a" && metadata == d.stallMetadata {
 			delay = 2 * time.Second
 		}
 		select {
@@ -159,7 +161,7 @@ type revisionTransport struct {
 }
 
 func (tr *revisionTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Path == "/drive/v3/files/a" && tr.stalled && req.URL.Query().Get("alt") == "media" {
+	if req.URL.Path == "/drive/v3/files/a" && tr.stalled && req.URL.Query().Get("alt") != "media" {
 		time.Sleep(2 * time.Second)
 	}
 	if req.URL.Path == "/drive/v3/files/b" && req.URL.Query().Get("alt") != "media" {
@@ -251,6 +253,29 @@ func TestInitialReadLookahead(t *testing.T) {
 }
 
 func TestInitialReadRefreshAfterStall(t *testing.T) {
+	t.Run("media", func(t *testing.T) { checkInitialStall(t, false, 4, 2100*time.Millisecond) })
+	t.Run("metadata", func(t *testing.T) { checkInitialStall(t, true, 7, 2200*time.Millisecond) })
+}
+
+func checkInitialStall(t *testing.T, metadata bool, want int32, duration time.Duration) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &remoteHTTP{files: map[string]drive.File{"root": tree().root}, data: map[string]string{}}
+		for _, id := range []string{"a", "b", "c", "d"} {
+			r.put(id, id, "root", "value")
+		}
+		d := &delayedMedia{remote: r, stallFirst: true, stallMetadata: metadata}
+		api := drive.NewClient(&http.Client{Transport: d}, drive.ClientOptions{})
+		opts, registry := options(t)
+		start := time.Now()
+		result, err := testRun(t.Context(), opts, api, registry)
+		elapsed := time.Since(start)
+		if err != nil || result.Downloaded != 4 || r.downloads != 4 || d.metadata.Load() != want || elapsed != duration {
+			t.Fatalf("after stall %+v media=%d metadata=%d elapsed=%v error=%v", result, r.downloads, d.metadata.Load(), elapsed, err)
+		}
+	})
+}
+
+func TestInitialReadCancelBehindStalledMedia(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := &remoteHTTP{files: map[string]drive.File{"root": tree().root}, data: map[string]string{}}
 		for _, id := range []string{"a", "b", "c", "d"} {
@@ -259,11 +284,14 @@ func TestInitialReadRefreshAfterStall(t *testing.T) {
 		d := &delayedMedia{remote: r, stallFirst: true}
 		api := drive.NewClient(&http.Client{Transport: d}, drive.ClientOptions{})
 		opts, registry := options(t)
-		start := time.Now()
-		result, err := testRun(t.Context(), opts, api, registry)
-		elapsed := time.Since(start)
-		if err != nil || result.Downloaded != 4 || r.downloads != 4 || d.metadata.Load() != 7 || elapsed != 2200*time.Millisecond {
-			t.Fatalf("after stall %+v media=%d metadata=%d elapsed=%v error=%v", result, r.downloads, d.metadata.Load(), elapsed, err)
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		defer cancel()
+		if _, err := testRun(ctx, opts, api, registry); err == nil || d.active.Load() != 0 || d.metadata.Load() != 0 || r.downloads != 3 {
+			t.Fatalf("cancel: %v active=%d media=%d metadata=%d", err, d.active.Load(), r.downloads, d.metadata.Load())
+		}
+		d.stallFirst = false
+		if result, err := testRun(t.Context(), opts, api, registry); err != nil || result.Downloaded != 4 {
+			t.Fatalf("resume: %+v %v", result, err)
 		}
 	})
 }
