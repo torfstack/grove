@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/torfstack/grove/internal/drive"
+	"github.com/torfstack/grove/internal/privatefs"
 )
 
 type stopInitial struct{ *benchmarkDrive }
@@ -71,7 +72,7 @@ func TestInitialStateResume(t *testing.T) {
 }
 
 func TestInitialStateCorruption(t *testing.T) {
-	for _, mode := range []string{"missing", "truncated", "modified", "symlink"} {
+	for _, mode := range []string{"missing", "truncated", "modified", "symlink", "wrong count", "wrong version"} {
 		t.Run(mode, func(t *testing.T) {
 			opts, registry, _, path := interruptedInitial(t)
 			data, err := os.ReadFile(path)
@@ -79,6 +80,18 @@ func TestInitialStateCorruption(t *testing.T) {
 				t.Fatal(err)
 			}
 			switch mode {
+			case "wrong count", "wrong version":
+				var rec stateRecord
+				statePath := filepath.Join(opts.ProfileDir, "state.json")
+				if err := privatefs.ReadJSON(statePath, &rec); err != nil {
+					t.Fatal(err)
+				}
+				if mode == "wrong count" {
+					rec.Prefix.Count++
+				} else {
+					rec.Prefix.Version = 5 - rec.Prefix.Version
+				}
+				err = privatefs.WriteCompactJSON(statePath, rec)
 			case "missing":
 				err = os.Remove(path)
 			case "truncated":
