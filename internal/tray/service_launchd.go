@@ -73,33 +73,7 @@ func (s *launchdService) observe(ctx context.Context) (ServiceState, launchdObse
 	}
 	output, printErr := s.runner.Print(ctx, s.target)
 	if printErr == nil {
-		job, err := parseLaunchctlJob(output, s.label)
-		jobPath := filepath.Clean(job.Path)
-		if err != nil || job.Target != s.target || (jobPath != filepath.Clean(s.plistPath) && jobPath != filepath.Clean(s.loginPlistPath)) {
-			return state, launchdObservation{}, errors.New("selected launchd job is unverified")
-		}
-		if err := validateLaunchInvocation(job.Program, job.Arguments, s.profileDir); err != nil {
-			return state, launchdObservation{}, errors.New("selected launchd job does not match the profile")
-		}
-		plistData, err := readPrivateLaunchAgent(jobPath, s.uid)
-		if err != nil || validateLaunchAgent(plistData, s.label, s.profileDir) != nil {
-			return state, launchdObservation{}, errors.New("selected launchd plist is unverified")
-		}
-		plist, err := parseLaunchAgent(plistData)
-		if err != nil || !slices.Equal(plist.ProgramArguments, job.Arguments) {
-			return state, launchdObservation{}, errors.New("loaded launchd command does not match its plist")
-		}
-		active, err := privatefs.ProbeLease(filepath.Join(s.profileDir, "daemon.lock"))
-		if err != nil {
-			return state, launchdObservation{}, errors.New("profile ownership unavailable")
-		}
-		state = ServiceState{Unit: s.label, Phase: job.State}
-		state.CanStart = !active && launchdStopped(job.State)
-		state.CanStop = active && job.State == "running"
-		if active && job.State != "running" {
-			state.Reason = "profile owner does not match launchd state"
-		}
-		return state, launchdObservation{loaded: true, job: job}, nil
+		return s.observeLoaded(output, state)
 	}
 	if !launchdServiceNotFound(output, s.label, s.uid) {
 		return state, launchdObservation{}, errors.New("launchd status unavailable")
@@ -120,6 +94,36 @@ func (s *launchdService) observe(ctx context.Context) (ServiceState, launchdObse
 	}
 	state.Reason = "load agent manually before starting"
 	return state, launchdObservation{}, nil
+}
+
+func (s *launchdService) observeLoaded(output []byte, state ServiceState) (ServiceState, launchdObservation, error) {
+	job, err := parseLaunchctlJob(output, s.label)
+	jobPath := filepath.Clean(job.Path)
+	if err != nil || job.Target != s.target || (jobPath != filepath.Clean(s.plistPath) && jobPath != filepath.Clean(s.loginPlistPath)) {
+		return state, launchdObservation{}, errors.New("selected launchd job is unverified")
+	}
+	if err := validateLaunchInvocation(job.Program, job.Arguments, s.profileDir); err != nil {
+		return state, launchdObservation{}, errors.New("selected launchd job does not match the profile")
+	}
+	plistData, err := readPrivateLaunchAgent(jobPath, s.uid)
+	if err != nil || validateLaunchAgent(plistData, s.label, s.profileDir) != nil {
+		return state, launchdObservation{}, errors.New("selected launchd plist is unverified")
+	}
+	plist, err := parseLaunchAgent(plistData)
+	if err != nil || !slices.Equal(plist.ProgramArguments, job.Arguments) {
+		return state, launchdObservation{}, errors.New("loaded launchd command does not match its plist")
+	}
+	active, err := privatefs.ProbeLease(filepath.Join(s.profileDir, "daemon.lock"))
+	if err != nil {
+		return state, launchdObservation{}, errors.New("profile ownership unavailable")
+	}
+	state = ServiceState{Unit: s.label, Phase: job.State}
+	state.CanStart = !active && launchdStopped(job.State)
+	state.CanStop = active && job.State == "running"
+	if active && job.State != "running" {
+		state.Reason = "profile owner does not match launchd state"
+	}
+	return state, launchdObservation{loaded: true, job: job}, nil
 }
 
 func launchdStopped(state string) bool {
