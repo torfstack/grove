@@ -1007,6 +1007,34 @@ For [issue 89](https://github.com/torfstack/grove/issues/89), a temporary Go tes
 
 The final initial run spent a summed 47.215 s waiting for media headers and 22.571 s for metadata headers, much of it concurrent. The delayed pair saved 11 requests with little change in elapsed time. These samples establish neither a consistent speedup nor an advantage for 32 files. Reproduce the stall cases offline with `mise exec -- go test -run TestInitialReadRefreshAfterStall ./internal/syncengine`.
 
+### Grouping metadata checks
+
+[Issue 91](https://github.com/torfstack/grove/issues/91) tests whether fewer HTTP requests improve elapsed time. The 205-request baseline includes two list pages, one root lookup, 101 downloads and 101 post-transfer metadata checks. [Drive batching](https://developers.google.com/workspace/drive/api/guides/performance#batch-requests) excludes media and counts each enclosed call toward quota. With at most 12 outstanding verifications, even perfectly filled batches would need nine metadata requests, for 113 HTTP requests overall before retries or refreshes.
+
+A temporary Go test overlay at `6f5c2ca` grouped metadata GETs arriving within 10 or 40 ms of the first waiting GET. Single requests went directly to Drive. The overlay sent groups as multipart requests and returned the individual responses in order to the existing client. Each trial used fresh local state and the same remote files, a 16-file window and the existing post-transfer checks. The experiment leaves the normal live command unchanged.
+
+| Grouping delay in trial order | HTTP requests | Drive calls | Repeat checks | Elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 254 | 254 | 49 | 13.039 s |
+| 10 ms | 167 | 205 | 0 | 8.855 s |
+| 40 ms | 157 | 205 | 0 | 9.015 s |
+| 40 ms | 164 | 205 | 0 | 8.756 s |
+| 10 ms | 169 | 205 | 0 | 8.660 s |
+| Off | 205 | 205 | 0 | 8.413 s |
+
+All six local trees verified. There were no HTTP retries. The first run's slowest metadata response took 1.141 s. Its 49 repeat checks make it a poor baseline for isolating the cost of grouping. At equal Drive call counts, grouping saved 36–48 HTTP requests. All four grouped runs took longer than the final ungrouped run and overlapped earlier ordinary timings. These samples do not establish whether grouping prevents refreshes. Keep independent reads as in [decision 46](decisions/0046-verified-reads.md). A useful next experiment would measure time spent waiting for earlier files, metadata and local publication separately.
+
+#### Response time variation
+
+A separate temporary offline test used the sync engine with 101 synthetic 1 KiB files, a 16-file window, 576 ms for listing and 221 ms for the root. Go simulated time excludes real filesystem and CPU time. The uniform delays approximate the per-request means from the 8.864 s run. For the variable case, files numbered 7, 15, …, 95 starting at zero took 901 ms for media and 571 ms for verification. Other files took 405 ms and 171 ms respectively. The distribution is illustrative. We did not record individual live response times.
+
+| Simulated delays | With all 101 checks | With all checks responding instantly |
+| --- | ---: | ---: |
+| Uniform 467 ms media and 221 ms verification | 5.613 s | 4.066 s |
+| Every eighth file slower | 9.800 s | 6.203 s |
+
+With similar average delays, slow files can hold up ordered publication and admission of new downloads. Even instantaneous verification missed five seconds in the variable case. The simulation tests sensitivity to timing and cannot attribute delays in a particular live run.
+
 ### Comparing initial read windows
 
 Add `GROVE_PERFORMANCE_SWEEP=1` to the gated command above to run four additional initial syncs. Each uses a fresh directory, registry and profile on the same fixture. The limit controls simultaneous file reads. The [verification window](decisions/0046-verified-reads.md) separately bounds metadata lookahead. Each run verifies all local files. Times to response headers are sums across requests, so overlapping work can exceed wall time. The sums exclude response body reads.
