@@ -985,6 +985,12 @@ per engine cannot separate the effects of local changes, run order and
 network latency. The 101-file tree exercises pagination with small files.
 It does not measure large-file throughput or daemon polling.
 
+### After concurrent initial media reads on 2026-12-29
+
+The [four-file window](decisions/0040-initial-media.md) at `38002e6` populated a fresh 101-file tree in 34.186 s. One replacement took 2.265 s. Idle runs took 816, 914 and 865 ms. The list, metadata and media counts for each phase matched the previous table. Content verification and cleanup of all 102 objects passed.
+
+The initial pass took about one third of the previous 102.054 s on a different run. Network conditions and other intervening changes limit attribution. Initial sync still makes 102 metadata requests, which remain serial. Measure that phase separately before changing the post-download safety checks.
+
 ## Linux storage and crash recovery
 
 Run the [storage acceptance cases](spec/000043-storage-recovery-design.md)
@@ -1020,3 +1026,16 @@ Check both independent daemon PASS lines. The task removes its temporary files a
 ## File manager packages
 
 Run `mise run test-file-managers` on Linux x86-64 with Docker. Build the committed Grove desktop, shared helper and both extensions in Debian 13 containers. Runtime verification uses a disposable home and no network adapter. Xvfb hosts real Nautilus and Dolphin with a synthetic second account. A fixture holds the daemon lease and publishes a status record. Color checks sample screenshots before and after releasing the lease. A stand-in for the desktop captures the status menu arguments. The test also checks refusal without a verified service and uninstalls the add-ons while preserving the fixture. The test does not start a systemd user manager or access Google. Docker keeps the build images.
+
+For Ubuntu 24.04, Fedora 45 and Arch Linux, run `bash tests/filemanagers/distros.sh ubuntu`, substituting `fedora` or `arch` as needed. Each command builds the committed desktop and add-ons, installs them inside a disposable Docker container, creates the Nautilus provider, loads both Qt modules and removes the add-ons while checking the desktop remains installed. This tests loading only. Use the Debian test above for graphical acceptance.
+
+## Live Google documents
+
+Use the same dedicated writable token and private runs directory as the [live performance test](#live-drive-performance). Run the tests sequentially. The extra browser gate uses fresh headless Chromium profiles and contacts Google without signing in.
+
+```sh
+GROVE_LIVE_TEST=1 GROVE_DOCUMENTS_LIVE_TEST=1 GROVE_BROWSER_LIVE_TEST=1 \
+  mise exec -- go test -count=1 -timeout 15m -v -run '^TestDocumentsLive$' ./tests/live
+```
+
+The test seeds a private folder with a blank Doc, Sheet and Slides presentation. It checks editor links, PDF headers, Office archives and preservation of an edited local copy after a metadata version change. If Drive changes a document during export, the test allows two fresh scans. It uses the fixture ownership journal for cleanup. Retain the private run directory if cleanup fails.

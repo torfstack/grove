@@ -1,18 +1,34 @@
 # Grove in Nautilus and Dolphin
 
-Optional local packages target Debian 13 on x86-64 with Nautilus 48 or Dolphin 25 and KDE Frameworks 6. Other distributions need their own packaging. The add-ons are separate from the release workflow.
+Optional local packages target Debian 13, Ubuntu 24.04, Fedora 45 and Arch Linux on x86-64. Build on the target distribution. Ubuntu 24.04 uses Qt 5 and KDE Frameworks 5. The other targets use Qt 6 and KDE Frameworks 6. The add-ons are separate from the release workflow.
 
 ## Build and install
 
 Use a trusted checkout and the same numeric version as the [Grove desktop package](../linux/README.md). Install Grove first, then build the add-ons from the repository root with the pinned Go toolchain.
 
 ```sh
+# Debian 13
 sudo apt install build-essential dpkg-dev cmake extra-cmake-modules qt6-base-dev libkf6kio-dev
-mise exec -- bash contrib/filemanagers/package.sh 0.0.1
-sudo apt install ./dist/grove-files_0.0.1-1_amd64.deb ./dist/grove-nautilus_0.0.1-1_amd64.deb
+# Ubuntu 24.04
+sudo apt install build-essential dpkg-dev cmake extra-cmake-modules qtbase5-dev libkf5kio-dev
+# Fedora 45
+sudo dnf install gcc-c++ rpm-build cmake extra-cmake-modules qt6-qtbase-devel kf6-kio-devel
+# Arch Linux
+sudo pacman -S --needed base-devel cmake extra-cmake-modules kio
 ```
 
-For Dolphin use `./dist/grove-dolphin_0.0.1-1_amd64.deb` in place of or alongside the Nautilus package. Both require the matching `grove-files` helper. Close and restart the file manager after installation, upgrades or removal. Finish any file operations before quitting.
+Choose the dependency command for your system. Run `mise exec -- bash contrib/filemanagers/package.sh 0.0.1` as a regular user. Install the matching helper and either or both extensions from a clean build directory.
+
+```sh
+# Debian or Ubuntu
+sudo apt install ./dist/grove-{files,nautilus,dolphin}_0.0.1-1_amd64.deb
+# Fedora
+sudo dnf install ./dist/grove-{files,nautilus,dolphin}-0.0.1-1.fc45.x86_64.rpm
+# Arch
+sudo pacman -U ./dist/grove-{files,nautilus,dolphin}-0.0.1-1-x86_64.pkg.tar.zst
+```
+
+These examples use Bash brace expansion. Remove the unwanted extension from the braces to install just one. Upgrade installed extensions together with Grove. Close and restart the file manager after installation, upgrades or removal. Finish any file operations before quitting.
 
 ## Use
 
@@ -37,6 +53,10 @@ Remove the installed extension packages, then remove the shared helper when neit
 ```sh
 sudo apt remove grove-nautilus grove-dolphin
 sudo apt remove grove-files
+# Fedora
+sudo dnf remove grove-nautilus grove-dolphin grove-files
+# Arch
+sudo pacman -R grove-nautilus grove-dolphin grove-files
 ```
 
 Omit packages you did not install. Removal leaves the desktop, profiles, services and local data intact.
