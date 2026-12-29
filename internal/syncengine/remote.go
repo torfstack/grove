@@ -61,18 +61,13 @@ func (s Service) CheckRemoteChanges(ctx context.Context, profileDir string, expe
 	if !ok {
 		return result, errors.New("remote changes API unavailable")
 	}
+	return readRemoteChanges(ctx, feed, cursor)
+}
+
+func readRemoteChanges(ctx context.Context, feed drive.ChangesAPI, cursor string) (RemoteChangesResult, error) {
+	result := RemoteChangesResult{Cursor: cursor}
 	if cursor == "" {
-		token, readErr := feed.StartChanges(ctx)
-		if readErr != nil {
-			return result, readErr
-		}
-		if err := ctx.Err(); err != nil {
-			return result, err
-		}
-		if token == "" || len(token) > 64*1024 {
-			return result, errors.New("invalid remote changes cursor")
-		}
-		return RemoteChangesResult{Cursor: token, Changed: true}, nil
+		return startRemoteChanges(ctx, feed)
 	}
 	if len(cursor) > 64*1024 {
 		return result, errors.New("invalid remote changes cursor")
@@ -109,4 +104,18 @@ func (s Service) CheckRemoteChanges(ctx context.Context, profileDir string, expe
 		return result, nil
 	}
 	return result, errors.New("remote changes pagination limit exceeded")
+}
+
+func startRemoteChanges(ctx context.Context, feed drive.ChangesAPI) (RemoteChangesResult, error) {
+	token, readErr := feed.StartChanges(ctx)
+	if readErr != nil {
+		return RemoteChangesResult{}, readErr
+	}
+	if err := ctx.Err(); err != nil {
+		return RemoteChangesResult{}, err
+	}
+	if token == "" || len(token) > 64*1024 {
+		return RemoteChangesResult{}, errors.New("invalid remote changes cursor")
+	}
+	return RemoteChangesResult{Cursor: token, Changed: true}, nil
 }
