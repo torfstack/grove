@@ -100,19 +100,8 @@ func reserveDestination(dir, profile, destination string, commitProfile func(*de
 			_ = lease.Close()
 		}
 	}()
-	var ancestors []string
-	for current := parent; ; current = filepath.Dir(current) {
-		ancestors = append(ancestors, current)
-		if filepath.Dir(current) == current {
-			break
-		}
-	}
-	for i := len(ancestors) - 1; i >= 0; i-- {
-		lock, err := privatefs.AcquireDirectory(ancestors[i], true)
-		if err != nil {
-			return lease, err
-		}
-		lease.locks = append(lease.locks, lock)
+	if err := lease.lockAncestors(parent); err != nil {
+		return lease, err
 	}
 	sidecar := filepath.Join(parent, "."+filepath.Base(destination)+".grove-destination.lock")
 	lock, err := privatefs.Acquire(sidecar)
@@ -123,6 +112,33 @@ func reserveDestination(dir, profile, destination string, commitProfile func(*de
 	if err = lease.attachDirectory(destination); err != nil {
 		return lease, err
 	}
+	if err := lease.register(dir, profile, destination, commitProfile); err != nil {
+		return lease, err
+	}
+	success = true
+	return lease, nil
+}
+
+func (lease *destinationLease) lockAncestors(parent string) error {
+	var ancestors []string
+	for current := parent; ; current = filepath.Dir(current) {
+		ancestors = append(ancestors, current)
+		if filepath.Dir(current) == current {
+			break
+		}
+	}
+	for i := len(ancestors) - 1; i >= 0; i-- {
+		lock, err := privatefs.AcquireDirectory(ancestors[i], true)
+		if err != nil {
+			return err
+		}
+		lease.locks = append(lease.locks, lock)
+	}
+	return nil
+
+}
+
+func (lease *destinationLease) register(dir, profile, destination string, commitProfile func(*destinationLease) error) error {
 	// Independent profiles can start together at login. Only the brief
 	// registry transaction may wait, never a profile or destination lease.
 	registryLock := filepath.Join(dir, "registry.lock")
@@ -132,43 +148,43 @@ func reserveDestination(dir, profile, destination string, commitProfile func(*de
 		guard, err = privatefs.Acquire(registryLock)
 	}
 	if err != nil {
-		return lease, err
+		return err
 	}
 	defer func() { _ = guard.Close() }()
 	r := registryRecord{Version: 1}
 	path := filepath.Join(dir, "registry.json")
 	if _, err = os.Lstat(path); err == nil {
 		if err = privatefs.ReadJSON(path, &r); err != nil {
-			return lease, err
+			return err
 		}
 		if r.Version != 1 {
-			return lease, errors.New("unsupported destination registry")
+			return errors.New("unsupported destination registry")
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return lease, errors.New("cannot inspect destination registry")
+		return errors.New("cannot inspect destination registry")
 	}
 	found := false
 	for _, entry := range r.Entries {
 		if physicalWithin(entry.Destination, destination) || physicalWithin(destination, entry.Destination) {
 			if entry.Profile != profile || entry.Destination != destination {
-				return lease, errors.New("destination overlaps another registered profile")
+				return errors.New("destination overlaps another registered profile")
 			}
 			found = true
 		}
 	}
 	if commitProfile != nil {
 		if err := commitProfile(lease); err != nil {
-			return lease, err
+			return err
 		}
 	}
 	if !found {
 		r.Entries = append(r.Entries, registration{Profile: profile, Destination: destination})
 		if err = privatefs.WriteJSON(path, r); err != nil {
-			return lease, err
+			return err
 		}
 	}
-	success = true
-	return lease, nil
+	return nil
+
 }
 
 func nonce() string {

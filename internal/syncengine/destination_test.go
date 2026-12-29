@@ -370,3 +370,24 @@ func TestProbeGroupPreservesUnownedEntry(t *testing.T) {
 		t.Fatal("unowned file removed")
 	}
 }
+
+func TestFailedProfileCommitReleasesReservation(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "sync")
+	registry := filepath.Join(dir, "registry")
+	if err := os.MkdirAll(registry, 0700); err != nil {
+		t.Fatal(err)
+	}
+	failed := fmt.Errorf("profile commit failed")
+	_, err := reserveDestination(registry, filepath.Join(dir, "one"), dest, func(*destinationLease) error { return failed })
+	if err != failed {
+		t.Fatalf("commit error: %v", err)
+	}
+	lease, err := registerDestination(registry, filepath.Join(dir, "two"), dest)
+	if err != nil {
+		t.Fatalf("failed commit retained reservation: %v", err)
+	}
+	if err := lease.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
