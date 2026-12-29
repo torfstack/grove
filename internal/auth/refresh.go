@@ -21,20 +21,20 @@ func (s *persistentSource) Token() (*oauth2.Token, error) {
 	if err != nil {
 		return nil, refreshError{cause: err}
 	}
-	copy := *token
-	if copy.RefreshToken == "" {
-		copy.RefreshToken = s.record.Token.RefreshToken
+	refreshed := *token
+	if refreshed.RefreshToken == "" {
+		refreshed.RefreshToken = s.record.Token.RefreshToken
 	}
 	previous := s.record.Token
-	if copy.AccessToken != previous.AccessToken || copy.RefreshToken != previous.RefreshToken || !copy.Expiry.Equal(previous.Expiry) {
+	if refreshed.AccessToken != previous.AccessToken || refreshed.RefreshToken != previous.RefreshToken || !refreshed.Expiry.Equal(previous.Expiry) {
 		next := s.record
-		next.Token = &copy
+		next.Token = &refreshed
 		if err := s.save(s.path, next); err != nil {
 			return nil, errors.New("cannot persist refreshed authentication")
 		}
 		s.record = next
 	}
-	return &copy, nil
+	return &refreshed, nil
 }
 
 type refreshError struct{ cause error }

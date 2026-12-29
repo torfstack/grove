@@ -5,7 +5,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
   echo "Grove.app must be built on macOS" >&2
   exit 1
 fi
-repo=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 out=${1:-"$repo/bin/Grove.app"}
 case "$out" in /*) ;; *) echo "Output path must be absolute" >&2; exit 1 ;; esac
 macos="$out/Contents/MacOS"

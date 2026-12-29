@@ -11,7 +11,7 @@ failure() {
 trap 'failure "$LINENO"' ERR
 cd /home/grovefixture
 wait_for() {
-    for i in {1..100}; do
+    for _ in {1..100}; do
         if "$@" 2>/dev/null; then return; fi
         sleep 1
     done

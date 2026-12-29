@@ -208,9 +208,9 @@ func TestLoadStateRejectsMalformedCloudCandidateSets(t *testing.T) {
 		"duplicate revision": func(c map[string]any) {
 			first := c["cloud_candidates"].([]any)[0].(map[string]any)
 			second, _ := json.Marshal(first)
-			var copy map[string]any
-			_ = json.Unmarshal(second, &copy)
-			c["cloud_candidates"] = append(c["cloud_candidates"].([]any), copy)
+			var duplicate map[string]any
+			_ = json.Unmarshal(second, &duplicate)
+			c["cloud_candidates"] = append(c["cloud_candidates"].([]any), duplicate)
 		},
 	}
 	for name, mutate := range mutations {

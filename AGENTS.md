@@ -33,6 +33,8 @@
 
 ## Development
 
+Follow the [coding and review guide](docs/CODING.md).
+
 - Use Go. Keep development tools pinned in `mise.toml`; use the same versions in CI.
 - Keep code comments sparse. Prefer readable names and small, straightforward
   functions. Comment only when explaining a non-obvious reason or constraint

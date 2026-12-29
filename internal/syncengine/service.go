@@ -216,8 +216,8 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	}
 	var recoveringTrash *Journal
 	if state.Transaction != nil && state.Transaction.Operation.Kind == OpTrash {
-		copy := *state.Transaction
-		recoveringTrash = &copy
+		pending := *state.Transaction
+		recoveringTrash = &pending
 	}
 	activity := openActivity(opts.ProfileDir, opts.recordActivity)
 	defer activity.flush()
@@ -427,8 +427,8 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 	}
 	return result, syncDocuments(ctx, root, api, snapshot.documents, state.Documents)
 }
-func closeResult(close func() error, err *error) {
-	if closeErr := close(); closeErr != nil {
+func closeResult(closeFn func() error, err *error) {
+	if closeErr := closeFn(); closeErr != nil {
 		*err = errors.Join(*err, errors.New("cannot close sync resource"))
 	}
 }

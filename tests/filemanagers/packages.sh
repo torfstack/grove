@@ -31,6 +31,8 @@ esac
 test -x /usr/lib/grove/grove-files
 test -s /usr/share/nautilus-python/extensions/grove.py
 PYTHONPATH=/usr/share/nautilus-python/extensions python3 -B -c 'import grove; grove.Grove()'
+# pkg-config supplies separate compiler and linker arguments in the distro fixture.
+# shellcheck disable=SC2046
 g++ -std=c++17 -fPIC tests/filemanagers/load.cpp -o /tmp/load $(pkg-config --cflags --libs "$qt")
 /tmp/load "$plugins/overlayicon/libgroveoverlay.so" "$plugins/kfileitemaction/libgroveactions.so"
 test -s /usr/share/icons/hicolor/scalable/emblems/grove-synced.svg

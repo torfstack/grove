@@ -8,6 +8,31 @@ linters:
     - unused
     - errcheck
     - ineffassign
+    - depguard
+    - gocritic
+    - nolintlint
+    - predeclared
+  settings:
+    depguard:
+      rules:
+        engine:
+          files: ["**/internal/syncengine/**"]
+          deny:
+            - pkg: github.com/torfstack/grove/internal/desktop
+            - pkg: github.com/torfstack/grove/internal/cli
+            - pkg: github.com/torfstack/grove/internal/daemon
+            - pkg: github.com/torfstack/grove/internal/tray
+            - pkg: github.com/wailsapp/wails
+            - pkg: github.com/spf13/cobra
+    gocritic:
+      disable-all: true
+      enabled-checks: [badCond, dupBranchBody, dupCase, offBy1]
+    nolintlint:
+      require-specific: true
+      require-explanation: true
+
+issues:
+  uniq-by-line: false
 
 formatters:
   enable:

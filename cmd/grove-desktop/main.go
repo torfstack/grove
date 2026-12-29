@@ -57,6 +57,7 @@ func (d *Desktop) SignIn(ctx context.Context, twoWay, chooseFile bool) (bool, er
 	} else {
 		info, err := os.Stat(path)
 		if !filepath.IsAbs(path) || err != nil || !info.Mode().IsRegular() {
+			//nolint:staticcheck // Wails displays this complete message directly to the user.
 			return false, errors.New("Google sign-in is not configured correctly. Choose a Google desktop client file or contact the package provider.")
 		}
 	}

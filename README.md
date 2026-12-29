@@ -29,7 +29,9 @@ mise run lint
 
 Formatting uses `mise run fmt` (gofmt). The pinned golangci-lint checks formatting,
 unchecked errors, suspicious code, unused code, and ineffective assignments.
-Its explicit rule set is in `.golangci.yml` and includes test files.
+Its explicit rule set in `.golangci.yml` includes tests and protects engine import boundaries.
+The lint task also runs actionlint and ShellCheck. On Linux with native Wails
+dependencies, run `mise run lint-desktop` as well. See the [coding guide](docs/CODING.md).
 
 See the [test command table](docs/TESTBED.md#test-commands) for opt-in desktop,
 service, reliability, package and live Drive checks.
