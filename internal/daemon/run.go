@@ -57,22 +57,7 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 		return nil
 	}
 	service := syncengine.Service{Bandwidth: cfg.Bandwidth(), RegistryDir: cfg.RegistryDir, RecordActivity: cfg.Desktop}
-	if deps.InspectProfile == nil {
-		deps.InspectProfile = service.InspectProfile
-	}
-
-	if deps.CheckRemoteChanges == nil {
-		deps.CheckRemoteChanges = service.CheckRemoteChanges
-	}
-	if deps.Clock == nil {
-		deps.Clock = realClock{}
-	}
-	if deps.SaveRecord == nil {
-		deps.SaveRecord = SaveRecord
-	}
-	if deps.AcquireLease == nil {
-		deps.AcquireLease = func(path string) (io.Closer, error) { return privatefs.AcquireLease(path) }
-	}
+	deps.configure(service)
 	info, err := os.Stat(cfg.ProfileDir)
 	if err != nil || !info.IsDir() {
 		return failed("profile_unavailable", err)
@@ -106,6 +91,29 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 	if err := ValidateProfileConfig(cfg, summary); err != nil {
 		return err
 	}
+	return runSession(ctx, cfg, deps, summary.Binding, service)
+}
+
+func (deps *Dependencies) configure(service syncengine.Service) {
+	if deps.InspectProfile == nil {
+		deps.InspectProfile = service.InspectProfile
+	}
+
+	if deps.CheckRemoteChanges == nil {
+		deps.CheckRemoteChanges = service.CheckRemoteChanges
+	}
+	if deps.Clock == nil {
+		deps.Clock = realClock{}
+	}
+	if deps.SaveRecord == nil {
+		deps.SaveRecord = SaveRecord
+	}
+	if deps.AcquireLease == nil {
+		deps.AcquireLease = func(path string) (io.Closer, error) { return privatefs.AcquireLease(path) }
+	}
+}
+
+func runSession(ctx context.Context, cfg Config, deps Dependencies, binding syncengine.Binding, service syncengine.Service) error {
 	session := make([]byte, 16)
 	if _, err := rand.Read(session); err != nil {
 		return failed("session_unavailable", err)
@@ -139,7 +147,7 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 		return save("stopped")
 	}
 	if cfg.WatchLocal || cfg.RemotePollInterval > 0 {
-		return runWatching(ctx, cfg, deps, summary.Binding, &r, save, stop)
+		return runWatching(ctx, cfg, deps, binding, &r, save, stop)
 	}
 	if deps.RunExisting == nil {
 		service.Progress = func(p syncengine.PendingTransfers) {
@@ -148,66 +156,39 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 		}
 		deps.RunExisting = service.RunExisting
 	}
-	var alerts problemTracker
-	if err := save("starting"); err != nil {
+	job := scheduledJob{cfg: &cfg, r: &r, deps: deps, binding: binding, service: service, now: now, save: save, stop: stop}
+	return job.loop(ctx)
+}
+
+type scheduledJob struct {
+	cfg     *Config
+	r       *Record
+	deps    Dependencies
+	binding syncengine.Binding
+	service syncengine.Service
+	alerts  problemTracker
+	now     func() *time.Time
+	save    func(string) error
+	stop    func() error
+}
+
+func (j *scheduledJob) loop(ctx context.Context) error {
+	cfg, r := j.cfg, j.r
+	if err := j.save("starting"); err != nil {
 		return err
 	}
 	for {
 		if ctx.Err() != nil {
-			return stop()
+			return j.stop()
 		}
-		var guard io.Closer
-		if cfg.Desktop {
-			guard, err = awaitDesktop(ctx, &cfg, &r, deps.Clock, save)
-			if err != nil {
-				if ctx.Err() != nil && cancellationOnly(err, context.Cause(ctx)) {
-					return stop()
-				}
-				return err
+		guard, err := j.await(ctx)
+		if err != nil {
+			if ctx.Err() != nil && cancellationOnly(err, context.Cause(ctx)) {
+				return j.stop()
 			}
-			service.Bandwidth.Set(cfg.Limits)
+			return err
 		}
-		attempt := func() (attemptErr error) {
-			if guard != nil {
-				defer func() { attemptErr = errors.Join(attemptErr, guard.Close()) }()
-			}
-			r.AttemptStartedAt = now()
-			r.AttemptFinishedAt = nil
-			r.NextAttemptAt = nil
-			r.Counts = syncengine.Result{}
-			r.Outcome = "never"
-			r.Reason = ""
-			if err := save("syncing"); err != nil {
-				return err
-			}
-			if ctx.Err() != nil {
-				return stop()
-			}
-			result, runErr := deps.RunExisting(ctx, cfg.ProfileDir, summary.Binding, cfg.Mode == ModeTwoWay)
-			r.AttemptFinishedAt = now()
-			recordAttempt(&r, result, runErr, context.Cause(ctx))
-			if cfg.Desktop && r.Outcome == "failed" {
-				r.Reason = desktopFailureReason(runErr)
-			}
-			if ctx.Err() != nil {
-				stopErr := stop()
-				if runErr != nil && !cancellationOnly(runErr, context.Cause(ctx)) && !errors.Is(runErr, privatefs.ErrLocked) {
-					return errors.Join(stopErr, failed("sync_failed", runErr))
-				}
-				return stopErr
-			}
-			if cfg.Desktop && deps.Notify != nil && r.Outcome != "busy" {
-				profile, inspectErr := deps.InspectProfile(ctx, cfg.ProfileDir)
-				deps.Notify(alerts.update(r, profile, inspectErr))
-			}
-			next := r.AttemptFinishedAt.Add(cfg.Interval)
-			r.NextAttemptAt = &next
-			if err := save("waiting"); err != nil {
-				return err
-			}
-			return nil
-		}
-		if err := attempt(); err != nil {
+		if err := j.attempt(ctx, guard); err != nil {
 			return err
 		}
 		if r.Phase == "stopped" {
@@ -216,11 +197,64 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 		if cfg.Desktop {
 			continue
 		}
-		if err := deps.Clock.Wait(ctx, cfg.Interval); err != nil {
+		if err := j.deps.Clock.Wait(ctx, cfg.Interval); err != nil {
 			if ctx.Err() != nil && cancellationOnly(err, context.Cause(ctx)) {
-				return stop()
+				return j.stop()
 			}
 			return failed("clock_wait_failed", err)
 		}
 	}
+}
+
+func (j *scheduledJob) attempt(ctx context.Context, guard io.Closer) (attemptErr error) {
+	cfg, r := j.cfg, j.r
+	if guard != nil {
+		defer func() { attemptErr = errors.Join(attemptErr, guard.Close()) }()
+	}
+	r.AttemptStartedAt = j.now()
+	r.AttemptFinishedAt = nil
+	r.NextAttemptAt = nil
+	r.Counts = syncengine.Result{}
+	r.Outcome = "never"
+	r.Reason = ""
+	if err := j.save("syncing"); err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return j.stop()
+	}
+	result, runErr := j.deps.RunExisting(ctx, cfg.ProfileDir, j.binding, cfg.Mode == ModeTwoWay)
+	r.AttemptFinishedAt = j.now()
+	recordAttempt(r, result, runErr, context.Cause(ctx))
+	if cfg.Desktop && r.Outcome == "failed" {
+		r.Reason = desktopFailureReason(runErr)
+	}
+	if ctx.Err() != nil {
+		stopErr := j.stop()
+		if runErr != nil && !cancellationOnly(runErr, context.Cause(ctx)) && !errors.Is(runErr, privatefs.ErrLocked) {
+			return errors.Join(stopErr, failed("sync_failed", runErr))
+		}
+		return stopErr
+	}
+	if cfg.Desktop && j.deps.Notify != nil && r.Outcome != "busy" {
+		profile, inspectErr := j.deps.InspectProfile(ctx, cfg.ProfileDir)
+		j.deps.Notify(j.alerts.update(*r, profile, inspectErr))
+	}
+	next := r.AttemptFinishedAt.Add(cfg.Interval)
+	r.NextAttemptAt = &next
+	if err := j.save("waiting"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (j *scheduledJob) await(ctx context.Context) (io.Closer, error) {
+	if !j.cfg.Desktop {
+		return nil, nil
+	}
+	guard, err := awaitDesktop(ctx, j.cfg, j.r, j.deps.Clock, j.save)
+	if err == nil {
+		j.service.Bandwidth.Set(j.cfg.Limits)
+	}
+	return guard, err
 }

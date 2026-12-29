@@ -15,6 +15,10 @@ func validRecord(r Record) bool {
 	if p := r.Pending; p != nil && (r.Phase != "syncing" || p.Uploads < 0 || p.Downloads < 0 || r.Mode == ModeDownload && p.Uploads != 0) {
 		return false
 	}
+	return validRemoteStatus(r) && validRecordFields(r) && validOutcome(r) && validAttemptPhase(r)
+}
+
+func validRemoteStatus(r Record) bool {
 	if r.RemotePollInterval == 0 {
 		if r.RemoteCheckedAt != nil || r.RemoteOutcome != "" {
 			return false
@@ -36,7 +40,10 @@ func validRecord(r Record) bool {
 			return false
 		}
 	}
+	return true
+}
 
+func validRecordFields(r Record) bool {
 	if r.Version != 1 || r.SessionID == "" || len(r.SessionID) > 128 || (r.Mode != ModeDownload && r.Mode != ModeTwoWay) || r.Interval < time.Second || !utcTime(r.UpdatedAt) {
 		return false
 	}
@@ -50,6 +57,10 @@ func validRecord(r Record) bool {
 			return false
 		}
 	}
+	return true
+}
+
+func validOutcome(r Record) bool {
 	switch r.Outcome {
 	case "never", "completed":
 		if r.Reason != "" {
@@ -72,6 +83,10 @@ func validRecord(r Record) bool {
 	default:
 		return false
 	}
+	return true
+}
+
+func validAttemptPhase(r Record) bool {
 	if r.AttemptStartedAt == nil && (r.AttemptFinishedAt != nil || r.Outcome != "never") {
 		return false
 	}
@@ -87,6 +102,7 @@ func validRecord(r Record) bool {
 	default:
 		return false
 	}
+
 }
 
 func utcTime(t time.Time) bool { _, offset := t.Zone(); return !t.IsZero() && offset == 0 }
