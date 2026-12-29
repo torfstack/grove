@@ -314,3 +314,36 @@ func TestExportRejectsIncompleteResponses(t *testing.T) {
 		}
 	}
 }
+
+type retryBody struct {
+	io.Reader
+	closed int
+}
+
+func (b *retryBody) Close() error { b.closed++; return nil }
+
+func TestRejectedBodiesClosedBeforeRetry(t *testing.T) {
+	for _, tc := range []struct {
+		method   string
+		attempts int
+	}{{"GET", 3}, {"POST", 1}} {
+		t.Run(tc.method, func(t *testing.T) {
+			var bodies []*retryBody
+			client := NewClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				if len(bodies) > 0 && bodies[len(bodies)-1].closed != 1 {
+					t.Fatal("retried with previous response open")
+				}
+				body := &retryBody{Reader: strings.NewReader("private")}
+				bodies = append(bodies, body)
+				return &http.Response{StatusCode: 503, Body: body, Header: make(http.Header)}, nil
+			})}, ClientOptions{})
+			_, err := client.request(t.Context(), tc.method, client.base, nil, nil, "", tc.method == "GET")
+			if err == nil || strings.Contains(err.Error(), "private") || len(bodies) != tc.attempts {
+				t.Fatalf("attempts %d, error %v", len(bodies), err)
+			}
+			if bodies[len(bodies)-1].closed != 1 {
+				t.Fatal("final rejection left response open")
+			}
+		})
+	}
+}
