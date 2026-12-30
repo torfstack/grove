@@ -18,8 +18,10 @@ profile on each session bus; launch separate processes for additional profiles.
 Names are public labels, limited to 80 characters, never filenames or secrets.
 Do not put profiles/config/tokens inside a Git checkout or synced destination.
 
-The icon distinguishes running/waiting, last-recorded syncing, stopped, and
-attention. Tooltip/menu details distinguish observed daemon ownership from
+The two pines appear together at idle. The smaller pine gives way to a
+pause, stop or attention symbol, or paired arrows during sync. A single
+arrow shows an observed download or upload. Short transfers may finish
+between checks. Tooltip and menu details distinguish daemon ownership from
 historical attempts. `Last sync completed` does not promise current remote
 synchronization. Busy/unavailable observations never invent zero conflicts;
 retained conflict/recovery facts are explicitly last known. Refresh only rereads
@@ -80,7 +82,9 @@ window.
 
 Install the binary to an absolute location of your choice. Include
 [third-party notices](../../THIRD_PARTY_NOTICES.md) with binary distributions.
-Named icons are optional because the binary embeds pixmap fallbacks. To install
+Linux packages include named color and symbolic icons. The tray also embeds
+pixmap fallbacks. If you previously installed icons in your home directory,
+refresh those copies to avoid shadowing the packaged icons. To install
 the provided scalable named icons, run from the source checkout:
 
 ```sh
@@ -88,7 +92,7 @@ the provided scalable named icons, run from the source checkout:
   set -eu
   grove_icon_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
   mkdir -p "$grove_icon_dir"
-  for grove_icon in internal/tray/icons/*.svg; do
+  for grove_icon in internal/tray/icons/*.svg internal/tray/icons/symbolic/*.svg; do
     install -m 644 "$grove_icon" "$grove_icon_dir/"
   done
 )

@@ -309,6 +309,11 @@ inspections; refresh requests coalesce and D-Bus handlers use immutable snapshot
 No profile state decoding, OAuth session, Drive request, or engine mutation is
 added to the companion.
 
+During sync, inspection also samples [profile-specific transfer signals](decisions/0058-transfer-icons.md).
+The Drive client brackets media I/O with optional hooks supplied by the
+daemon through the engine service. The tray uses the live observation only
+for display. The CLI status JSON and recovery records remain unchanged.
+
 A private session-bus connection exports `org.kde.StatusNotifierItem` and
 `com.canonical.dbusmenu`, owns one opaque canonical-profile-derived bus name,
 and registers with the existing watcher. It re-registers when the watcher

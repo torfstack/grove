@@ -144,7 +144,9 @@ No new remote-removal propagation or sync mutation semantics are introduced.
 separate per-profile companion using StatusNotifierItem and D-BusMenu. The icon
 and host-rendered menu show offline status and preserve the distinction between
 live ownership, historical attempts, and busy/unavailable profile details.
-It remains available while the daemon is stopped. Optional explicitly linked
+The [two-pine mark](decisions/0058-transfer-icons.md) distinguishes idle, syncing,
+downloading, uploading, paused, stopped and attention states. It remains
+available while the daemon is stopped. Optional explicitly linked
 systemd user-service controls validate the effective unit command and profile
 configuration before start/stop. Quitting the tray leaves the daemon running.
 Installation and graphical-session autostart are manual. Waybar is verified;
