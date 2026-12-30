@@ -114,7 +114,7 @@ func (s *Setup) Disconnect(ctx context.Context, reviewed Account, confirmed bool
 			return err
 		}
 	}
-	return s.removeStoppedAccount(m, saved, path)
+	return s.removeStoppedAccount(ctx, m, saved, path)
 }
 
 func (m *Systemd) stopReviewedAccount(ctx context.Context, saved record, reviewed, current Account) error {
@@ -127,7 +127,7 @@ func (m *Systemd) stopReviewedAccount(ctx context.Context, saved record, reviewe
 	return m.stopAccount(ctx, saved)
 }
 
-func (s *Setup) removeStoppedAccount(m *Systemd, saved record, path string) error {
+func (s *Setup) removeStoppedAccount(ctx context.Context, m *Systemd, saved record, path string) error {
 	if _, err := os.Lstat(m.configPath); !errors.Is(err, os.ErrNotExist) {
 		cfg, loadErr := daemon.LoadConfig(m.configPath)
 		if loadErr != nil || !cfg.Desktop || cfg.ProfileDir != saved.ProfileDir || cfg.RegistryDir != saved.RegistryDir || !m.matchesFiles(saved.ProfileDir, saved.RegistryDir, cfg.Mode) {
@@ -135,6 +135,9 @@ func (s *Setup) removeStoppedAccount(m *Systemd, saved record, path string) erro
 		}
 	}
 	if err := removeAccountFile(m.configPath); err != nil {
+		return err
+	}
+	if err := auth.RemoveNative(ctx, path); err != nil {
 		return err
 	}
 	if err := removeAccountFile(path); err != nil {

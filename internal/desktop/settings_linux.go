@@ -217,14 +217,18 @@ func (s *Setup) enableUploads(ctx context.Context, cfg daemon.Config, saved reco
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 	staged := filepath.Join(dir, "token.json")
+	ctx, grant, err := auth.StageGrant(ctx, staged)
+	if err != nil {
+		return err
+	}
 	if _, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: old.ClientSecretPath, TokenFile: staged, Access: "read-write"}); err != nil {
 		return err
 	}
 	if _, err = s.engine.DiscoverFolders(ctx, saved.Request.RootID, staged); err != nil {
 		return errors.New("sign in with the account that owns the sync root")
 	}
-	granted, err := auth.LoadRecord(staged)
-	if err != nil || !slices.Contains(granted.Scopes, scope) || granted.ClientID != old.ClientID {
+	granted := grant.Replacement(old)
+	if !slices.Contains(granted.Scopes, scope) || granted.ClientID != old.ClientID {
 		return errors.New("write consent could not be verified")
 	}
 	lock, err := privatefs.Acquire(s.token(saved) + ".lock")
@@ -236,11 +240,11 @@ func (s *Setup) enableUploads(ctx context.Context, cfg daemon.Config, saved reco
 	if err != nil {
 		return err
 	}
-	if err = auth.SaveRecord(s.token(saved), granted); err != nil {
+	if err = auth.ReplaceCredential(ctx, s.token(saved), granted); err != nil {
 		return err
 	}
 	if err = cfg.SaveDesktop(); err != nil {
-		return errors.Join(err, auth.SaveRecord(s.token(saved), previous))
+		return errors.Join(err, auth.ReplaceCredential(context.WithoutCancel(ctx), s.token(saved), previous))
 	}
 	return nil
 }
@@ -306,21 +310,25 @@ func (s *Setup) reauthorize(ctx context.Context, cfg daemon.Config, saved record
 		}
 	}()
 	staged := filepath.Join(dir, "token.json")
+	ctx, grant, err := auth.StageGrant(ctx, staged)
+	if err != nil {
+		return err
+	}
 	if _, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: old.ClientSecretPath, TokenFile: staged, Access: access}); err != nil {
 		return err
 	}
 	if err := verifyGrant(ctx, staged, access, saved.MyDriveID); err != nil {
 		return errors.New("could not verify the original Google account, sign in with the same account")
 	}
-	granted, err := auth.LoadRecord(staged)
+	granted := grant.Replacement(old)
 	scope, _ := auth.Scope(access)
-	if err != nil || granted.ClientID != old.ClientID || !slices.Contains(granted.Scopes, scope) {
+	if granted.ClientID != old.ClientID || !slices.Contains(granted.Scopes, scope) {
 		return errors.New("cannot verify Google access")
 	}
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	return auth.SaveRecord(path, granted)
+	return auth.ReplaceCredential(ctx, path, granted)
 }
 
 func verifyGrant(ctx context.Context, path, access, expected string) (err error) {

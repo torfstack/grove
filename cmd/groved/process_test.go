@@ -156,7 +156,16 @@ func processFixtureAt(t *testing.T, credentials, base, registry string) *process
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.SaveRecord(token, auth.Record{Version: 1, ClientID: "test-client", ClientSecretPath: client, Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "synthetic-access", RefreshToken: "synthetic-refresh", TokenType: "Bearer", Expiry: time.Now().Add(time.Hour)}}); err != nil {
+	save := auth.SaveRecord
+	if os.Getenv("GROVE_ISOLATED_VAULT") == "1" {
+		save = func(path string, r auth.Record) error { return auth.SaveNative(t.Context(), path, r) }
+		t.Cleanup(func() {
+			if err := auth.RemoveNative(context.Background(), token); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	if err := save(token, auth.Record{Version: 1, ClientID: "test-client", ClientSecretPath: client, Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "synthetic-access", RefreshToken: "synthetic-refresh", TokenType: "Bearer", Expiry: time.Now().Add(time.Hour)}}); err != nil {
 		t.Fatal(err)
 	}
 	opts := syncengine.Options{ProfileDir: filepath.Join(base, "profile"), LocalDir: filepath.Join(base, "local"), RemoteRoot: "root", TokenFile: token}

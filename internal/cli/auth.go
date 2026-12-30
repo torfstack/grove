@@ -26,6 +26,7 @@ func newAuth(authenticate AuthenticateFunc) *cobra.Command {
 		}}
 	cmd.Flags().StringVar(&opts.ClientSecret, "client-secret", "", "Google Desktop client JSON path (required)")
 	cmd.Flags().StringVar(&opts.Access, "access", "read-only", "Drive access: read-only or read-write")
-	cmd.Flags().StringVar(&opts.TokenFile, "token-file", "", "Override the token storage path")
+	cmd.Flags().StringVar(&opts.TokenFile, "token-file", "", "Use a private plaintext file for new credentials (default: OS credential store)")
+	cmd.Flags().BoolVar(&opts.Native, "native", false, "Use the OS credential store with a custom --token-file reference path")
 	return cmd
 }

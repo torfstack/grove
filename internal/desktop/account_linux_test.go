@@ -85,7 +85,11 @@ func connected(t *testing.T) *accountFixture {
 		t.Fatal(err)
 	}
 	scope, _ := auth.Scope("read-only")
-	if err = auth.SaveRecord(s.token(saved), auth.Record{Version: 1, ClientID: "test", ClientSecretPath: f.clientPath, Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "fixture", RefreshToken: "fixture"}}); err != nil {
+	save := auth.SaveRecord
+	if os.Getenv("GROVE_ISOLATED_VAULT") == "1" {
+		save = func(path string, r auth.Record) error { return auth.SaveNative(ctx, path, r) }
+	}
+	if err = save(s.token(saved), auth.Record{Version: 1, ClientID: "test", ClientSecretPath: f.clientPath, Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "fixture", RefreshToken: "fixture"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.engine.Run(ctx, profileOptions(saved, s.token(saved))); err != nil {
@@ -142,6 +146,7 @@ func TestAccountSwitch(t *testing.T) {
 		_, _ = io.WriteString(w, `{"access_token":"new","token_type":"Bearer","refresh_token":"new"}`)
 	}))
 	defer server.Close()
+	f.fileCredentials = os.Getenv("GROVE_ISOLATED_VAULT") != "1"
 	f.auth.Flow = auth.Flow{HTTPClient: server.Client(), Endpoint: oauth2.Endpoint{AuthURL: server.URL, TokenURL: server.URL}, RequireBrowser: true, OpenBrowser: func(ctx context.Context, raw string) error {
 		u, err := url.Parse(raw)
 		if err != nil {
@@ -349,6 +354,12 @@ func TestReauthorize(t *testing.T) {
 			success := scenario == "same" || scenario == "two-way"
 			if (err == nil) != success {
 				t.Fatalf("unexpected result: %v", err)
+			}
+			if !success {
+				prior, loadErr := auth.LoadRecord(path)
+				if loadErr != nil || prior.Token.AccessToken != "fixture" {
+					t.Fatal("failed sign-in lost the existing credential")
+				}
 			}
 			if !success && read(path) != before {
 				t.Fatal("prior credentials changed")

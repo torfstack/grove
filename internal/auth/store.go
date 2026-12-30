@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"github.com/torfstack/grove/internal/userpaths"
@@ -11,6 +12,7 @@ import (
 )
 
 type Record struct {
+	native           string
 	Version          int           `json:"version"`
 	ClientID         string        `json:"client_id"`
 	ClientSecretPath string        `json:"client_secret_path"`
@@ -41,7 +43,12 @@ func checkDestination(path string) error {
 	return nil
 }
 
-func SaveRecord(path string, r Record) error { return saveRecord(path, r, os.Rename) }
+func SaveRecord(path string, r Record) error {
+	if r.native != "" {
+		return errChanged
+	}
+	return saveRecord(path, r, os.Rename)
+}
 
 func saveRecord(path string, r Record, rename func(string, string) error) error {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
@@ -86,6 +93,9 @@ func saveRecord(path string, r Record, rename func(string, string) error) error 
 }
 
 func LoadRecord(path string) (Record, error) {
+	return loadCredential(context.Background(), systemVault{}, path)
+}
+func loadFile(path string) (Record, error) {
 	if err := checkDestination(path); err != nil {
 		return Record{}, err
 	}
@@ -93,6 +103,9 @@ func LoadRecord(path string) (Record, error) {
 	if err != nil {
 		return Record{}, errors.New("cannot read token file; run grove auth")
 	}
+	return decodeCredential(data)
+}
+func decodeCredential(data []byte) (Record, error) {
 	var r Record
 	if json.Unmarshal(data, &r) != nil || !validRecord(r) {
 		return Record{}, errors.New("invalid or unsupported authentication record; run grove auth")

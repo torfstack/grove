@@ -34,11 +34,7 @@ on Linux and macOS. Auth receives a GET callback on a temporary IPv4 loopback
 listener, validates random state and S256 PKCE, and shuts down gracefully after
 the response. Its five-minute deadline and parent context support cancellation.
 
-Credentials remain outside the repo. Tokens are plaintext 0600 files under the
-OS user config directory or an explicit path; newly created directories are 0700.
-Auth and API sessions serialize canonical-token-path access with OS locks.
-Successful refreshes are persisted atomically, preserving an omitted refresh
-token; persistence failures fail the request. Windows auth remains deferred.
+[Native credential storage](decisions/0057-native-credentials.md) keeps OAuth records in Linux Secret Service or macOS Keychain. A per-connection reference preserves the profile binding and exclusive canonical path lock. Explicit CLI file storage uses private plaintext records. Refresh persistence failures stop the request. Windows auth remains deferred.
 
 ## Binaries and shared engine
 

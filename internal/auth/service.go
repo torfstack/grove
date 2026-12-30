@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-type Options struct{ ClientSecret, Access, TokenFile string }
+type Options struct {
+	ClientSecret, Access, TokenFile string
+	Native                          bool
+}
 
 type Service struct{ Flow Flow }
 
@@ -70,8 +73,22 @@ func (s Service) Authenticate(parent context.Context, opts Options) (string, err
 		}
 	}
 	record := Record{Version: 1, ClientID: client.ID, ClientSecretPath: client.Path, Scopes: []string{scope}, Token: token}
-	if err = SaveRecord(path, record); err != nil {
+	if err = opts.storeGrant(ctx, path, lockPath, record); err != nil {
 		return "", err
 	}
 	return path, nil
+}
+
+func (opts Options) storeGrant(ctx context.Context, path, canonical string, record Record) error {
+	if stage, _ := ctx.Value(pendingKey{}).(*Grant); stage != nil {
+		if stage.path != canonical {
+			return errChanged
+		}
+		stage.record = record
+		return nil
+	}
+	if opts.Native || opts.TokenFile == "" {
+		return SaveNative(ctx, path, record)
+	}
+	return ReplaceCredential(ctx, path, record)
 }

@@ -54,6 +54,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev desktop-file-utils dpkg-dev python3-yaml
+      - name: Check isolated Linux credentials
+        run: |
+          sudo apt-get install -y --no-install-recommends gnome-keyring
+          mise run test-credentials
       - name: Lint Linux desktop
         run: mise run lint-desktop
       - name: Check desktop maintainability and engine imports
@@ -89,3 +93,21 @@ jobs:
               with open(path, "rb") as source:
                   plistlib.load(source)
           PYTHON
+
+  keychain:
+    needs: changes
+    if: needs.changes.outputs.markdown != 'true'
+    name: macOS Keychain
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
+        with:
+          version: "2026.10.6"
+          github_token: ${{ github.token }}
+          install_args: go
+      - name: Verify native storage on an ephemeral runner
+        run: GROVE_ISOLATED_VAULT=1 go test -count=1 -run '^TestNative' ./internal/auth

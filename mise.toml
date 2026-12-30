@@ -185,3 +185,7 @@ run = "bash tests/wayland/run.sh"
 [tasks.test-file-managers]
 description = "Exercise Nautilus and Dolphin add-ons on a disposable Debian desktop"
 run = "bash tests/filemanagers/run.sh"
+
+[tasks.test-credentials]
+description = "Test native credentials on a disposable Linux session bus and login keyring"
+run = "sh contrib/linux/check-credentials.sh"
