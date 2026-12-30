@@ -68,6 +68,10 @@ current file. A file added after scanning may appear on the next check.
 If you supplied your own client file, keep it in place for token refresh.
 
 Open **Activity** to filter file operations by direction and outcome.
+Activity hides skipped files that haven’t changed by default. In **Settings → Activity**,
+select **Show skipped files that haven’t changed** to include them for this account.
+This also applies to the **Skipped** filter. Other skipped entries remain visible.
+
 Grove stores up to 160 operations and 40 recent unchanged-file checks in
 the desktop profile’s private `activity.json`. Recording starts with the
 updated desktop and daemon. Interrupted entries have no confirmed result.
