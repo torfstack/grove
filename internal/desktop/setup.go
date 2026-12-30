@@ -143,9 +143,6 @@ func (s *Setup) savedRecord() (record, error) {
 	if saved.Disconnecting && (!saved.Prepared || saved.Complete) {
 		return record{}, errors.New("invalid pending disconnect")
 	}
-	if saved.Version == 1 {
-		return record{}, errors.New("legacy desktop setup requires operator action")
-	}
 	if saved.Version != 2 || !filepath.IsAbs(saved.ProfileDir) || !filepath.IsAbs(saved.RegistryDir) || saved.Request.RootID == "" || !filepath.IsAbs(saved.Request.Destination) || (saved.Complete && !saved.Prepared) {
 		return record{}, errors.New("invalid desktop setup record")
 	}

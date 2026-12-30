@@ -44,6 +44,9 @@ func (s State) selectionRevision() uint64 {
 }
 
 func validateState(s State, binding Binding) (State, error) {
+	if (s.Version != 2 && s.Version != 3) || s.Binding != binding {
+		return State{}, errors.New("unsupported state or changed profile binding")
+	}
 	if s.Documents != "" && !validDocuments(s.Documents) {
 		return State{}, errors.New("invalid document format")
 	}
@@ -53,9 +56,6 @@ func validateState(s State, binding Binding) (State, error) {
 		}
 	}
 	s.Conflicts = normalizeConflicts(s.Conflicts)
-	if (s.Version != 1 && s.Version != 2 && s.Version != 3) || s.Binding != binding {
-		return State{}, errors.New("unsupported state or changed profile binding")
-	}
 	if s.Selection != nil {
 		if err := validateStoredSelection(s.Selection); err != nil {
 			return State{}, err
@@ -74,8 +74,8 @@ func validateState(s State, binding Binding) (State, error) {
 		return State{}, err
 	}
 	if s.Transaction != nil {
-		if (s.Version != 2 && s.Version != 3) || s.Pending != nil {
-			return State{}, errors.New("invalid journal version")
+		if s.Pending != nil {
+			return State{}, errors.New("pending download overlaps transaction")
 		}
 		if s.Transaction.SelectionRevision != s.selectionRevision() {
 			return State{}, errors.New("journal selection revision does not match profile")
@@ -152,7 +152,7 @@ func validateStateEntries(s State) error {
 		ids[c.RemoteID] = true
 	}
 	if len(s.Conflicts) > 0 {
-		if (s.Version != 2 && s.Version != 3) || !journalAllowsConflicts(s.Transaction, s.Conflicts) || !pendingAllowsConflicts(s.Pending, s.Conflicts) {
+		if !journalAllowsConflicts(s.Transaction, s.Conflicts) || !pendingAllowsConflicts(s.Pending, s.Conflicts) {
 			return errors.New("invalid pending conflict state")
 		}
 		if err := validateConflicts(s.Conflicts, s.Completed, s.Version >= 3); err != nil {
@@ -273,30 +273,12 @@ func validHash(value string, size int) bool {
 	b, err := hex.DecodeString(value)
 	return err == nil && len(b) == size && strings.ToLower(value) == value
 }
-func migrateState(profile string, state State) (State, error) {
-	if state.Version == 2 {
-		if state.ConflictPolicy == "" {
-			state.ConflictPolicy = ConflictAsk
-		}
-		return state, nil
-	}
-	if state.Version != 1 || state.Pending != nil || state.ProbePath != "" {
-		return state, errors.New("legacy recovery required before migration")
-	}
-	next := state
-	next.Version = 2
-	if err := saveState(profile, next); err != nil {
-		return state, err
-	}
-	return next, nil
-}
-
 func migrateUploadState(profile string, state State) (State, error) {
 	if state.Version == 3 {
 		return state, nil
 	}
 	if state.Version != 2 || state.Pending != nil || state.Transaction != nil || state.ProbePath != "" {
-		return state, errors.New("legacy recovery required before upload migration")
+		return state, errors.New("cannot enable uploads until download recovery is complete")
 	}
 	if state.ConflictPolicy == "" {
 		state.ConflictPolicy = ConflictAsk

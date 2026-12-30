@@ -79,7 +79,7 @@ func (e *executor) cancelReplacement(ctx context.Context, j Journal) error {
 	if _, err := e.root.Lstat(j.BackupPath); !errors.Is(err, os.ErrNotExist) {
 		return errors.New("unexpected replacement backup")
 	}
-	if err := e.downloads().removeTemp(ctx, j.TempPath, j.TempIdentity, j.VerifiedSHA256, j.Operation.Entry.Remote.Size, false); err != nil {
+	if err := e.downloads().removeTemp(ctx, j.TempPath, j.TempIdentity, j.VerifiedSHA256, j.Operation.Entry.Remote.Size); err != nil {
 		return err
 	}
 	if err := e.parentSync(j.TempPath); err != nil {

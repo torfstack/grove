@@ -476,23 +476,38 @@ func TestIncrementalWriterExclusion(t *testing.T) {
 	}
 }
 
-func TestServiceMigratesV1AndRecordsMetadata(t *testing.T) {
-	service, opts, r := httpService(t)
+func TestServiceRejectsV1WithoutRewriting(t *testing.T) {
+	service, opts, _ := httpService(t)
 	ctx := context.Background()
 	if _, err := service.Run(ctx, opts); err != nil {
 		t.Fatal(err)
 	}
-	canonical, err := canonicalOptions(opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	binding := Binding{RemoteRoot: canonical.RemoteRoot, LocalDir: canonical.LocalDir, TokenFile: canonical.TokenFile}
-	s, err := loadState(opts.ProfileDir, binding)
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := testProfileState(t, opts)
 	s.Version = 1
-	if err = saveState(opts.ProfileDir, s); err != nil {
+	if err := saveState(opts.ProfileDir, s); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(opts.ProfileDir, "state.json")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, twoWay := range []bool{false, true} {
+		opts.TwoWay = twoWay
+		if _, err := service.Run(ctx, opts); err == nil {
+			t.Fatalf("accepted v1 with two-way=%t", twoWay)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || string(before) != string(after) {
+			t.Fatal("unsupported profile changed", err)
+		}
+	}
+}
+
+func TestServiceRecordsMetadataWithoutDownload(t *testing.T) {
+	service, opts, r := httpService(t)
+	ctx := context.Background()
+	if _, err := service.Run(ctx, opts); err != nil {
 		t.Fatal(err)
 	}
 	f := r.files["b"]
@@ -503,9 +518,9 @@ func TestServiceMigratesV1AndRecordsMetadata(t *testing.T) {
 	if err != nil || result.Downloaded != 0 || r.downloads != calls {
 		t.Fatal("metadata transferred", err)
 	}
-	s, err = loadState(opts.ProfileDir, binding)
-	if err != nil || s.Version != 2 {
-		t.Fatal("migration failed", err)
+	s := testProfileState(t, opts)
+	if s.Version != 2 {
+		t.Fatalf("unexpected profile version %d", s.Version)
 	}
 	found := false
 	for _, c := range s.Completed {

@@ -130,8 +130,9 @@ version changes use record operations without transfer.
 Execution separates transfer verification, baseline/journal persistence,
 replacement transitions, and subtree moves. Version-3 state retains the original
 initial-download pending shape and adds a mutually exclusive typed transaction
-for replacements, moves, uploads, and Trash. Version-1 recovery precedes atomic migration. Journal
-validation rejects unsupported phases, unsafe artifacts, inconsistent baselines,
+for replacements, moves, uploads, and Trash. The engine rejects version 1 before
+recovery. Cleanup requires recorded file identities for temporary downloads
+and filesystem probes. Journal validation rejects unsupported phases, unsafe artifacts, inconsistent baselines,
 and unrelated identities before recovery.
 
 During append-only initial population, [version 4 checkpoints](decisions/0047-initial-checkpoints.md) keep the probe plan, ownership updates and completed blocks in a private history file. The atomic state record specifies the committed prefix and retains pending recovery details. Profile readers reconstruct the ordinary logical state before validation. Completing population restores a self-contained state record.
