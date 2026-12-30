@@ -193,3 +193,11 @@ run = "sh contrib/linux/check-credentials.sh"
 [tasks.test-configured-release]
 description = "Install and upgrade a package with a synthetic Google desktop client in Docker"
 run = "bash contrib/linux/check-configured.sh"
+
+[tasks.screenshots]
+description = "Capture the sign-in and status screens with synthetic data"
+run = "python3 tests/desktop/check.py --screenshots"
+
+[tasks.test-file-managers-distros]
+description = "Check file manager packages and graphics on Ubuntu, Fedora and Arch"
+run = "set -e; for target in ubuntu fedora arch; do bash tests/filemanagers/distros.sh $target; done"

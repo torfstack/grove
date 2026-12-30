@@ -2,6 +2,7 @@
 set -euo pipefail
 test -f /.dockerenv
 test "$HOME" = /home/tester
+scripts=$(dirname "$(realpath "$0")")
 cd "$HOME"
 export XDG_DATA_DIRS=/usr/local/share:/usr/share QT_QPA_PLATFORMTHEME=kde
 openbox >/tmp/wm.log 2>&1 &
@@ -9,7 +10,7 @@ openbox >/tmp/wm.log 2>&1 &
 fixture=$!
 for _ in {1..100}; do if test -f /tmp/fixture-ready; then break; fi; sleep .1; done
 test -f /tmp/fixture-ready
-python3 /source/check.py
+python3 "$scripts/check.py"
 for phase in online offline; do
     if [[ $phase == offline ]]; then
         touch /tmp/stop-fixture
@@ -20,7 +21,7 @@ for phase in online offline; do
         pid=$!
         sleep 4
         scrot -o /tmp/$fm.png
-        python3 /source/pixels.py "$fm" "$phase" /tmp/$fm.png
+        python3 "$scripts/pixels.py" "$fm" "$phase" /tmp/$fm.png
         if [[ $phase == online ]]; then
             xdotool mousemove 580 245 click 1
             xdotool key Home
