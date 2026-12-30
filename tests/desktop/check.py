@@ -1,9 +1,11 @@
 """Run the synthetic Wails fixture in a fresh Chromium profile per width."""
 
+import os
 import shutil
 import subprocess
 import tempfile
 import threading
+import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,7 +26,22 @@ def check(port, width, profile):
     print(f"PASS at {width}px")
 
 
+def capture(port, work):
+    for page, height in (("signin", 580), ("status", 890)):
+        output = Path(work) / f"{page}.png"
+        subprocess.run([
+            "chromium", "--headless", "--no-first-run", "--disable-background-networking",
+            f"--user-data-dir={work}/{page}", f"--window-size=760,{height}",
+            "--hide-scrollbars", "--virtual-time-budget=3000", f"--screenshot={output}",
+            f"http://127.0.0.1:{port}/tests/desktop/?preview={page}",
+        ], check=True, timeout=45, env=dict(os.environ, TZ="UTC", LANG="en_US.UTF-8"))
+        shutil.copyfile(output, f"docs/{page}.png")
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--screenshots", action="store_true")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         root = Path(work) / "public"
         assets = Path("cmd/grove-desktop/assets")
@@ -59,6 +76,8 @@ def main():
                         </script>
                     """)
                     check(server.server_port, width, Path(work) / str(width))
+                if args.screenshots:
+                    capture(server.server_port, work)
             finally:
                 server.shutdown()
                 thread.join()

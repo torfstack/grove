@@ -145,10 +145,19 @@ function details(id, values) {
     }
   }
 }
+function explainAccess() {
+  el("access-help").textContent = el("two-way").checked
+    ? "Google grants read and write access to all of Drive. After the first download, deleting a synced file locally can move it to Drive’s Trash."
+    : "Google grants read access to all of Drive. Grove downloads the folders you choose and won’t upload your edits.";
+}
+el("two-way").closest("fieldset").onchange = explainAccess;
+
 function configureSignIn(configured) {
+  explainAccess();
+  el("client-help").hidden = configured;
   el("connect-help").textContent = configured
-    ? "Choose a sync direction, then sign in through your browser. You can review your folders before syncing."
-    : "This build needs a Google desktop OAuth client JSON. Choose a sync direction, then select the file to sign in through your browser.";
+    ? "Sign in through your browser, then choose your Drive folders and an empty folder on this computer."
+    : "This build needs a Google Desktop app client JSON. Choose the file to continue in your browser.";
   el("connect").textContent = configured ? "Sign in with Google" : "Choose client and sign in";
   el("connect").onclick = () => signIn(!configured);
   el("client-options").hidden = !configured;

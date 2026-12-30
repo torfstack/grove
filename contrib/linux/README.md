@@ -63,6 +63,30 @@ A previous source setup may pin a different executable. Inspect
 refuses conflicting units. Keep the old setup intact and use a separate
 Linux user for testing if necessary. There is no automatic migration.
 
+## Rehearse a configured upgrade
+
+From a trusted checkout on Linux x86-64 with Docker and the pinned Go toolchain,
+run `mise run test-configured-release` for a disposable Debian installation.
+The test builds two versions with the same synthetic client, checks the installed
+file after each transaction and discards the packages. It makes no Google requests.
+
+For an authorized local build, review the client requirements below first.
+Use a fresh output directory and a client file outside the checkout.
+Run from a clean tree at the reviewed commit. The container builds committed HEAD.
+The host reduces the input to the two public desktop fields before mounting it
+read-only. Anyone with a package can extract both fields.
+
+```sh
+mise exec -- bash contrib/linux/release.sh debian 0.0.2 dist/configured --google-client /absolute/path/to/desktop.json
+```
+
+Choose `debian`, `ubuntu`, `fedora` or `arch`. Use the matching versioned install
+command above from the output subdirectory. Open Grove and check that **Sign in
+with Google** starts browser consent without a file picker. Follow the
+[first sync guide](../../docs/DESKTOP.md#linux-desktop-setup-and-status).
+For live acceptance, verify refresh after an upgrade with the same approved client.
+The hosted draft workflow still builds without a client.
+
 ## Configure Google sign-in
 
 A distributor can provide a Google Desktop app client when building
