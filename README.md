@@ -1,4 +1,9 @@
-# Grove
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/grove-wordmark-reversed.svg">
+    <img src="docs/grove-wordmark.svg" width="280" alt="Grove">
+  </picture>
+</h1>
 
 Sync Google Drive with a local folder on Linux. Choose all of My Drive or
 just the folders you need, then work with your files offline.
