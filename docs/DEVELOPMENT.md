@@ -1,0 +1,108 @@
+# Building and testing Grove
+
+Start with [project status](STATUS.md), [product scope](PRODUCT.md),
+[architecture](ARCHITECTURE.md), and [roadmap](ROADMAP.md).
+The [Drive testbed](TESTBED.md) describes live testing.
+
+## Local checks
+
+Development tools are pinned in [mise.toml](../mise.toml). Install them with
+`mise install`.
+
+Build and test:
+
+```sh
+mise run build
+mise run test
+mise run test-race
+mise run vet
+mise run lint
+mise run metrics
+mise run coverage
+```
+
+Formatting uses `mise run fmt` (gofmt). The pinned golangci-lint checks formatting,
+unchecked errors, suspicious code, unused code, and ineffective assignments.
+Its explicit rule set in `.golangci.yml` includes tests and protects engine import boundaries.
+Lint also runs actionlint, ShellCheck and ESLint. The first run installs locked
+JavaScript tools with npm. The metrics tasks check production limits and indirect engine imports. They also report file sizes, method counts and package dependencies.
+Coverage reports statement totals by package and changes in CI. For Linux with native
+Wails dependencies, see the [desktop checks and coverage commands](CODING.md#coverage-and-maintainability).
+
+See the [test command table](TESTBED.md#test-commands) for opt-in desktop,
+service, reliability, package and live Drive checks.
+
+Run [`mise run test-login-reboot`](TESTBED.md#graphical-login-and-reboot)
+on Linux x86-64 with Docker to verify startup in a disposable Debian VM.
+Only the guest reboots. The test uses committed sources and synthetic Drive
+data. It requires no Google account or host graphical session.
+
+Run [`mise run bench`](TESTBED.md#offline-sync-benchmarks) to compare
+initial, idle and one-file sync on flat and nested trees of 1,000 files.
+Benchmarks are offline and excluded from routine CI.
+
+Run [`mise run test-ci`](decisions/0039-workflow-tests.md) on Linux with
+Python 3 and PyYAML to test workflow job selection locally. The suite runs
+repository code directly on the host. Use a trusted checkout.
+
+## Continuous integration
+
+GitHub Actions runs lint/formatting checks, offline tests, race tests and a
+Linux build for pull requests and pushes to `main`, skipping code checks
+for Markdown-only changes. It uses the versions in `mise.toml`. Live
+Drive tests are separate. Offline Linux tray tests also require
+`dbus-daemon` and run on private session buses.
+
+CodeQL analyzes Go and Actions workflows on PRs, main pushes, and a weekly schedule.
+Dependency review rejects newly introduced known high or critical vulnerabilities.
+Dependabot checks Go modules and Actions weekly, grouping minor/patch updates and
+limiting routine PRs to three per ecosystem. These Dependabot schedules become
+active when the configuration reaches `main`.
+
+GitHub secret scanning and push protection are enabled. Grove uses [Codex GitHub reviews](https://learn.chatgpt.com/docs/third-party/github)
+for ready pull requests targeting `main`. See [review policy](decisions/0021-codex-reviews.md).
+
+## Live fixture test
+
+Use only the dedicated disposable Google account. Authenticate once locally:
+
+```sh
+mise run build
+./bin/grove auth \
+  --client-secret "$HOME/google_client_secret.json" \
+  --access read-write \
+  --token-file "$HOME/.config/grove-test/token.json"
+
+GROVE_LIVE_TEST=1 \
+GROVE_TEST_TOKEN_FILE="$HOME/.config/grove-test/token.json" \
+GROVE_TEST_RUNS_DIR="$HOME/.local/state/grove-test/runs" \
+  mise run test-live
+```
+
+The explicitly enabled suite seeds a fresh remote folder, inspects it, downloads
+and independently verifies its content, repeats with zero media transfers, and
+trashes only each run's owned fixture objects. The incremental scenario also applies
+owned remote additions, content updates, and file/folder moves before independently
+verifying a second sync and its no-op repeat. Tokens and generated IDs remain
+in private records outside Git. Successful runs retain local records; failed
+runs also retain remote data for inspection. No token needs to be pasted into
+chat or added to CI. Default tests never load live credentials.
+
+Both paths must be outside every ancestor directory containing a `.git` entry.
+If your home contains `.git` solely for global hooks, the conservative guard also
+rejects these example paths. Use private paths outside that directory instead.
+
+For a retained run, use its reported directory:
+
+```sh
+./bin/grove fixture inspect --run-dir "$GROVE_FIXTURE_RUN_DIR" \
+  --token-file "$HOME/.config/grove-test/token.json"
+./bin/grove fixture cleanup --run-dir "$GROVE_FIXTURE_RUN_DIR" \
+  --token-file "$HOME/.config/grove-test/token.json"
+```
+
+You can also seed manually with `fixture seed --manifest
+ testdata/fixtures/baseline/manifest.json --run-dir PATH --token-file PATH`, and
+verify downloaded content with `fixture verify --manifest
+ testdata/fixtures/baseline/manifest.json --local-dir PATH`. See command help for
+required flags. Cleanup refuses unrecorded descendants or changed ownership.

@@ -10,7 +10,7 @@ Two instances pointing at the same profile still cannot run concurrently.
 You need Linux with a running systemd user manager, authenticated Grove access,
 and an existing profile initialized with `grove sync`. First verify the profile
 works with a foreground daemon, as described in the
-[main guide](../../README.md#periodic-sync-on-linux). The service uses the saved
+[main guide](../../docs/CLI.md#periodic-sync-on-linux-and-macos). The service uses the saved
 profile/token/destination binding; it never initializes a profile or opens a
 login browser. Keep config, profile, and token files outside Git and the synced
 destination. The daemon config must be an owner-only regular file.
@@ -81,7 +81,7 @@ Set `watch_local` to true for debounced native local events alongside periodic
 scans. The destination must already exist and `/proc/self/fd` must be available.
 Watcher/root/coverage failures stop visibly under the same `Restart=no` policy;
 inspect the journal, address the cause, then restart. See the
-[daemon guide](../../README.md#periodic-sync-on-linux) for debounce, retry, and
+[daemon guide](../../docs/CLI.md#periodic-sync-on-linux-and-macos) for debounce, retry, and
 filesystem limits. Changing this flag requires restarting the instance.
 
 Optionally add `"remote_poll_interval": "30s"` for Drive change hints between

@@ -1,0 +1,194 @@
+# Grove on Linux
+
+On Debian 13, Ubuntu 24.04, Fedora 45 and Arch Linux, optional [Nautilus and Dolphin add-ons](../contrib/filemanagers/README.md) show sync emblems and account actions on local files.
+
+## Linux desktop setup and status
+
+To install outside the checkout, [build a native package](../contrib/linux/README.md) on Debian, Ubuntu, Fedora or Arch.
+
+For development, build the app on Linux with GTK4, WebKitGTK 6.0, pkg-config, and a C
+compiler. Run it from a graphical session with a systemd user manager.
+
+```sh
+mise run build-desktop
+./bin/grove-desktop
+```
+
+Keep `grove-desktop` and `groved` in the same directory. To set up sync,
+choose download-only (default) or two-way sync. On a configured build,
+choose **Sign in with Google** and approve access in your browser.
+Return to Grove to select a Drive root, folder scope and empty local destination.
+
+For [credential storage](CLI.md#credential-storage), unlock your desktop keyring before signing in.
+
+Unconfigured builds ask for a Google Desktop app OAuth client JSON.
+Developers can use **Advanced sign-in options** on configured builds
+or set an absolute path before launching a new desktop process.
+
+```sh
+GROVE_GOOGLE_CLIENT_FILE="$HOME/google_client_secret.json" ./bin/grove-desktop
+```
+
+See [package configuration](../contrib/linux/README.md#configure-google-sign-in)
+for client ownership and release prerequisites.
+
+Two-way requires read-write access and supports either scope. Keep
+Grove open for the initial download. Retry setup after interruption. Only
+after population completes can the daemon upload local changes. Reconnect before setup to change direction.
+
+Use **Status**, **Activity**, **Settings** and **Account** to move between
+desktop views. **Status** puts pause, resume and manual sync beside the
+current state. When something needs attention, look below the summary for
+the relevant recovery or review action. The dashboard shows pending file
+counts during planned daemon transfers,
+the last attempt and next scheduled check, and relative paths for recovery
+and up to five conflicts when the profile is available. Counts include the
+current file. A file added after scanning may appear on the next check.
+If you supplied your own client file, keep it in place for token refresh.
+
+Open **Activity** to filter file operations by direction and outcome.
+Grove stores up to 160 operations and 40 recent unchanged-file checks in
+the desktop profile’s private `activity.json`. Recording starts with the
+updated desktop and daemon. Interrupted entries have no confirmed result.
+A successful recovery can mean cleanup alone. Check the main status view
+for errors that happened before any file operation began.
+
+Open **Review conflicts** to see all affected paths and choose a local or
+Drive version. For local deletions, check every affected Drive item before
+confirming a move to Trash. Selecting an older Drive version can replace the
+current Drive file. **Cancel** leaves the choice unrecorded. **Confirm and
+sync** can also apply other pending changes. Resume two-way sync before
+confirming. If a cloud restore is interrupted, use **Resume download** to
+finish restoring files before uploads continue.
+
+With a new desktop profile and the service running, open **Settings** to
+change the interval in seconds, start at login, direction or folder selection.
+Save each change separately. For uploads, finish a download and grant write access. Returning to download only keeps the Google
+grant. Deselected folders remain on disk.
+
+In **Settings → Bandwidth limits**, set separate upload and download
+limits in KiB/s (1 KiB = 1,024 bytes). Both start unlimited. Clear
+**Unlimited** for a direction and enter a whole number from 1 to 1,048,576.
+Choose **Save limits** to apply both settings. Limits survive restarts.
+During transfers Grove checks for changes about once per second.
+
+Each direction shares its limit across desktop profile file transfers,
+including revision content, retries and recovery. Brief bursts are possible.
+Metadata, HTTP overhead, standalone commands and the initial two-way setup
+download before the desktop service is configured are outside these limits.
+Pause still lets the current attempt finish. Raise the limit or choose
+**Unlimited** if a large transfer is delaying the pause.
+
+Use **Pause sync**, **Resume sync** or **Sync now** in the window or integrated
+tray. Pausing lets the current attempt finish and persists across restarts.
+Resume checks for changes immediately. Sync now queues one request, even
+with repeated clicks. The daemon checks for requests every second while idle
+and restarts the normal interval after an attempt finishes.
+
+If sync stops, check the last attempt time and the guidance on **Sync status**.
+Use **Activity** for affected items or **Check account** to inspect the connection.
+**Retry sync** requests one normal sync after you fix the problem.
+If a transfer may have taken effect, keep the files in place. **Recover and sync**
+runs the usual recovery checks before continuing sync. For an interrupted
+two-way restore, use **Resume download** before uploading changes.
+Review conflicts before confirming a version.
+
+Choose **Open account 2** to add another Google account in a separate
+window. Sign in with the intended Google identity and choose a separate
+empty folder. Each numbered window has independent settings, activity,
+pause, resume, sync and disconnect controls. Check the tray menu title
+before acting. To launch the second window directly, run
+`grove-desktop --account 2`. Add `--tray-only` for its tray at login.
+The second account uses `desktop2` in place of `desktop` in the paths and
+service name below. The accounts share a destination registry.
+
+From **Account**, check the connected email and
+destination before choosing **Disconnect** or **Switch account**. If Google
+cannot return an email, verify the local folder carefully. Resolve conflicts
+and finish pending downloads or recovery first. Wait for any active sync
+attempt to finish, or pause sync and retry after the attempt finishes.
+
+Confirmation stops the managed service, disables login startup and removes
+the desktop token and daemon configuration. Local and Drive files, the
+OAuth client JSON, prior profile history and destination registrations stay
+in place. This clears local credentials without revoking the Google grant.
+If cleanup is interrupted, use **Finish disconnecting** before signing in.
+
+Switching opens fresh setup. Choose a direction and client, grant Google
+consent and select a new empty destination outside previously registered
+folders. Canceling sign-in after disconnect leaves sync stopped.
+
+Setup stores its configuration and OAuth record under
+`$XDG_CONFIG_HOME/grove/desktop` (default `~/.config/grove/desktop`). The
+first sync profile is under `$XDG_STATE_HOME/grove/profiles/desktop` (default
+`~/.local/state/grove/profiles/desktop`). Each subsequent connection uses a separate token and profile with a unique suffix. Setup starts
+`groved@desktop.service` with that profile and the selected destination
+registry. This pre-alpha layout does not migrate older desktop profiles. Review the start-at-login checkbox before
+starting sync. Closing the window leaves the service running. Reopen Grove
+to check status or retry an incomplete setup. The status view works on
+desktops without a tray.
+
+While desktop sync runs, Grove sends Linux notifications for failures,
+Google authorization problems and unresolved conflicts, even after you
+quit the desktop app. Repeated alerts are grouped during a daemon session.
+A new conflict or a problem recurring after a successful check can alert
+again. Notifications omit paths, credentials and error details.
+
+On desktops with notification actions, **Open Grove** opens sync status.
+This needs a Freedesktop notification service and a systemd user manager
+with access to the graphical session. If the action is unavailable, launch
+`grove-desktop` normally. Sync continues without notifications.
+
+With Waybar's tray module enabled, Grove shows an icon after creating its
+desktop profile. Closing the window hides it while the icon is available.
+Use **Open Grove** to reopen the window or **Quit Grove** to exit the desktop
+app while sync continues. Without a tray host, closing the window exits Grove.
+
+To launch just the icon at Sway startup, add this line to your Sway config
+using the installed binary's absolute path.
+
+```text
+exec /absolute/path/to/grove-desktop --tray-only
+```
+
+Tray startup and **Start sync at login** are independent. If you only want
+background sync, use the systemd user unit and check it with `grove status`
+or `systemctl --user status`. For a CLI-managed profile, use the standalone
+tray described below.
+
+Inspect or stop background sync with standard user-service commands.
+
+```sh
+systemctl --user status groved@desktop.service
+systemctl --user stop groved@desktop.service
+```
+
+## Linux desktop tray
+
+After building, launch an indicator for your existing profile:
+
+```sh
+./bin/grove-tray --profile-dir /absolute/path/to/profile --name Personal
+```
+
+Enable the `tray` module in your Waybar right-hand modules if it is not already
+present. The indicator shows daemon ownership, last recorded sync, and available
+conflict/recovery information. It stays visible when the daemon is stopped;
+Quit tray closes only the indicator. Status inspection needs no credentials or
+network connection. A completed attempt is historical, not proof the remote
+is currently synchronized.
+
+Optionally append `--systemd-instance personal` for start/stop controls targeting
+`groved@personal.service`. Controls require the unit's effective direct command
+and private config to match the selected profile. Starting the indicator never
+starts a service automatically. See the [desktop guide](../contrib/desktop/README.md)
+for installation, service linkage, icons, and opt-in session autostart.
+Waybar 0.15.0 is verified; another independent tray host remains untested.
+
+## Save desktop diagnostics
+
+Choose **Save diagnostics locally** on the status page. Grove shows the
+path to a new owner-only JSON report in that account’s configuration
+directory. Review the report before sharing. Send only the report, never
+the surrounding directory. Remove the report when you finish. Source
+builds without a numeric package version display `development`.
