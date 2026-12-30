@@ -57,7 +57,18 @@ header { position: sticky; top: 0; z-index: 1; background: var(--surface); borde
 .bar, .brand, nav, nav button, .eyebrow { display: flex; align-items: center; }
 .bar { justify-content: space-between; padding: 14px 0; }
 .brand { gap: .6rem; font-size: 1.2rem; letter-spacing: -.03em; }
-.mark { background: var(--accent); color: var(--on-accent); padding: .3rem .6rem; border-radius: 10px; }
+.brand img { display: block; }
+.sync-mark { display: none; color: var(--accent); }
+body:has(#status[data-syncing="true"]:not([hidden])) .brand picture { display: none; }
+body:has(#status[data-syncing="true"]:not([hidden])) .sync-mark { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .sync-mark .outgoing { animation: transfer 1.4s ease-in-out infinite alternate; }
+  .sync-mark .incoming { animation: transfer 1.4s ease-in-out infinite alternate-reverse; }
+}
+@keyframes transfer {
+  from { transform: translateX(-4px); }
+  to { transform: translateX(4px); }
+}
 nav { gap: .25rem; }
 nav button { gap: .4rem; border-color: transparent; padding: .55rem .7rem; font-size: .93rem; font-weight: 550; color: var(--muted); }
 nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

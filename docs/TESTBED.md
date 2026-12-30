@@ -353,6 +353,15 @@ synchronous lifetime cancellation while the shared gate is held.
 
 ## Linux desktop tray acceptance
 
+For [GROV-145](decisions/0058-transfer-icons.md), run `mise run test-ui` for
+normal and reduced-motion headers and `mise run test-wayland` for the
+`org.grove.Desktop` Wayland app ID. Package layout checks compare the
+installed launcher and all fourteen named SVGs against their source files.
+The offline tray tests exercise icon signals and embedded sizes. To check
+the macOS mask conversion alone on Linux, run
+`go test internal/tray/icons_darwin.go internal/tray/icons_darwin_test.go`.
+Native menu bar rendering requires macOS.
+
 Spec/plan 000014 implements the separate Linux `grove-tray` companion. Offline
 protocol tests require `dbus-daemon`; they create private buses and test actual
 D-Bus replies/signals, watcher replacement, root/menu layouts, disabled actions,

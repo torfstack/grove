@@ -1,5 +1,14 @@
 # Project status
 
+## Two-pine icons
+
+[GROV-145](https://torfstack.atlassian.net/browse/GROV-145) adds the two-pine launcher, desktop header and [seven tray states](decisions/0058-transfer-icons.md).
+An isolated Waybar session displayed all seven embedded icons on light and dark panels.
+GNOME and KDE Wayland guests verified the launcher ID and window reuse.
+Plasma registered the tray and both guests kept sync running after the window closed.
+Chromium verified active arrows, return to the paired pines, dark mode and reduced motion.
+Linux tests checked the macOS template masks. Native macOS menu bar appearance remains unverified.
+
 ## Linux onboarding and package verification
 
 [GROV-139](https://torfstack.atlassian.net/browse/GROV-139) adds a [configured package rehearsal](../contrib/linux/README.md#rehearse-a-configured-upgrade), sign-in and recovery guidance, and [reproducible screenshots](DEVELOPMENT.md#refresh-the-readme-screenshots). Debian, Ubuntu, Fedora and Arch installed and upgraded with the same synthetic client. [PR #144](https://github.com/torfstack/grove/pull/144) review of `2a0a3b7` found Docker rejected relative output paths. The builder now resolves the path before mounting it and the rehearsal uses a relative output directory. Chromium checked both sign-in modes at 420 and 760 pixels. The [signed update rehearsal](../contrib/linux/README.md#rehearse-signed-updates) verified four synthetic packages and rejected tampering, missing targets and a wrong version.

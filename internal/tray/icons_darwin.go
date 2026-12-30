@@ -4,42 +4,38 @@ package tray
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"image"
 	"image/color"
 	"image/png"
+	"strings"
 	"sync"
 )
 
-//go:embed icons/grove-idle-32.png
-var iconIdle []byte
+//go:embed icons/*-32.png
+var menuIcons embed.FS
 
-//go:embed icons/grove-syncing-32.png
-var iconSyncing []byte
-
-//go:embed icons/grove-attention-32.png
-var iconAttention []byte
-
-//go:embed icons/grove-stopped-32.png
-var iconStopped []byte
-
-var templateIcons map[string][]byte
-var templateIconsOnce sync.Once
+var templateIcons = sync.OnceValue(func() map[string][]byte {
+	icons := make(map[string][]byte)
+	entries, err := menuIcons.ReadDir("icons")
+	if err != nil {
+		return icons
+	}
+	for _, entry := range entries {
+		raw, err := menuIcons.ReadFile("icons/" + entry.Name())
+		if err == nil {
+			icons[strings.TrimSuffix(entry.Name(), "-32.png")] = templateIcon(raw)
+		}
+	}
+	return icons
+})
 
 func iconFor(name string) []byte {
-	templateIconsOnce.Do(func() {
-		templateIcons = make(map[string][]byte)
-		for key, raw := range map[string][]byte{
-			"grove-idle": iconIdle, "grove-syncing": iconSyncing,
-			"grove-attention": iconAttention, "grove-stopped": iconStopped,
-		} {
-			templateIcons[key] = templateIcon(raw)
-		}
-	})
-	if icon := templateIcons[name]; len(icon) > 0 {
+	icons := templateIcons()
+	if icon := icons[name]; len(icon) > 0 {
 		return icon
 	}
-	return templateIcons["grove-attention"]
+	return icons["grove-attention"]
 }
 
 func templateIcon(data []byte) []byte {

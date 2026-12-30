@@ -13,6 +13,7 @@ import (
 )
 
 type Service struct {
+	Transfers      drive.TransferHooks
 	Bandwidth      *drive.Bandwidth
 	RecordActivity bool
 	Progress       func(PendingTransfers)
@@ -59,7 +60,7 @@ func (s Service) defaultOpenAPI(ctx context.Context, token, access string) (driv
 	if err != nil {
 		return nil, nil, err
 	}
-	return drive.NewClient(session.HTTPClient, drive.ClientOptions{Bandwidth: s.Bandwidth}), session.Close, nil
+	return drive.NewClient(session.HTTPClient, drive.ClientOptions{Transfers: s.Transfers, Bandwidth: s.Bandwidth}), session.Close, nil
 }
 
 func run(ctx context.Context, opts Options, registry string, open func(context.Context) (drive.API, func() error, error)) (result Result, err error) {

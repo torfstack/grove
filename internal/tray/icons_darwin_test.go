@@ -10,7 +10,7 @@ import (
 
 func TestMenuBarTemplateIconsHaveDistinctMasks(t *testing.T) {
 	masks := make(map[string]string)
-	for _, name := range []string{"grove-idle", "grove-syncing", "grove-attention", "grove-stopped"} {
+	for _, name := range []string{"grove-idle", "grove-syncing", "grove-paused", "grove-uploading", "grove-downloading", "grove-attention", "grove-stopped"} {
 		icon, err := png.Decode(bytes.NewReader(iconFor(name)))
 		if err != nil {
 			t.Fatal(err)

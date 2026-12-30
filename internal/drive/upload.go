@@ -147,6 +147,9 @@ func (c *Client) sendUpload(ctx context.Context, sessionURL, id string, content 
 	if size == 0 {
 		return c.sendChunk(ctx, sessionURL, id, content, 0, 0, 0, true)
 	}
+	if c.transfers.Upload != nil {
+		defer c.transfers.Upload()()
+	}
 	content = c.bandwidth.reader(ctx, content, true)
 	for start := int64(0); start < size; {
 		length := min(uploadChunkSize, size-start)
@@ -289,6 +292,9 @@ func (c *Client) DownloadRevision(ctx context.Context, id, revisionID string, ds
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if c.transfers.Download != nil {
+		defer c.transfers.Download()()
+	}
 	if _, err = io.Copy(dst, c.bandwidth.reader(ctx, resp.Body, false)); err != nil {
 		return privateError{"drive revision download failed", err}
 	}

@@ -11,7 +11,22 @@
 <body>
   <header>
     <div class="bar">
-      <strong class="brand"><span class="mark" aria-hidden="true">G</span>Grove</strong>
+      <strong class="brand">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/pines-dark.svg">
+          <img width="34" height="34" src="/pines.svg" alt="">
+        </picture>
+        <svg class="sync-mark" width="34" height="34" viewBox="0 0 100 100" aria-hidden="true">
+          <g transform="translate(4 4) scale(0.91)">
+            <path fill="currentColor" d="M27 12 Q31 6 35 12 L50 34 Q52 38 49 41 L41 45 L45 71 Q47 78 40 78 H38 V89 Q38 93 34 93 H25 Q21 93 21 89 V78 H9 C5 78 3.5 75 6 71 L21 45 H13 Q7 45 10 40 Z"/>
+            <g fill="none" stroke="currentColor" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round">
+              <path class="outgoing" d="M56 52H90L78 40"/>
+              <path class="incoming" d="M90 72H56L68 84"/>
+            </g>
+          </g>
+        </svg>
+        Grove
+      </strong>
       <nav aria-label="Grove" hidden>
         <button id="status-open" data-page="status">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></svg>

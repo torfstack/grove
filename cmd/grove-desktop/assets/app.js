@@ -284,6 +284,7 @@ async function status() {
   if (el("headline").textContent !== headline) el("headline").textContent = headline;
   el("summary").textContent = summary;
   el("status").dataset.tone = tone;
+  el("status").dataset.syncing = String(running && view.Stage === "ready");
   show("status");
 }
 

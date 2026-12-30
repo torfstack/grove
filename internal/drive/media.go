@@ -13,6 +13,9 @@ func (c *Client) Download(ctx context.Context, id string, dst io.Writer) error {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if c.transfers.Download != nil {
+		defer c.transfers.Download()()
+	}
 	if _, err = io.Copy(dst, c.bandwidth.reader(ctx, resp.Body, false)); err != nil {
 		return privateError{"drive download failed", err}
 	}
@@ -28,6 +31,9 @@ func (c *Client) Export(ctx context.Context, id, format string) ([]byte, error) 
 	const limit = 10 << 20
 	if resp.StatusCode != 200 || resp.ContentLength > limit {
 		return nil, errors.New("invalid Drive export response")
+	}
+	if c.transfers.Download != nil {
+		defer c.transfers.Download()()
 	}
 	data, err := io.ReadAll(io.LimitReader(c.bandwidth.reader(ctx, resp.Body, false), limit+1))
 	if err != nil || len(data) == 0 || len(data) > limit {

@@ -186,3 +186,32 @@ func TestIndependentConcurrentClose(t *testing.T) {
 		t.Fatal("service observer still active")
 	}
 }
+
+func TestTransferIconUpdates(t *testing.T) {
+	b, obj := testBusItem(t)
+	signals := make(chan *dbus.Signal, 24)
+	b.conn.Signal(signals)
+	defer b.conn.RemoveSignal(signals)
+	if err := b.conn.AddMatchSignal(dbus.WithMatchInterface(itemInterface), dbus.WithMatchMember("NewIcon")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"grove-syncing", "grove-downloading", "grove-uploading", "grove-paused", "grove-idle"} {
+		if err := b.Publish(View{Status: "Active", IconName: name}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-signals:
+		case <-time.After(time.Second):
+			t.Fatalf("no icon update for %s", name)
+		}
+		icon, err := obj.GetProperty(itemInterface + ".IconName")
+		if err != nil || icon.Value() != name {
+			t.Fatalf("icon %v, want %s: %v", icon, name, err)
+		}
+		pixmaps, err := obj.GetProperty(itemInterface + ".IconPixmap")
+		var decoded []Pixmap
+		if err != nil || pixmaps.Store(&decoded) != nil || !reflect.DeepEqual(decoded, iconPixmaps(name)) {
+			t.Fatalf("missing fallback for %s: %v", name, err)
+		}
+	}
+}

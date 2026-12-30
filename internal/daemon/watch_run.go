@@ -52,7 +52,7 @@ func runWatching(ctx context.Context, cfg Config, deps Dependencies, binding syn
 	}
 	progress := loop.progress
 	if deps.RunExisting == nil {
-		service := syncengine.Service{RegistryDir: cfg.RegistryDir, Progress: func(p syncengine.PendingTransfers) {
+		service := syncengine.Service{Transfers: transferHooks(cfg.ProfileDir), RegistryDir: cfg.RegistryDir, Progress: func(p syncengine.PendingTransfers) {
 			select {
 			case progress <- p:
 			case <-life.Done():

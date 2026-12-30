@@ -45,6 +45,7 @@ wait_for grep -q 'revision 2' run/local/a
 WAYLAND_DEBUG=client /fixture/grove-desktop >/tmp/window.log 2>&1 &
 window=$!
 wait_for grep -q 'xdg_toplevel.*set_title.*Grove' /tmp/window.log
+wait_for grep -Fq 'set_app_id("org.grove.Desktop")' /tmp/window.log
 timeout 30 /fixture/grove-desktop --status >/tmp/second.log 2>&1
 if grep -Fq "failed to notify first instance" /tmp/second.log; then exit 1; fi
 kill -0 "$window"
