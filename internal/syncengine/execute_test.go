@@ -162,8 +162,8 @@ func TestRecoveryBoundaries(t *testing.T) {
 			defer func() { _ = root.Close() }()
 			api := downloader()
 			entry := Entry{Path: "file.txt", Remote: api.children[0]}
-			state := State{Version: 1}
-			saved := State{Version: 1}
+			state := State{Version: 2}
+			saved := State{Version: 2}
 			calls := 0
 			save := func() error {
 				calls++

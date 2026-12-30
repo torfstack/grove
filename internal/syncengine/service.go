@@ -288,13 +288,6 @@ func (r *syncRun) run(ctx context.Context) error {
 	if err := r.buildPlan(ctx); err != nil {
 		return err
 	}
-	var err error
-	if !r.opts.TwoWay && state.Version == 1 {
-		*state, err = migrateState(r.opts.ProfileDir, *state)
-		if err != nil {
-			return err
-		}
-	}
 	if !r.opts.TwoWay && appendOnlyInitial(*state, r.plan) {
 		_, r.ex.anonymous = api.(*drive.Client)
 		writer := &initialWriter{profile: r.opts.ProfileDir}
@@ -318,7 +311,7 @@ func (r *syncRun) run(ctx context.Context) error {
 		if r.restoring != nil {
 			next.Selection = completeSelection(state.Selection)
 		}
-		if err = r.ex.persist(next); err != nil {
+		if err := r.ex.persist(next); err != nil {
 			return err
 		}
 	}
@@ -341,12 +334,6 @@ func (r *syncRun) buildPlan(ctx context.Context) error {
 	if r.opts.TwoWay {
 		if !state.PopulationComplete && r.opts.deletionResolutionID == "" {
 			return errors.New("two-way sync requires a populated profile")
-		}
-		if state.Version == 1 {
-			*state, err = migrateState(r.opts.ProfileDir, *state)
-			if err != nil {
-				return err
-			}
 		}
 		*state, err = migrateUploadState(r.opts.ProfileDir, *state)
 		if err != nil {

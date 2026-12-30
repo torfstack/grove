@@ -59,7 +59,7 @@ func checkProbe(root *os.Root, state *State, path, kind string) error {
 		if err != nil || actual != identity {
 			return errors.New("validation probe ownership changed")
 		}
-	} else if state.Version != 1 {
+	} else {
 		return errors.New("validation probe ownership is unconfirmed")
 	}
 	return nil

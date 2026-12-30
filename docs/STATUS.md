@@ -1,5 +1,9 @@
 # Project status
 
+## Pre-release profile cleanup
+
+[Issue #155](https://github.com/torfstack/grove/issues/155) removes version-1 sync recovery and migration. Grove rejects unsupported records before recovery. Current profiles still transition from version 2 to version 3 for two-way sync. See [decision 59](decisions/0059-retire-v1-state.md).
+
 ## Two-pine icons
 
 [GROV-145](https://torfstack.atlassian.net/browse/GROV-145) adds the two-pine launcher, desktop header and [seven tray states](decisions/0058-transfer-icons.md).
@@ -792,7 +796,7 @@ Approved spec 000003 and its plan are implemented and merged into main through
 [PR #6](https://github.com/torfstack/grove/pull/6) at `69768d6`. The engine now
 plans remote additions, content updates, metadata-only changes, and safe file/
 folder moves. Persisted local hashes detect conflicts before new operations.
-Version-1 profiles recover old pending work and atomically migrate to version 2.
+The original version-1 migration was retired in [issue #155](https://github.com/torfstack/grove/issues/155).
 Transfers, recovery, baseline persistence, replacements, and subtree moves have
 focused boundaries within the existing engine. No second engine or generic
 workflow framework was added.

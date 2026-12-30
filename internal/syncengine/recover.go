@@ -54,7 +54,7 @@ func (e *downloadPublisher) recoverPending(ctx context.Context, snapshot Snapsho
 	if !errors.Is(err, os.ErrNotExist) {
 		return errors.New("cannot inspect pending destination")
 	}
-	if err = e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.snapshot().Version == 1 && p.Phase != "intent"); err != nil {
+	if err = e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size); err != nil {
 		return err
 	}
 	next := e.snapshot()
@@ -117,7 +117,7 @@ func (e *downloadPublisher) finishPending(ctx context.Context, p *Pending, info 
 	if readErr != nil || closeErr != nil || hex.EncodeToString(hash.Sum(nil)) != p.VerifiedSHA256 {
 		return errors.New("pending final file content mismatch")
 	}
-	if err := e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size, e.snapshot().Version == 1 && p.Phase != "intent"); err != nil {
+	if err := e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size); err != nil {
 		return err
 	}
 	if err := e.parentSync(p.Entry.Path); err != nil {
@@ -126,7 +126,7 @@ func (e *downloadPublisher) finishPending(ctx context.Context, p *Pending, info 
 	return e.finish(p.Entry, p.VerifiedSHA256)
 
 }
-func (e *downloadPublisher) removeTemp(ctx context.Context, path string, identity *FileIdentity, hash string, size int64, legacy bool) error {
+func (e *downloadPublisher) removeTemp(ctx context.Context, path string, identity *FileIdentity, hash string, size int64) error {
 	if path == "" {
 		return nil
 	}
@@ -145,7 +145,7 @@ func (e *downloadPublisher) removeTemp(ctx context.Context, path string, identit
 		if err != nil || actual != *identity {
 			return errors.New("temporary file ownership changed")
 		}
-	} else if !legacy {
+	} else {
 		return errors.New("temporary file ownership is unconfirmed")
 	}
 	if hash != "" {

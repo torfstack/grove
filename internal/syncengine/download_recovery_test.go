@@ -114,10 +114,10 @@ func TestInitialDownloadRecoveryMetadataVersion(t *testing.T) {
 }
 
 func TestInitialDownloadRecoveryRejectsChangedEvidence(t *testing.T) {
-	for _, change := range []string{"revision", "time", "content", "parent", "ancestor", "missing", "missing-evidence", "corrupt-final", "replaced-temp"} {
+	for _, change := range []string{"revision", "time", "content", "parent", "ancestor", "missing", "missing-evidence", "corrupt-final", "missing-identity", "replaced-temp"} {
 		t.Run(change, func(t *testing.T) {
 			phase := "published"
-			if change == "replaced-temp" {
+			if change == "replaced-temp" || change == "missing-identity" {
 				phase = "downloading"
 			}
 			ex, entry, _, api := interruptedDownload(t, phase)
@@ -142,6 +142,8 @@ func TestInitialDownloadRecoveryRejectsChangedEvidence(t *testing.T) {
 				if err := ex.root.WriteFile("file.txt", []byte(strings.Repeat("x", len(api.data))), 0600); err != nil {
 					t.Fatal(err)
 				}
+			case "missing-identity":
+				ex.state.Pending.TempIdentity = nil
 			case "replaced-temp":
 				path := ex.state.Pending.TempPath
 				if err := ex.root.Rename(path, path+"-original"); err != nil {

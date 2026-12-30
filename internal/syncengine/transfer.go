@@ -43,7 +43,7 @@ func (e *downloadPublisher) stageDownload(ctx context.Context, entry Entry, path
 	}
 	if err = e.persist(next); err != nil {
 		empty := sha256.Sum256(nil)
-		if cleanupErr := e.removeTemp(ctx, path, &identity, hex.EncodeToString(empty[:]), 0, false); cleanupErr != nil {
+		if cleanupErr := e.removeTemp(ctx, path, &identity, hex.EncodeToString(empty[:]), 0); cleanupErr != nil {
 			return "", errors.Join(err, cleanupErr)
 		}
 		return "", err

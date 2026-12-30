@@ -58,7 +58,7 @@ func TestStateRejectsMalformedBaseline(t *testing.T) {
 		},
 	} {
 		dir := t.TempDir()
-		s := State{Version: 1, Completed: []Completed{good}}
+		s := State{Version: 2, Completed: []Completed{good}}
 		change(&s)
 		if err := saveState(dir, s); err != nil {
 			t.Fatal(err)
@@ -181,30 +181,6 @@ func TestStateLoadsDisjointMoveAndReplaceAlongsideDeletionConflict(t *testing.T)
 		})
 	}
 }
-func TestStateV1Migration(t *testing.T) {
-	dir := t.TempDir()
-	s := State{Version: 1, Completed: []Completed{baselineFile("a", "a", nil)}, PopulationComplete: true}
-	if err := saveState(dir, s); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := loadState(dir, Binding{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	upgraded, err := migrateState(dir, loaded)
-	if err != nil || upgraded.Version != 2 {
-		t.Fatal("migration failed", err)
-	}
-	again, err := loadState(dir, Binding{})
-	if err != nil || len(again.Completed) != 1 || again.Version != 2 {
-		t.Fatal("migration lost baseline", err)
-	}
-	pending := s
-	pending.Pending = &Pending{Entry: Entry{Path: "b", Remote: file("b", "b")}, Phase: "intent"}
-	if _, err = migrateState(dir, pending); err == nil {
-		t.Fatal("pending legacy work migrated")
-	}
-}
 func TestBaselineUpdatesByIdentity(t *testing.T) {
 	old := baselineFile("a", "id", nil)
 	next := old
@@ -221,7 +197,7 @@ func TestBaselineUpdatesByIdentity(t *testing.T) {
 	}
 }
 
-func TestMigrateVersion2StatePreservesBaselineAndDefaultsPolicy(t *testing.T) {
+func TestLoadVersion2StatePreservesBaselineAndDefaultsPolicy(t *testing.T) {
 	dir := t.TempDir()
 	baseline := baselineFile("a", "a", []byte("kept"))
 	if err := saveState(dir, State{Version: 2, Completed: []Completed{baseline}, PopulationComplete: true}); err != nil {
@@ -231,14 +207,10 @@ func TestMigrateVersion2StatePreservesBaselineAndDefaultsPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	upgraded, err := migrateState(dir, loaded)
-	if err != nil {
-		t.Fatal(err)
+	if loaded.Version != 2 || len(loaded.Completed) != 1 || loaded.Completed[0] != baseline {
+		t.Fatalf("load changed existing profile: %#v", loaded)
 	}
-	if upgraded.Version != 2 || len(upgraded.Completed) != 1 || upgraded.Completed[0] != baseline {
-		t.Fatalf("migration changed existing profile: %#v", upgraded)
-	}
-	if got := policyValue(t, upgraded); got != "ask" {
+	if got := policyValue(t, loaded); got != "ask" {
 		t.Fatalf("policy = %q, want ask", got)
 	}
 }
@@ -339,7 +311,7 @@ func TestStateRejectsMalformedVersion3UploadJournal(t *testing.T) {
 		})
 	}
 }
-func TestV1PendingRecoveryBeforeMigration(t *testing.T) {
+func TestVerifiedDownloadRecoveryAfterSaveFailure(t *testing.T) {
 	profile := t.TempDir()
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
@@ -349,10 +321,19 @@ func TestV1PendingRecoveryBeforeMigration(t *testing.T) {
 	api := downloader()
 	entry := Entry{Path: "file.txt", Remote: api.children[0]}
 	sum := sha256.Sum256(api.data)
-	state := State{Version: 1, Pending: &Pending{Entry: entry, TempPath: ".grove-download-legacy", Phase: "verified", VerifiedSHA256: hex.EncodeToString(sum[:])}}
+	state := State{Version: 2, Pending: &Pending{Entry: entry, TempPath: ".grove-download-owned", Phase: "verified", VerifiedSHA256: hex.EncodeToString(sum[:])}}
 	if err = root.WriteFile(state.Pending.TempPath, api.data, 0600); err != nil {
 		t.Fatal(err)
 	}
+	info, err := root.Lstat(state.Pending.TempPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := fileIdentity(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Pending.TempIdentity = &identity
 	if err = root.Link(state.Pending.TempPath, entry.Path); err != nil {
 		t.Fatal(err)
 	}
@@ -365,30 +346,23 @@ func TestV1PendingRecoveryBeforeMigration(t *testing.T) {
 		t.Fatal("recovery save fault ignored")
 	}
 	state, err = loadState(profile, Binding{})
-	if err != nil || state.Version != 1 || state.Pending == nil {
-		t.Fatal("failed recovery migrated or lost intent", err)
-	}
-	if _, err = migrateState(profile, state); err == nil {
-		t.Fatal("pending recovery migrated")
+	if err != nil || state.Version != 2 || state.Pending == nil {
+		t.Fatal("failed recovery lost intent", err)
 	}
 	data, err := root.ReadFile(entry.Path)
 	if err != nil || string(data) != string(api.data) {
-		t.Fatal("published legacy file lost", err)
+		t.Fatal("published file lost", err)
 	}
 	ex.save = func() error { return saveState(profile, state) }
 	if err = ex.recover(context.Background(), snapshot); err != nil {
 		t.Fatal(err)
 	}
-	state, err = migrateState(profile, state)
-	if err != nil {
-		t.Fatal(err)
-	}
 	loaded, err := loadState(profile, Binding{})
 	if err != nil || loaded.Version != 2 || loaded.Pending != nil || len(loaded.Completed) != 1 || loaded.Completed[0].SHA256 != hex.EncodeToString(sum[:]) {
-		t.Fatal("recovery/migration lost baseline", err)
+		t.Fatal("recovery lost baseline", err)
 	}
 }
-func TestV1ProbeFailurePreservesState(t *testing.T) {
+func TestProbeFailurePreservesState(t *testing.T) {
 	for _, failure := range []string{"content", "save"} {
 		t.Run(failure, func(t *testing.T) {
 			profile := t.TempDir()
@@ -397,34 +371,30 @@ func TestV1ProbeFailurePreservesState(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = root.Close() }()
-			state := State{Version: 1, ProbePath: ".grove-probe-owned", ProbeEntries: []Entry{{Path: "file"}}}
+			state := State{Version: 2, ProbePath: ".grove-probe-owned", ProbeEntries: []Entry{{Path: "file"}}}
 			probe := filepath.Join(state.ProbePath, "file")
-			if err = root.Mkdir(state.ProbePath, 0700); err != nil {
+			persist := func() error { return saveState(profile, state) }
+			if err = createProbe(root, &state, state.ProbePath, "folder", persist); err != nil {
 				t.Fatal(err)
 			}
-			content := []byte(nil)
+			if err = createProbe(root, &state, probe, "file", persist); err != nil {
+				t.Fatal(err)
+			}
 			if failure == "content" {
-				content = []byte("local data")
-			}
-			if err = root.WriteFile(probe, content, 0600); err != nil {
-				t.Fatal(err)
-			}
-			if err = saveState(profile, state); err != nil {
-				t.Fatal(err)
+				if err = root.WriteFile(probe, []byte("local data"), 0600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			save := func() error { return os.ErrPermission }
 			if failure == "content" {
-				save = func() error { return saveState(profile, state) }
+				save = persist
 			}
 			if err = clearProbe(root, &state, save); err == nil {
 				t.Fatal("probe failure ignored")
 			}
 			state, err = loadState(profile, Binding{})
-			if err != nil || state.Version != 1 || state.ProbePath == "" {
-				t.Fatal("failed cleanup migrated or lost probe", err)
-			}
-			if _, err = migrateState(profile, state); err == nil {
-				t.Fatal("probe recovery migrated")
+			if err != nil || state.Version != 2 || state.ProbePath == "" {
+				t.Fatal("failed cleanup lost probe", err)
 			}
 			if failure == "content" {
 				data, readErr := root.ReadFile(probe)
@@ -435,15 +405,12 @@ func TestV1ProbeFailurePreservesState(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err = clearProbe(root, &state, func() error { return saveState(profile, state) }); err != nil {
-				t.Fatal(err)
-			}
-			if _, err = migrateState(profile, state); err != nil {
+			if err = clearProbe(root, &state, persist); err != nil {
 				t.Fatal(err)
 			}
 			loaded, err := loadState(profile, Binding{})
 			if err != nil || loaded.Version != 2 || loaded.ProbePath != "" {
-				t.Fatal("probe migration incomplete", err)
+				t.Fatal("probe cleanup not persisted", err)
 			}
 			entries, err := os.ReadDir(root.Name())
 			if err != nil || len(entries) != 0 {
