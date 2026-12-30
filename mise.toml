@@ -201,3 +201,7 @@ run = "python3 tests/desktop/check.py --screenshots"
 [tasks.test-file-managers-distros]
 description = "Check file manager packages and graphics on Ubuntu, Fedora and Arch"
 run = "set -e; for target in ubuntu fedora arch; do bash tests/filemanagers/distros.sh $target; done"
+
+[tasks.test-release-signing]
+description = "Rehearse signed updates with a disposable GPG key and synthetic packages"
+run = "bash contrib/linux/check-signing.sh"

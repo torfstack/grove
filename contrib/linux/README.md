@@ -133,3 +133,38 @@ Remove any manual Sway startup entry. Use `sudo apt remove grove`,
 `sudo dnf remove grove` or `sudo pacman -R grove`, then run
 `systemctl --user daemon-reload`. User units, OAuth credentials, profile
 state and synced files remain. Removal does not revoke Google access.
+
+## Rehearse signed updates
+
+Hosted drafts are unsigned. Run `mise run test-release-signing` with GnuPG
+and GNU coreutils to exercise the full procedure using disposable keys and
+synthetic files. No signing key belongs in a package build or CI job.
+
+For a future authorized release, use a trusted checkout and an empty private
+staging directory. Copy in the four reviewed, target-prefixed x86-64 packages
+from the same commit and version. Check their provenance before signing.
+On the separate signing machine, set `GROVE_SIGNER` to the approved primary
+key's full 40-digit fingerprint. From that directory run
+
+```sh
+bash /path/to/grove/contrib/linux/manifest.sh sign 0.1.0 "$GROVE_SIGNER"
+```
+
+Distribute the resulting `SHA256SUMS` and `SHA256SUMS.sig` alongside the four
+packages. The signature covers the manifest. Native packages remain unsigned.
+
+For a manual update, independently confirm the current publisher fingerprint,
+validity and intended newer version. Use a dedicated binary public keyring
+containing only that trusted key. [gpgv](https://www.gnupg.org/documentation/manuals/gnupg/gpgv.html)
+trusts every key in the supplied keyring and does not check revocation or expiry.
+Download both manifest files and just your package into a private, empty directory.
+Using the script from a trusted checkout, run for example
+
+```sh
+bash /path/to/grove/contrib/linux/manifest.sh verify 0.1.0 debian /absolute/path/to/publisher.gpg
+```
+
+Substitute the expected version and target (`debian`, `ubuntu`, `fedora` or
+`arch`). Stop on any error. Follow the [upgrade procedure](#upgrade) using
+only the exact verified filename. Preserve the Google client identity across
+upgrades. The verifier cannot determine whether a release is current.
