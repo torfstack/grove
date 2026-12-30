@@ -69,6 +69,7 @@ type Status struct {
 	HasGoogleClient bool
 	Limits          drive.Limits
 	IntervalSeconds int64
+	WatchLocal      bool
 	Paused, Queued  bool
 	RecoveryPath    string
 	ConflictPaths   []string
@@ -476,6 +477,7 @@ func (s *Setup) Status(ctx context.Context) Status {
 		}
 		view.Limits = cfg.Limits
 		view.IntervalSeconds = int64(cfg.Interval / time.Second)
+		view.WatchLocal = cfg.WatchLocal
 		view.Paused = cfg.Paused
 		if last, err := daemon.LoadRecord(saved.ProfileDir); err == nil && last != nil {
 			view.Queued = last.RequestID != cfg.RequestID

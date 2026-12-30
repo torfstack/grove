@@ -153,3 +153,43 @@ func TestGrovedWatchSignalsAndFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestDesktopWatchesNewLocalFolder(t *testing.T) {
+	f := newProcessFixture(t)
+	cfg := daemon.Config{Desktop: true, Mode: daemon.ModeTwoWay, RegistryDir: f.service.RegistryDir, ProfileDir: f.opts.ProfileDir, ConfigPath: f.config, Interval: 5 * time.Minute}
+	if err := cfg.SaveDesktop(); err != nil {
+		t.Fatal(err)
+	}
+	child := startDaemonChild(t, f, f.config)
+	waitForWatch := func(enabled bool) {
+		t.Helper()
+		waitReady(t, child, func() bool {
+			r, err := daemon.LoadRecord(f.opts.ProfileDir)
+			return err == nil && r != nil && r.Phase == "waiting" && r.Outcome == "completed" && r.WatchLocal == enabled
+		})
+	}
+	waitForWatch(false)
+	cfg.WatchLocal = true
+	if err := cfg.SaveDesktop(); err != nil {
+		t.Fatal(err)
+	}
+	waitForWatch(true)
+	started := make(chan struct{})
+	f.remote.mu.Lock()
+	f.remote.createStarted = started
+	f.remote.mu.Unlock()
+	if err := os.Mkdir(filepath.Join(f.opts.LocalDir, "new-folder"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("local creation did not reach Drive ahead of the scheduled scan")
+	}
+	if err := child.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitProcess(t, child); err != nil {
+		t.Fatal(err)
+	}
+}

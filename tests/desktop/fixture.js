@@ -82,6 +82,18 @@ export async function checkDesktop() {
   check(document.activeElement === el("activity").querySelector("h1"), "Activity heading focus");
   await click("settings-open");
   check(el("upload-unlimited").checked && el("download-rate").value === "256", "Bandwidth settings");
+  check(!el("watch-settings").hidden, "Missing two-way watch settings");
+  await click("watch-toggle");
+  check(change.Action === "watch-on", "Enable watching");
+  view.WatchLocal = true;
+  await click("settings-open");
+  await click("watch-toggle");
+  check(change.Action === "watch-off", "Disable watching");
+  view.WatchLocal = false;
+  view.TwoWay = false;
+  await click("settings-open");
+  check(el("watch-settings").hidden, "Watching offered for download only");
+  view.TwoWay = true;
   await click("account-open");
   await click("reauthorize");
   check(change.Action === "reauthorize" && el("reauthorize-result").textContent.includes("restored"), "Restore account access");
@@ -165,6 +177,13 @@ export async function checkDesktop() {
   check(el("controls").hidden && el("transfers").hidden, "Stale progress");
   check(el("settings-open").hidden && !el("retry").hidden, "Unavailable service");
   view.Sync.owner = "inactive";
+  view.Service = "failed";
+  view.WatchLocal = true;
+  await click("status-open");
+  check(!el("watch-recover").hidden, "Missing watcher recovery");
+  await click("watch-recover");
+  check(change.Action === "watch-off", "Recover without watching");
+  view.WatchLocal = false;
   for (const service of ["failed", "active"]) {
     view.Service = service;
     await click("status-open");

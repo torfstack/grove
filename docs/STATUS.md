@@ -1,5 +1,9 @@
 # Project status
 
+## Desktop local file watching
+
+[GROV-149](https://torfstack.atlassian.net/browse/GROV-149) and [issue #157](https://github.com/torfstack/grove/issues/157) add [optional local watching](decisions/0060-desktop-watching.md) for Linux desktop two-way accounts. A process test enables watching on a running daemon and observes a new local folder reach a simulated Drive before the five-minute scan. No live Drive test was run.
+
 ## Pre-release profile cleanup
 
 [Issue #155](https://github.com/torfstack/grove/issues/155) removes version-1 sync recovery and migration. Grove rejects unsupported records before recovery. Current profiles still transition from version 2 to version 3 for two-way sync. See [decision 59](decisions/0059-retire-v1-state.md).

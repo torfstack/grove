@@ -417,12 +417,25 @@ func TestDesktopChanges(t *testing.T) {
 	if err := privatefs.WriteJSON(s.token(record{}), token); err != nil {
 		t.Fatal(err)
 	}
+	change(Change{Action: "watch-on"}, false)
 	change(upload, true)
+	change(Change{Action: "watch-on"}, true)
+	if !s.Status(t.Context()).WatchLocal {
+		t.Fatal("watch setting lost")
+	}
+	change(Change{Action: "watch-off"}, true)
+	if s.Status(t.Context()).WatchLocal {
+		t.Fatal("watch still enabled")
+	}
+	change(Change{Action: "watch-on"}, true)
 	if !s.Status(t.Context()).TwoWay {
 		t.Fatal("saved direction missing")
 	}
 	change(Change{Action: "folders", FolderIDs: []string{"A"}}, true)
 	change(Change{Action: "download"}, true)
+	if s.Status(t.Context()).WatchLocal {
+		t.Fatal("watch survived download-only switch")
+	}
 	stamp := time.Now().UTC()
 	next := stamp.Add(time.Minute)
 	r := daemon.Record{Version: 1, SessionID: "test", Interval: time.Minute, Mode: daemon.ModeDownload, Phase: "waiting", UpdatedAt: stamp, AttemptStartedAt: &stamp, AttemptFinishedAt: &stamp, NextAttemptAt: &next, Outcome: "completed"}
@@ -569,5 +582,29 @@ func TestDesktopRetryAfterServiceCrash(t *testing.T) {
 	manager.verify = verify
 	if err := s.Change(t.Context(), Change{Action: "resume"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDisableWatchAfterServiceFailure(t *testing.T) {
+	s, m, _, _ := desktopFixture(t)
+	cfg, err := daemon.LoadConfig(m.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Mode, cfg.WatchLocal = daemon.ModeTwoWay, true
+	if err := cfg.SaveDesktop(); err != nil {
+		t.Fatal(err)
+	}
+	m.command = func(context.Context, string, ...string) ([]byte, error) {
+		return fmt.Appendf(nil, "Id=%s\nLoadState=loaded\nFragmentPath=%s\nNeedDaemonReload=no\nUnitFileState=enabled\nActiveState=failed\nMainPID=0\n", unitName, m.unitPath), nil
+	}
+	if err := s.Change(t.Context(), Change{Action: "watch-off"}); err != nil {
+		t.Fatal(err)
+	}
+	if view := s.Status(t.Context()); view.WatchLocal || !view.TwoWay || view.Service != "failed" {
+		t.Fatalf("unexpected recovery settings %+v", view)
+	}
+	if s.Change(t.Context(), Change{Action: "watch-on"}) == nil {
+		t.Fatal("enabled while failed")
 	}
 }

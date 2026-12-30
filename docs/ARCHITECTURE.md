@@ -347,4 +347,6 @@ The desktop combines those advisory counts with offline profile inspection.
 
 Each [account window](decisions/0035-multiple-accounts.md) runs its own
 desktop process and tray. Each systemd service holds one profile lease.
+For [desktop local watching](decisions/0060-desktop-watching.md), the desktop scheduler drains native hints on its one-second settings tick. It applies the shared debounce and retry rules under the settings lease. The reader remains active during a transfer. Pause closes it and resume rebuilds coverage before scanning.
+
 The shared destination registry serializes registration across accounts.
