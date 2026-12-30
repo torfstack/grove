@@ -325,29 +325,68 @@ func TestRecoveredFolderCreateValidatesWithoutMedia(t *testing.T) {
 }
 
 func TestRecoveryResultSaveBoundaries(t *testing.T) {
-	for _, failPhase := range []string{"uploaded", "committed", "clear"} {
-		t.Run(failPhase, func(t *testing.T) {
-			_, o, state, ex, api := recoveryFixture(t, OpUpload)
-			setRecoveredHead(t, ex, api, OpUpload)
+	for _, tc := range []struct {
+		kind          OperationKind
+		fail, durable string
+	}{
+		{OpUpload, "uploaded", "upload-intent"},
+		{OpUpload, "committed", "uploaded"},
+		{OpUpload, "clear", "committed"},
+		{OpCreate, "verified", "create-intent"},
+		{OpCreate, "committed", "verified"},
+		{OpCreate, "clear", "committed"},
+	} {
+		t.Run(string(tc.kind)+"/"+tc.fail, func(t *testing.T) {
+			service, o, state, ex, base := recoveryFixture(t, tc.kind)
+			setRecoveredHead(t, ex, base, tc.kind)
+			api := &recoveryAPI{uploadAPI: base}
+			ex.api, ex.mutation = api, api
+			stage := filepath.Join(o.ProfileDir, state.Transaction.StagePath)
 			realSave := ex.save
 			sentinel := errors.New("save fault")
 			ex.save = func() error {
-				if (state.Transaction == nil && failPhase == "clear") || (state.Transaction != nil && state.Transaction.Phase == failPhase) {
+				phase := "clear"
+				if state.Transaction != nil {
+					phase = state.Transaction.Phase
+				}
+				if phase == tc.fail {
 					return sentinel
 				}
 				return realSave()
 			}
-			if err := ex.replay().recoverUpload(context.Background()); !errors.Is(err, sentinel) || state.Transaction == nil {
+			if err := ex.replay().recoverUpload(t.Context()); !errors.Is(err, sentinel) || state.Transaction == nil {
 				t.Fatalf("failure lost its journal: %v", err)
 			}
 			loaded, err := loadState(o.ProfileDir, state.Binding)
-			if err != nil || loaded.Transaction == nil {
-				t.Fatalf("not restartable %v", err)
+			if err != nil || loaded.Transaction == nil || loaded.Transaction.Phase != tc.durable {
+				t.Fatalf("expected durable %s journal after save failure: %v", tc.durable, err)
 			}
-			*state = loaded
-			ex.save = realSave
-			if err = ex.replay().recoverUpload(context.Background()); err != nil || state.Transaction != nil || state.Completed[0].SHA256 != hashText("edit") {
-				t.Fatalf("restart %v", err)
+			if tc.fail != "clear" {
+				if data, err := os.ReadFile(stage); err != nil || string(data) != "edit" {
+					t.Fatalf("lost staged edit before commit: %v", err)
+				}
+			}
+			local := filepath.Join(o.LocalDir, "a")
+			if err := os.WriteFile(local, []byte("later edit"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			service.OpenAPI = func(context.Context, string, string) (drive.API, func() error, error) {
+				return api, func() error { return nil }, nil
+			}
+			result, err := service.RetryRecovery(t.Context(), o)
+			if err != nil || result.Pending || result.Outcome != "completed" {
+				t.Fatalf("restart: %+v %v", result, err)
+			}
+			loaded, err = loadState(o.ProfileDir, state.Binding)
+			if err != nil || loaded.Transaction != nil || len(loaded.Completed) != 1 ||
+				loaded.Completed[0].SHA256 != hashText("edit") || loaded.Completed[0].HeadRevisionID != "rev-2" {
+				t.Fatalf("restart did not commit the staged revision: %v", err)
+			}
+			if data, err := os.ReadFile(local); err != nil || string(data) != "later edit" {
+				t.Fatalf("lost later local edit: %v", err)
+			}
+			if _, err := os.Lstat(stage); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("stage not cleaned up: %v", err)
 			}
 		})
 	}
