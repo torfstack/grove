@@ -46,11 +46,14 @@ Rebuild the inventory at each release since build tags affect the result.
   Test upgrade and refresh with the approved identity. Keep user credentials
   and test grants out of release artifacts. Drafts still use the file picker.
 
-## Proposed verification rehearsal
+## Local verification rehearsal
 
-Run `bash contrib/linux/check-signing.sh` with GnuPG and GNU coreutils.
-It uses a fresh keyring and a synthetic file. It checks success, then
-rejects an altered file and a regenerated manifest with the old signature.
+[GROV-144](https://torfstack.atlassian.net/browse/GROV-144) adds a
+[local signing and verification rehearsal](../../contrib/linux/README.md#rehearse-signed-updates).
+Run `mise run test-release-signing` with GnuPG and GNU coreutils.
+It uses a fresh keyring and synthetic packages. It checks all four targets,
+single-package verification and rejection of an unexpected version, missing
+target, altered file and regenerated manifest with the old signature.
 
 For a future signed release, create SHA256SUMS from the final package files
 in a clean staging directory. Have the designated signer review and sign

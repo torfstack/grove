@@ -1,5 +1,7 @@
 # Roadmap
 
+[GROV-139](https://torfstack.atlassian.net/browse/GROV-139) prioritizes installation, desktop onboarding, screenshots, graphical file manager acceptance and signed update rehearsals. Public distribution awaits the [publisher decisions](decisions/0043-release-readiness.md#owner-decisions-before-distribution).
+
 [GROV-132](https://torfstack.atlassian.net/browse/GROV-132) adds [OS credential storage](decisions/0057-native-credentials.md) for Linux first and macOS CLI builds with cgo.
 
 [GROV-106](https://torfstack.atlassian.net/browse/GROV-106) followed the [sync architecture audit](SYNC-ARCHITECTURE-AUDIT.md) with restart tests, persistence fixes, [transfer boundaries](decisions/0055-transfer-boundaries.md), duplication review and [architecture checks](decisions/0056-architecture-checks.md).

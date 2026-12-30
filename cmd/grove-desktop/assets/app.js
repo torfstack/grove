@@ -168,7 +168,7 @@ function diagnosis(last) {
   if (last?.outcome !== "failed") return null;
   switch (last.reason) {
     case "authentication_required":
-      return ["Google sign-in needed", "Unlock your login keyring, then check the connection in Account and verify Google access. Keep your local folder and saved profile while you check."];
+      return ["Google sign-in needed", "Unlock your login keyring and retry sync. If Google still needs permission, open Account and choose Sign in again with the same account. Keep your local folder and saved profile in place."];
     case "sync_timeout":
       return ["Sync timed out", "Check your connection and any bandwidth limits before trying again."];
     case "connection_failed":

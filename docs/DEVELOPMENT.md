@@ -106,3 +106,10 @@ You can also seed manually with `fixture seed --manifest
 verify downloaded content with `fixture verify --manifest
  testdata/fixtures/baseline/manifest.json --local-dir PATH`. See command help for
 required flags. Cleanup refuses unrecorded descendants or changed ownership.
+
+## Refresh the README screenshots
+
+Run `mise run screenshots` on Linux with Chromium. The desktop fixture first
+checks both viewport widths, then renders the production HTML, CSS and JavaScript
+with synthetic status and sign-in data. Inspect `docs/signin.png` and
+`docs/status.png` before committing. Fonts and date formatting can vary by host.

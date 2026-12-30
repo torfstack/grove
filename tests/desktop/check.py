@@ -1,11 +1,11 @@
 """Run the synthetic Wails fixture in a fresh Chromium profile per width."""
 
+import argparse
 import os
 import shutil
 import subprocess
 import tempfile
 import threading
-import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path

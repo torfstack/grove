@@ -27,7 +27,7 @@ On macOS, you can run the CLI and the foreground sync daemon.
    Debian, Ubuntu, Fedora or Arch Linux.
 2. Unlock your [keyring](docs/CLI.md#credential-storage) and open **Grove**
    from the applications menu. Choose **Download only** and sign in with
-   Google. Local builds ask for a [Desktop app OAuth client JSON](contrib/linux/README.md#configure-google-sign-in).
+   Google. Unconfigured builds ask for a [Desktop app OAuth client JSON](docs/DESKTOP.md#if-grove-asks-for-a-client-file).
 3. Pick a small Drive folder and an empty local folder. Keep Grove open
    until the first download finishes.
 

@@ -21,7 +21,26 @@ Return to Grove to select a Drive root, folder scope and empty local destination
 
 For [credential storage](CLI.md#credential-storage), unlock your desktop keyring before signing in.
 
-Unconfigured builds ask for a Google Desktop app OAuth client JSON.
+### If Grove asks for a client file
+
+**Choose client and sign in** means this build needs a Google Desktop app
+OAuth client JSON. If you have a configured package, check that you opened
+the installed app instead of an older source build.
+
+For a personal development build, enable the Drive API in your Google Cloud
+project, configure the consent screen and add your dedicated test account
+to the testing audience. Follow [Google’s Desktop app instructions](https://developers.google.com/workspace/guides/create-credentials#desktop-app)
+to create a client and download its JSON. Save it outside your checkout and
+sync folder. Select that file in Grove and keep it there for token refresh.
+Never select a service account key or a saved token.
+
+Google grants access across Drive. Your folder choices control what Grove
+syncs. Start with **Download only** and a small folder, then check **Activity**
+after the download. If access expires, unlock your keyring and retry. In
+**Account**, use **Sign in again** with the same account to renew access.
+
+### Developer options
+
 Developers can use **Advanced sign-in options** on configured builds
 or set an absolute path before launching a new desktop process.
 
@@ -31,6 +50,8 @@ GROVE_GOOGLE_CLIENT_FILE="$HOME/google_client_secret.json" ./bin/grove-desktop
 
 See [package configuration](../contrib/linux/README.md#configure-google-sign-in)
 for client ownership and release prerequisites.
+
+### Sync settings and status
 
 Two-way requires read-write access and supports either scope. Keep
 Grove open for the initial download. Retry setup after interruption. Only

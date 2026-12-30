@@ -107,6 +107,7 @@ export async function checkDesktop() {
     await click("status-open");
     check(el("headline").textContent === title && !el("status-message").textContent.includes("PRIVATE"), reason);
   }
+  check(el("status-message").textContent.includes(el("reauthorize").textContent), "Sign-in recovery action");
   await click("check-account");
   check(!el("account").hidden, "Check account without disconnecting");
   last.outcome = "cancelled";
