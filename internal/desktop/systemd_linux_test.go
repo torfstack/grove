@@ -502,3 +502,72 @@ func TestDesktopBandwidth(t *testing.T) {
 		t.Fatal("unlimited not restored")
 	}
 }
+
+func TestDesktopRetryAfterServiceCrash(t *testing.T) {
+	s, manager, profile, req := desktopFixture(t)
+	state := syncengine.State{Version: 2, PopulationComplete: true, Binding: syncengine.Binding{
+		RemoteRoot: req.RootID, LocalDir: req.Destination, TokenFile: s.token(record{}),
+	}}
+	if err := privatefs.WriteJSON(filepath.Join(profile, "state.json"), state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manager.binary, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	manager.unitPaths = func(context.Context) ([]string, error) {
+		return []string{filepath.Dir(manager.unitPath)}, nil
+	}
+	if err := s.Change(t.Context(), Change{Action: "pause"}); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(manager.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := false
+	starts := 0
+	manager.command = func(_ context.Context, action string, _ ...string) ([]byte, error) {
+		switch action {
+		case "show":
+			status := "ActiveState=failed\nMainPID=0"
+			if active {
+				status = "ActiveState=active\nMainPID=1"
+			}
+			return fmt.Appendf(nil, "Id=%s\nLoadState=loaded\nFragmentPath=%s\nNeedDaemonReload=no\nUnitFileState=enabled\n%s\n", unitName, manager.unitPath, status), nil
+		case "daemon-reload":
+		case "start":
+			starts++
+			active = starts == 2
+		default:
+			t.Fatalf("unexpected systemctl action %q", action)
+		}
+		return nil, nil
+	}
+	if err := s.Retry(t.Context()); err == nil || starts != 1 {
+		t.Fatalf("start followed by immediate exit: starts=%d err=%v", starts, err)
+	}
+	if view := s.Status(t.Context()); view.Stage != "ready" || view.Service != "failed" || !view.Paused || !view.AtLogin {
+		t.Fatalf("lost service failure or preferences: %+v", view)
+	}
+	if err := s.Change(t.Context(), Change{Action: "resume"}); err == nil {
+		t.Fatal("accepted controls while service was down")
+	}
+	if err := s.Retry(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if view := s.Status(t.Context()); view.Service != "active" || !view.Paused || !view.AtLogin {
+		t.Fatalf("retry lost service preferences: %+v", view)
+	}
+	if data, err := os.ReadFile(manager.configPath); err != nil || string(data) != string(original) {
+		t.Fatalf("service retry changed the configuration: %v", err)
+	}
+	verify := manager.verify
+	manager.verify = func(int, string, string, string) bool { return false }
+	if err := s.Retry(t.Context()); err == nil || starts != 2 {
+		t.Fatalf("retry must reject an unverified running service: starts=%d err=%v", starts, err)
+	}
+	manager.verify = verify
+	if err := s.Change(t.Context(), Change{Action: "resume"}); err != nil {
+		t.Fatal(err)
+	}
+}

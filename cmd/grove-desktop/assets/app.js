@@ -277,7 +277,7 @@ async function status() {
   const message = messages.filter(Boolean).join(" ");
   if (el("status-message").textContent !== message) el("status-message").textContent = message;
   el("edit").hidden = !view.CanEdit;
-  el("retry").hidden = view.Stage === "disconnect" || view.Stage === "error" || (view.Stage === "ready" && view.Service === "active");
+  el("retry").hidden = view.Stage === "disconnect" || view.Stage === "error" || (view.Stage === "ready" && active);
   el("retry").textContent = view.Stage === "ready" ? "Retry service setup" : "Retry setup";
   el("attention").hidden = !message && !el("attention").querySelector("button:not([hidden])");
   const [headline, tone] = syncState(view, active, running, restoring, problem);

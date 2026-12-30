@@ -40,6 +40,10 @@ export const Call = {
       case "main.Desktop.Status": return delayed || structuredClone(view);
       case "main.Desktop.ExportDiagnostics": return "/private/grove-diagnostics.json";
       case "main.Desktop.Activity": return [];
+      case "main.Desktop.Retry":
+        view.Service = "active";
+        view.Sync.owner = "active";
+        return;
       case "main.Desktop.Change": change = request; return;
       case "main.Desktop.Account": return {Email: "test@example.invalid", Destination: view.Destination};
       case "main.Desktop.Conflicts": return [{
@@ -160,6 +164,16 @@ export async function checkDesktop() {
   check(mark.getClientRects().length && !arrows.getClientRects().length, "Restore paired pines");
   check(el("controls").hidden && el("transfers").hidden, "Stale progress");
   check(el("settings-open").hidden && !el("retry").hidden, "Unavailable service");
+  view.Sync.owner = "inactive";
+  for (const service of ["failed", "active"]) {
+    view.Service = service;
+    await click("status-open");
+    check(el("headline").textContent === "Service unavailable", "Service ownership warning");
+    check(el("controls").hidden && el("settings-open").hidden, "Unsafe service controls");
+    check(!el("retry").hidden, "Missing retry for " + service + " service without an owner");
+  }
+  await click("retry");
+  check(el("retry").hidden && !el("controls").hidden && !el("settings-open").hidden, "Service recovery");
   view.Stage = "setup";
   await click("status-open");
   check(document.querySelector("nav").hidden && !el("signin").hidden, "Setup navigation");
