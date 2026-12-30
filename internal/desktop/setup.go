@@ -51,13 +51,14 @@ type Manager interface {
 }
 
 type Setup struct {
-	instance   string
-	configRoot string
-	dir        string
-	stateDir   string
-	auth       auth.Service
-	engine     syncengine.Service
-	manager    Manager
+	instance        string
+	configRoot      string
+	dir             string
+	stateDir        string
+	auth            auth.Service
+	fileCredentials bool
+	engine          syncengine.Service
+	manager         Manager
 }
 
 type settingsReader interface {
@@ -196,7 +197,7 @@ func (s *Setup) SignIn(ctx context.Context, clientPath string, twoWay bool) (err
 	if twoWay {
 		access = "read-write"
 	}
-	_, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: clientPath, Access: access, TokenFile: s.token(saved)})
+	_, err = s.auth.Authenticate(ctx, auth.Options{ClientSecret: clientPath, Access: access, TokenFile: s.token(saved), Native: !s.fileCredentials})
 	if err == nil && saved.Version != 0 {
 		if saved.Generation != "" {
 			return privatefs.WriteJSON(s.recordPath(), saved.blank())

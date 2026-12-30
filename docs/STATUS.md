@@ -1,5 +1,9 @@
 # Project status
 
+## Native credentials
+
+[GROV-132](https://torfstack.atlassian.net/browse/GROV-132) adds [native OAuth storage](decisions/0057-native-credentials.md). Isolated GNOME Keyring tests covered locked login, unlock and daemon restarts. Debian 13 KWallet 6 under Xvfb passed synthetic sign-in, refresh, cross-process reopening and scoped deletion with an explicit interactive collection unlock. These tests use synthetic Drive responses. The macOS CI job exercises Keychain separately.
+
 ## Development cleanup
 
 [Issue 137](https://github.com/torfstack/grove/issues/137) adds [`mise run clean`](CODING.md#local-and-ci-checks) for the shared Go build cache and unused Grove Docker images. Preview with `mise run clean -- --dry-run`.

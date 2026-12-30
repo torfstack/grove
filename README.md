@@ -85,15 +85,36 @@ The command also prints a URL you can open manually on the same machine if brows
 launch fails. It waits up to five minutes; Ctrl-C cancels. Use the dedicated test
 account for development.
 
-Tokens are plaintext files with owner-only permissions. The default path is
-`$XDG_CONFIG_HOME/grove/token.json` (or `~/.config/grove/token.json`) on Linux and
-`~/Library/Application Support/grove/token.json` on macOS. Use `--token-file PATH`
-to isolate a test run. Credentials remain at their original location; moving
-them will require updating configuration or authenticating again. Every auth
-invocation requests consent again and replaces the token only after success.
-Auth and Drive commands lock the canonical token path exclusively. Successful
-refreshes are persisted atomically; another command using that token fails while
-the lock is held.
+### Credential storage
+
+New Linux desktop connections and default CLI sign-ins use the desktop’s
+Secret Service. Install a provider such as GNOME Keyring or KWallet 6 with
+Secret Service enabled. Create a default wallet and arrange for it to unlock
+at login. Start Grove in the same user session. On macOS, build with cgo and
+the Apple SDK for Keychain access. Unlock the login keychain and allow the
+installed Grove executables access if needed.
+
+The default credential reference is `$XDG_CONFIG_HOME/grove/token.json`
+(or `~/.config/grove/token.json`) on Linux and
+`~/Library/Application Support/grove/token.json` on macOS. Leave it and
+the client JSON in place. A reference contains no tokens. Use
+`grove auth --native --token-file PATH --client-secret CLIENT` to choose
+a separate reference. Pass that same path to sync commands. A copied or
+moved reference cannot retrieve the original credential.
+
+On a headless machine or a macOS build without cgo, explicitly use
+`grove auth --token-file PATH --client-secret CLIENT` with a fresh path.
+This stores reusable tokens in a private **plaintext** file. Keep it outside
+Git and synced directories. An existing native reference stays native.
+Existing file profiles remain file-backed. Use a new path for native setup.
+
+If sync starts before unlock, unlock the wallet and retry sync or wait for
+the next cycle. Check the user session bus and provider if unavailable.
+Grove never silently falls back to files. If a first sign-in was interrupted,
+retry at the same path. For a lost item, repeat CLI sign-in or disconnect
+the desktop connection and set up again. Finish any interrupted disconnect
+after unlocking. Keep local data until the new connection is verified.
+Only one command at a time may use a credential.
 
 Google External apps in Testing mode issue Drive refresh tokens that expire after
 seven days; rerun auth when needed. Windows auth is not implemented yet.

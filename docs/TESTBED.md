@@ -1215,3 +1215,7 @@ GROVE_LIVE_TEST=1 GROVE_DOCUMENTS_LIVE_TEST=1 GROVE_BROWSER_LIVE_TEST=1 \
 ```
 
 The test seeds a private folder with a blank Doc, Sheet and Slides presentation. It checks editor links, PDF headers, Office archives and preservation of an edited local copy after a metadata version change. If Drive changes a document during export, the test allows two fresh scans. It uses the fixture ownership journal for cleanup. Retain the private run directory if cleanup fails.
+
+## Native OAuth storage
+
+Run `mise run test-credentials` on Linux with dbus-run-session and gnome-keyring-daemon installed. It creates a private home, runtime directory and session bus, then runs synthetic OAuth and daemon process tests. The locked-login test uses GNOME’s test-only master password interface in the disposable session. It never needs a real Google account. Test KWallet separately in a disposable Plasma session with Secret Service enabled and a default wallet. Use `GROVE_ISOLATED_VAULT=1 go test -count=1 -run '^TestNativeSession$' ./internal/auth` there or on an ephemeral macOS runner. This creates and removes two synthetic items and checks refresh from a child process. Do not point these tests at a personal keyring.

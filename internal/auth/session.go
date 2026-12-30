@@ -15,7 +15,7 @@ type Session struct {
 }
 
 func OpenSession(ctx context.Context, path, access string) (*Session, error) {
-	session, err := openSession(ctx, path, access, google.Endpoint, SaveRecord)
+	session, err := openSession(ctx, path, access, google.Endpoint, func(path string, r Record) error { return ReplaceCredential(ctx, path, r) })
 	if err != nil && !errors.Is(err, privatefs.ErrLocked) {
 		return nil, sessionError{err}
 	}
@@ -60,7 +60,7 @@ func openSession(ctx context.Context, path, access string, endpoint oauth2.Endpo
 			_ = lock.Close()
 		}
 	}()
-	record, err := LoadRecord(path)
+	record, err := loadCredential(ctx, systemVault{}, path)
 	if err != nil {
 		return nil, err
 	}
