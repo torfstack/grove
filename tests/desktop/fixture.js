@@ -148,8 +148,12 @@ export async function checkDesktop() {
   view.Sync.last_recorded = {phase: "syncing", updated_at: last.attempt_finished_at, pending: {downloads: 9, uploads: 7}};
   await click("status-open");
   check(el("counts").querySelector("dd").textContent === "9", "Pending transfers");
+  const mark = document.querySelector(".brand img");
+  const arrows = document.querySelector(".sync-mark");
+  check(arrows.getClientRects().length && !mark.getClientRects().length, "Sync arrows");
   view.Service = "";
   await click("status-open");
+  check(mark.getClientRects().length && !arrows.getClientRects().length, "Restore paired pines");
   check(el("controls").hidden && el("transfers").hidden, "Stale progress");
   check(el("settings-open").hidden && !el("retry").hidden, "Unavailable service");
   view.Stage = "setup";

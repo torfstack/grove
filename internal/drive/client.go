@@ -13,12 +13,20 @@ import (
 	"time"
 )
 
+// TransferHooks bracket media I/O and return a completion callback.
+// Multiple transfers can overlap.
+type TransferHooks struct {
+	Download, Upload func() func()
+}
+
 type ClientOptions struct {
+	Transfers TransferHooks
 	Bandwidth *Bandwidth
 	BaseURL   string
 	PageSize  int
 }
 type Client struct {
+	transfers TransferHooks
 	bandwidth *Bandwidth
 	http      *http.Client
 	base      string
@@ -34,7 +42,7 @@ func NewClient(client *http.Client, opts ClientOptions) *Client {
 	}
 	httpClient := *client
 	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
-	return &Client{bandwidth: opts.Bandwidth, http: &httpClient, base: strings.TrimRight(opts.BaseURL, "/"), pageSize: opts.PageSize}
+	return &Client{transfers: opts.Transfers, bandwidth: opts.Bandwidth, http: &httpClient, base: strings.TrimRight(opts.BaseURL, "/"), pageSize: opts.PageSize}
 }
 
 const fields = "id,name,mimeType,parents,size,md5Checksum,version,modifiedTime,headRevisionId,driveId,ownedByMe,trashed,explicitlyTrashed,appProperties,capabilities(canDownload)"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/torfstack/grove/internal/daemon"
+	"github.com/torfstack/grove/internal/syncengine"
 	"strings"
 	"testing"
 )
@@ -179,4 +180,38 @@ func TestTrayStatusPrecedence(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTransferIndicators(t *testing.T) {
+	sample := healthy()
+	var memory Memory
+	check := func(want string) {
+		t.Helper()
+		var view View
+		memory, view = Reduce(memory, sample, ServiceState{}, Options{})
+		if view.IconName != want {
+			t.Fatalf("got %s, want %s", view.IconName, want)
+		}
+	}
+	last := sample.Status.LastRecorded
+	last.Phase = "syncing"
+	last.Pending = &syncengine.PendingTransfers{Downloads: 3}
+	check("grove-syncing")
+	sample.Status.Transfer = "download"
+	check("grove-downloading")
+	sample.Status.Transfer = "upload"
+	check("grove-uploading")
+	sample.Status.Profile.ConflictCount = 1
+	check("grove-attention")
+	sample.Status.Profile.ConflictCount = 0
+	last.Phase = "paused"
+	check("grove-paused")
+	last.Outcome = "failed"
+	check("grove-attention")
+	sample.Status.Owner = "inactive"
+	check("grove-stopped")
+	sample.Status.Owner = "active"
+	last.Phase = "waiting"
+	last.Outcome = "completed"
+	check("grove-idle")
 }

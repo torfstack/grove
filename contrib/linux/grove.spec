@@ -21,5 +21,7 @@ cp -a "$GROVE_STAGE/usr" "%{buildroot}/"
 /usr/lib/systemd/user/groved@.service
 /usr/share/applications/org.grove.Desktop.desktop
 /usr/share/icons/hicolor/scalable/apps/org.grove.Desktop.svg
+/usr/share/icons/hicolor/scalable/status/grove-*.svg
+/usr/share/icons/hicolor/symbolic/status/grove-*-symbolic.svg
 /usr/share/grove
 /usr/share/licenses/grove

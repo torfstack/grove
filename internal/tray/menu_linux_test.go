@@ -70,12 +70,17 @@ func TestDBusMenuWire(t *testing.T) {
 	}
 }
 func TestIconPixmaps(t *testing.T) {
-	for _, name := range []string{"grove-idle", "grove-syncing", "grove-stopped", "grove-attention"} {
+	seen := make(map[string]string)
+	for _, name := range []string{"grove-idle", "grove-syncing", "grove-paused", "grove-uploading", "grove-downloading", "grove-stopped", "grove-attention"} {
 		pixels := iconPixmaps(name)
 		if len(pixels) != 4 {
 			t.Fatalf("%s no fallback", name)
 		}
-		for _, p := range pixels {
+		for i, p := range pixels {
+			if p.Width != []int32{16, 22, 32, 64}[i] || seen[string(p.Data)] != "" {
+				t.Fatalf("%s invalid or duplicate %dpx icon", name, p.Width)
+			}
+			seen[string(p.Data)] = name
 			if p.Width != p.Height || len(p.Data) != int(p.Width*p.Height*4) {
 				t.Fatal("invalid pixmap")
 			}

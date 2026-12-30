@@ -27,6 +27,9 @@ import (
 //go:embed assets/*
 var assets embed.FS
 
+//go:embed launcher.png
+var launcherIcon []byte
+
 type Desktop struct {
 	number     int
 	clientPath string
@@ -185,6 +188,8 @@ func run() error {
 	}
 	service.app = application.New(application.Options{
 		Name:     "Grove",
+		Icon:     launcherIcon,
+		Linux:    application.LinuxOptions{ApplicationID: "org.grove.Desktop"},
 		Services: []application.Service{application.NewService(service)},
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		SingleInstance: &application.SingleInstanceOptions{

@@ -30,7 +30,7 @@ func Reduce(previous Memory, sample Sample, service ServiceState, opts Options) 
 		headline = "Daemon stopped"
 		v.IconName = "grove-stopped"
 	}
-	lines, headline = v.recordAttempt(lines, headline, owner, report.LastRecorded)
+	lines, headline = v.recordAttempt(lines, headline, owner, report.LastRecorded, report.Transfer)
 	lines, headline = v.recordProfile(lines, headline, report.ProfileState, fresh, m.facts)
 	if sample.Err != nil || owner == "unknown" || report.ProfileState == "unavailable" || !fresh && m.facts == nil {
 		headline = "Status unavailable"
@@ -50,7 +50,7 @@ func Reduce(previous Memory, sample Sample, service ServiceState, opts Options) 
 	return m, v
 }
 
-func (v *View) recordAttempt(lines []string, headline, owner string, observed *daemon.Observation) ([]string, string) {
+func (v *View) recordAttempt(lines []string, headline, owner string, observed *daemon.Observation, transfer string) ([]string, string) {
 	if observed == nil {
 		return append(lines, "No completed attempt recorded"), headline
 	}
@@ -68,10 +68,18 @@ func (v *View) recordAttempt(lines []string, headline, owner string, observed *d
 	lines = append(lines, "Mode: "+mode)
 	if owner == "active" && phase == "paused" {
 		headline = "Paused"
+		v.IconName = "grove-paused"
 	}
 	if owner == "active" && phase == "syncing" {
 		headline = "Syncing (last recorded)"
-		v.IconName = "grove-syncing"
+		switch transfer {
+		case "download":
+			v.IconName = "grove-downloading"
+		case "upload":
+			v.IconName = "grove-uploading"
+		default:
+			v.IconName = "grove-syncing"
+		}
 	}
 	if owner == "active" && phase != "syncing" && observed.Outcome == "failed" {
 		headline = "Last sync failed"

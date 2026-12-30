@@ -56,7 +56,7 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 	if ctx.Err() != nil {
 		return nil
 	}
-	service := syncengine.Service{Bandwidth: cfg.Bandwidth(), RegistryDir: cfg.RegistryDir, RecordActivity: cfg.Desktop}
+	service := syncengine.Service{Transfers: transferHooks(cfg.ProfileDir), Bandwidth: cfg.Bandwidth(), RegistryDir: cfg.RegistryDir, RecordActivity: cfg.Desktop}
 	deps.configure(service)
 	info, err := os.Stat(cfg.ProfileDir)
 	if err != nil || !info.IsDir() {

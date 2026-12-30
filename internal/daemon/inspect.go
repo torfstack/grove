@@ -48,6 +48,7 @@ type Observation struct {
 }
 
 type StatusReport struct {
+	Transfer     string       `json:"-"`
 	Owner        string       `json:"owner"`
 	LastRecorded *Observation `json:"last_recorded"`
 	ProfileState string       `json:"profile_state"`
@@ -85,6 +86,9 @@ func Inspect(ctx context.Context, profileDir string, service syncengine.Service)
 			remoteInterval = record.RemotePollInterval.String()
 		}
 		r.LastRecorded = &Observation{Manual: record.Manual, Pending: record.Pending, RemotePollInterval: remoteInterval, RemoteCheckedAt: record.RemoteCheckedAt, RemoteOutcome: record.RemoteOutcome, WatchLocal: record.WatchLocal, Mode: record.Mode, Interval: record.Interval.String(), Phase: record.Phase, Outcome: record.Outcome, UpdatedAt: record.UpdatedAt, AttemptStartedAt: record.AttemptStartedAt, AttemptFinishedAt: record.AttemptFinishedAt, NextAttemptAt: record.NextAttemptAt, Reason: record.Reason, Counts: OperationCounts{Downloaded: c.Downloaded, Uploaded: c.Uploaded, CreatedDirectories: c.CreatedDirectories, Skipped: c.Skipped, Updated: c.Updated, Moved: c.Moved, Trashed: c.Trashed}}
+	}
+	if r.Owner == "active" && record != nil && record.Phase == "syncing" {
+		r.Transfer = activeTransfer(profile)
 	}
 	summary, err := service.InspectProfile(ctx, profile)
 	if errors.Is(err, privatefs.ErrLocked) {
