@@ -149,6 +149,11 @@ starting sync. Closing the window leaves the service running. Reopen Grove
 to check status or retry an incomplete setup. The status view works on
 desktops without a tray.
 
+If Status shows **Service stopped** or **Service unavailable**, choose
+**Retry service setup**. Grove checks the existing service and profile
+before starting sync. Your pause and start-at-login preferences stay in
+place. Sync controls return when Grove confirms the service owns the profile.
+
 While desktop sync runs, Grove sends Linux notifications for failures,
 Google authorization problems and unresolved conflicts, even after you
 quit the desktop app. Repeated alerts are grouped during a daemon session.

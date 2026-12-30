@@ -293,6 +293,8 @@ stage unsigned drafts. The release-writing step remains untested.
 
 ## Linux desktop controls
 
+[GROV-147](https://torfstack.atlassian.net/browse/GROV-147) keeps service retry available until both the service and profile owner are active. An isolated systemd test double simulates an immediate exit, a successful retry and a running service with unverified ownership. Chromium checks the controls before and after retry.
+
 [GROV-4](https://torfstack.atlassian.net/browse/GROV-4), [GROV-10](https://torfstack.atlassian.net/browse/GROV-10) and [GROV-11](https://torfstack.atlassian.net/browse/GROV-11) add [settings and scheduling controls](spec/000023-desktop-controls-design.md). Use matching desktop and daemon builds with a newly provisioned desktop profile. The isolated Linux user-manager test covers settings and pause/resume with a fake Drive provider. Live Google reauthorization and visual tray testing remain unverified.
 
 ## Hosted CI
