@@ -7,6 +7,10 @@ golangci-lint = "2.14.0"
 github-cli = "2.102.0"
 act = "0.2.99"
 
+[tasks.clean]
+description = "Clear the shared Go build cache and unused local Grove Docker images"
+run = "bash contrib/clean.sh"
+
 [tasks.fmt]
 description = "Format Go source"
 run = "gofmt -w cmd internal tests .github/metrics"
@@ -71,6 +75,7 @@ run = "bash tests/guest/run.sh"
 [tasks.test-ci]
 description = "Test GitHub Actions job selection with local Git and act"
 run = [
+  "bash tests/clean.sh",
   "python3 .github/test_changes.py",
   "python3 -B .github/test_quality.py",
   "go test ./.github/metrics",

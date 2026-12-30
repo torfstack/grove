@@ -26,6 +26,13 @@ Fix the underlying issue first. For a demonstrated false positive, scope a `//no
 
 ## Local and CI checks
 
+Run `mise run clean -- --dry-run` to preview cleanup after builds and guest tests.
+Run `mise run clean` to clear the active Go build cache **across projects** and
+remove unused local Grove test and packaging image tags. The next build will
+recompile dependencies. Go modules, containers, volumes and Docker builder
+cache are preserved, so shared layers can still occupy space. Run between
+builds. Docker is optional and only Unix socket endpoints are eligible.
+
 Run `mise install` and use the pinned tasks from the repository root. CI skips the Linux job for Markdown-only changes.
 
 - `mise run fmt` applies gofmt. CI rejects a formatting diff.

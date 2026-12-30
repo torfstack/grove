@@ -1,5 +1,9 @@
 # Project status
 
+## Development cleanup
+
+[Issue 137](https://github.com/torfstack/grove/issues/137) adds [`mise run clean`](CODING.md#local-and-ci-checks) for the shared Go build cache and unused Grove Docker images. Preview with `mise run clean -- --dry-run`.
+
 ## Architecture audit
 
 [GROV-107](https://torfstack.atlassian.net/browse/GROV-107) found [a conflict rollback defect](SYNC-ARCHITECTURE-AUDIT.md) in a temporary test. After a rejected save, two in-memory entries can reference the same conflict. No on-disk corruption was demonstrated. [GROV-131](https://torfstack.atlassian.net/browse/GROV-131) tracks the rollback fix.
