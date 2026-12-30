@@ -449,7 +449,8 @@ mise run test-systemd
 
 This installs a uniquely named fixture unit, exercises both login settings,
 checks the process and profile lease, observes two completed sync attempts
-against a synthetic provider, and removes the unit and its enablement link.
+against a synthetic provider, replaces the running daemon and checks that
+a new session syncs with the saved schedule. It then removes the unit and its enablement link.
 It uses the daemon runtime with a shortened fixture timer.
 
 For authenticated UI acceptance, explicitly enable dedicated-account testing.
