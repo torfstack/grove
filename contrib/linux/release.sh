@@ -23,7 +23,8 @@ esac
 image=grove-release-$target
 docker build --target "$target" -t "$image" - < contrib/linux/release.Dockerfile
 out=${3:-$PWD/dist}/$target
-mkdir -p "$out"
+mkdir -p -- "$out"
+out=$(realpath -- "$out")
 test -z "$(ls -A "$out")"
 git archive HEAD | docker run --rm -i "${mounts[@]}" \
     -v "$(go env GOROOT):/opt/go:ro" -v "$out:/out" \

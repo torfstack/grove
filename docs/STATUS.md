@@ -2,7 +2,7 @@
 
 ## Linux onboarding and package verification
 
-[GROV-139](https://torfstack.atlassian.net/browse/GROV-139) adds a [configured package rehearsal](../contrib/linux/README.md#rehearse-a-configured-upgrade), sign-in and recovery guidance, and [reproducible screenshots](DEVELOPMENT.md#refresh-the-readme-screenshots). Debian installed and upgraded with the same synthetic client. Chromium checked both sign-in modes at 420 and 760 pixels. The [signed update rehearsal](../contrib/linux/README.md#rehearse-signed-updates) verified four synthetic packages and rejected tampering, missing targets and a wrong version.
+[GROV-139](https://torfstack.atlassian.net/browse/GROV-139) adds a [configured package rehearsal](../contrib/linux/README.md#rehearse-a-configured-upgrade), sign-in and recovery guidance, and [reproducible screenshots](DEVELOPMENT.md#refresh-the-readme-screenshots). Debian, Ubuntu, Fedora and Arch installed and upgraded with the same synthetic client. [PR #144](https://github.com/torfstack/grove/pull/144) review of `2a0a3b7` found Docker rejected relative output paths. The builder now resolves the path before mounting it and the rehearsal uses a relative output directory. Chromium checked both sign-in modes at 420 and 760 pixels. The [signed update rehearsal](../contrib/linux/README.md#rehearse-signed-updates) verified four synthetic packages and rejected tampering, missing targets and a wrong version.
 
 The hosted workflow still produces unsigned drafts with a file picker. An approved publisher client, distribution license, trusted signing identity and live first sync and refresh on upgrade remain open. See [release prerequisites](decisions/0043-release-readiness.md#owner-decisions-before-distribution).
 
