@@ -10,6 +10,8 @@ just the folders you need, then work with your files offline.
 **Grove is in pre-alpha.** Linux packages are unsigned and built locally.
 On macOS, you can run the CLI and the foreground sync daemon.
 
+[<img src="docs/signin.png" width="48%" alt="Google sign-in with download only selected">](docs/signin.png) [<img src="docs/status.png" width="48%" alt="Sync status and next check">](docs/status.png)
+
 ## How sync works
 
 - **Download only** is the default. Grove fetches changes from Drive and
@@ -25,7 +27,7 @@ On macOS, you can run the CLI and the foreground sync daemon.
    Debian, Ubuntu, Fedora or Arch Linux.
 2. Unlock your [keyring](docs/CLI.md#credential-storage) and open **Grove**
    from the applications menu. Choose **Download only** and sign in with
-   Google. Local builds ask for a [Desktop app OAuth client JSON](contrib/linux/README.md#configure-google-sign-in).
+   Google. Unconfigured builds ask for a [Desktop app OAuth client JSON](docs/DESKTOP.md#if-grove-asks-for-a-client-file).
 3. Pick a small Drive folder and an empty local folder. Keep Grove open
    until the first download finishes.
 

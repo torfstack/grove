@@ -7,8 +7,13 @@ export PATH=/opt/go/bin:$PATH GOTOOLCHAIN=local
 test -f /.dockerenv
 useradd -m builder
 chown -R builder /src
+client=()
+if (( ${3:-0} )); then
+    test -s /publisher.json
+    client=(--google-client /publisher.json)
+fi
 build() {
-    runuser -u builder -- env PATH="$PATH" GOTOOLCHAIN=local GOFLAGS=-p=4 sh contrib/linux/package.sh "$FORMAT" "$1"
+    runuser -u builder -- env PATH="$PATH" GOTOOLCHAIN=local GOFLAGS=-p=4 sh contrib/linux/package.sh "$FORMAT" "$1" "${client[@]}"
 }
 
 install_and_check() {
@@ -32,6 +37,13 @@ install_and_check() {
     esac
     [[ $installed == "$expected-1" || $installed == "$expected-1."* ]]
     sh contrib/linux/check-layout.sh /
+    local installed_client=/usr/share/grove/google-client.json
+    if (( ${#client[@]} )); then
+        cmp -s /publisher.json "$installed_client"
+        runuser -u builder -- test -r "$installed_client"
+    else
+        test ! -e "$installed_client"
+    fi
     [[ $(/usr/bin/grove-desktop --version) == "$expected" ]]
 }
 

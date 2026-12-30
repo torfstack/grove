@@ -16,7 +16,7 @@
     const width = new URLSearchParams(location.search).get("width");
     if (width && innerWidth !== Number(width)) throw new Error(`Expected ${width}px, got ${innerWidth}px`);
     await import("/cmd/grove-desktop/assets/app.js");
-    await checkDesktop();
+    if (!new URLSearchParams(location.search).get("preview")) await checkDesktop();
     document.title = "PASS";
   } catch (error) {
     document.title = "FAIL";

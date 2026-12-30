@@ -11,6 +11,15 @@ const view = {
     },
   },
 };
+const preview = new window.URLSearchParams(window.location.search).get("preview");
+if (preview) {
+  view.Destination = "/home/alex/Drive";
+  view.Sync.last_recorded.next_attempt_at = "2026-01-02T12:05:00Z";
+  if (preview === "signin") {
+    view.Stage = "setup";
+    view.HasGoogleClient = true;
+  }
+}
 let change;
 let signIn;
 let pendingSignIn = false;
@@ -98,6 +107,7 @@ export async function checkDesktop() {
     await click("status-open");
     check(el("headline").textContent === title && !el("status-message").textContent.includes("PRIVATE"), reason);
   }
+  check(el("status-message").textContent.includes(el("reauthorize").textContent), "Sign-in recovery action");
   await click("check-account");
   check(!el("account").hidden, "Check account without disconnecting");
   last.outcome = "cancelled";
@@ -146,10 +156,12 @@ export async function checkDesktop() {
   await click("status-open");
   check(document.querySelector("nav").hidden && !el("signin").hidden, "Setup navigation");
   await click("connect");
+  check(!el("client-help").hidden && el("access-help").textContent.includes("read access"), "Manual client and read-only guidance");
   check(signIn.chooseFile && el("client-options").hidden, "Unconfigured build requires a client file");
   view.HasGoogleClient = true;
   window.dispatchEvent(new Event("grove-status"));
   await settle();
+  check(el("client-help").hidden && !el("client-options").hidden, "Configured sign-in guidance");
   pendingSignIn = true;
   await click("connect");
   check(!signIn.chooseFile && !signIn.twoWay && el("connect").disabled, "Configured download authorization");
@@ -157,6 +169,8 @@ export async function checkDesktop() {
   check(!el("connect").disabled && el("cancel-signin").hidden, "Sign-in cancellation");
   pendingSignIn = false;
   await click("two-way");
+  check(el("access-help").textContent.includes("Trash"), "Two-way deletion warning");
+  check(document.documentElement.scrollWidth <= innerWidth, "Sign-in overflow");
   await click("connect");
   check(!signIn.chooseFile && signIn.twoWay, "Configured two-way retry");
   el("client-options").open = true;

@@ -1,12 +1,13 @@
+import platform
 import sys
 from collections import Counter
 from PIL import Image
 
 manager, phase, screenshot = sys.argv[1:]
-colors = {
-    "nautilus": ["de8899", "a3a2ae", "7fa3d6", "7fb99c", "d2a275"],
-    "dolphin": ["c32745", "58566b", "1558b5", "15804a", "ad5604"],
-}[manager]
+# Ubuntu 24.04 Nautilus renders the original SVG colors at full opacity.
+colors = ["c32745", "58566b", "1558b5", "15804a", "ad5604"]
+if manager == "nautilus" and platform.freedesktop_os_release()["ID"] != "ubuntu":
+    colors = ["de8899", "a3a2ae", "7fa3d6", "7fb99c", "d2a275"]
 counts = Counter(Image.open(screenshot).convert("RGB").getdata())
 for i, color in enumerate(colors):
     expected = tuple(bytes.fromhex(color))

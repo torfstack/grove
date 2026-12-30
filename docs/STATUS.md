@@ -1,5 +1,11 @@
 # Project status
 
+## Linux onboarding and package verification
+
+[GROV-139](https://torfstack.atlassian.net/browse/GROV-139) adds a [configured package rehearsal](../contrib/linux/README.md#rehearse-a-configured-upgrade), sign-in and recovery guidance, and [reproducible screenshots](DEVELOPMENT.md#refresh-the-readme-screenshots). Debian, Ubuntu, Fedora and Arch installed and upgraded with the same synthetic client. [PR #144](https://github.com/torfstack/grove/pull/144) review of `2a0a3b7` found Docker rejected relative output paths. The builder now resolves the path before mounting it and the rehearsal uses a relative output directory. Chromium checked both sign-in modes at 420 and 760 pixels. The [signed update rehearsal](../contrib/linux/README.md#rehearse-signed-updates) verified four synthetic packages and rejected tampering, missing targets and a wrong version.
+
+The hosted workflow still produces unsigned drafts with a file picker. An approved publisher client, distribution license, trusted signing identity and live first sync and refresh on upgrade remain open. See [release prerequisites](decisions/0043-release-readiness.md#owner-decisions-before-distribution).
+
 ## Getting started
 
 [GROV-138](https://torfstack.atlassian.net/browse/GROV-138) moves detailed instructions from the [README](../README.md) into guides for the [Linux desktop](DESKTOP.md), [command line](CLI.md) and [development](DEVELOPMENT.md).
@@ -76,7 +82,7 @@
 
 ## File manager integration
 
-Ubuntu 24.04, Fedora 45 and Arch x86-64 containers built and installed the desktop and three matching [add-ons](../contrib/filemanagers/README.md), instantiated the Nautilus provider and loaded both Dolphin modules. Removing the add-ons left the desktop installed. Debian 13 graphical checks passed again. Rendering and menu interaction on the three additional distributions remain unverified.
+Ubuntu 24.04, Fedora 45 and Arch x86-64 containers built and installed the desktop and three matching [add-ons](../contrib/filemanagers/README.md), instantiated the Nautilus provider and loaded both Dolphin modules. Removing the add-ons left the desktop installed. Debian 13 graphical checks passed again. GROV-143 subsequently verified online and offline emblems and account-specific status actions in Nautilus and Dolphin under Xvfb on all four distributions. These sessions used synthetic profiles and a stand-in to capture desktop activation arguments.
 
 [GROV-44](https://torfstack.atlassian.net/browse/GROV-44) checks the shared registry before returning badges or accepting file manager actions. A Linux inode change after the last successful sync marks an item pending even when an edit preserves size and modification time. Metadata-only changes can also appear pending until the next sync.
 
