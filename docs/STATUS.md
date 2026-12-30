@@ -1,5 +1,9 @@
 # Project status
 
+## Getting started
+
+[GROV-138](https://torfstack.atlassian.net/browse/GROV-138) moves detailed instructions from the [README](../README.md) into guides for the [Linux desktop](DESKTOP.md), [command line](CLI.md) and [development](DEVELOPMENT.md).
+
 ## Native credentials
 
 [GROV-132](https://torfstack.atlassian.net/browse/GROV-132) adds [native OAuth storage](decisions/0057-native-credentials.md). Isolated GNOME Keyring tests covered locked login, unlock and daemon restarts. Debian 13 KWallet 6 under Xvfb passed synthetic sign-in, refresh, cross-process reopening and scoped deletion with an explicit interactive collection unlock. These tests use synthetic Drive responses. The [macOS CI job](https://github.com/torfstack/grove/actions/runs/52731401758/job/163201718899) passed native Keychain sign-in, refresh across processes and scoped deletion. [PR #140](https://github.com/torfstack/grove/pull/140) received a clean Codex review on 346cb82.
@@ -80,7 +84,7 @@ Ubuntu 24.04, Fedora 45 and Arch x86-64 containers built and installed the deskt
 
 ## Google documents
 
-[GROV-35](https://torfstack.atlassian.net/browse/GROV-35) adds [browser links and optional PDF or Office copies](../README.md#google-docs-sheets-and-slides). Offline HTTP and filesystem tests cover unavailable and changing exports, local edits, exclusions, renames, collisions and parent deletion. Headless Chromium requested the intended Docs, Sheets and Slides URLs with requests intercepted before network access. Codex review of 5da16d3 found that nested folders named `Grove Documents` blocked parent moves. The reservation now applies only to the destination root. Empty and populated nested move tests pass. The [dedicated-account test](TESTBED.md#live-google-documents) verified three editor links, PDF and Office exports and preservation of an edited local copy after a metadata version change. Drive changed a new document during export. Grove refused publication and the next scan succeeded. Fresh Chromium profiles reached Google Accounts for all three links. Authenticated editor interaction remains unverified. Fixture cleanup passed.
+[GROV-35](https://torfstack.atlassian.net/browse/GROV-35) adds [browser links and optional PDF or Office copies](CLI.md#google-docs-sheets-and-slides). Offline HTTP and filesystem tests cover unavailable and changing exports, local edits, exclusions, renames, collisions and parent deletion. Headless Chromium requested the intended Docs, Sheets and Slides URLs with requests intercepted before network access. Codex review of 5da16d3 found that nested folders named `Grove Documents` blocked parent moves. The reservation now applies only to the destination root. Empty and populated nested move tests pass. The [dedicated-account test](TESTBED.md#live-google-documents) verified three editor links, PDF and Office exports and preservation of an edited local copy after a metadata version change. Drive changed a new document during export. Grove refused publication and the next scan succeeded. Fresh Chromium profiles reached Google Accounts for all three links. Authenticated editor interaction remains unverified. Fixture cleanup passed.
 
 ## Initial download verification
 

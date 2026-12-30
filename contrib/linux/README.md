@@ -47,7 +47,7 @@ assume x86-64 and a single matching artifact in `dist/`.
 Use a graphical session with a systemd user manager, D-Bus and a web
 browser. Run `systemctl --user daemon-reload` as your normal user. Start
 **Grove** from the applications menu or run `/usr/bin/grove-desktop`.
-Follow the [setup guide](../../README.md#linux-desktop-setup-and-status).
+Follow the [setup guide](../../docs/DESKTOP.md#linux-desktop-setup-and-status).
 Packages built with the commands above use a file picker unless a developer override is set.
 
 The package installs `grove`, `groved`, `grove-desktop` and `grove-tray`

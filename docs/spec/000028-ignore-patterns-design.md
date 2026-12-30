@@ -3,7 +3,7 @@
 [GROV-15](https://torfstack.atlassian.net/browse/GROV-15) extends
 [selected-folder sync](000027-selected-writes-design.md) for populated profiles.
 
-Offer an editor under Linux desktop Settings. Use the [documented syntax](../../README.md#ignore-patterns).
+Offer an editor under Linux desktop Settings. Use the [documented syntax](../CLI.md#ignore-patterns).
 Load saved rules, reject invalid lines, preview the sorted union of relative
 local and Drive matches within the current scope and collapse each matching
 directory. Require a new preview after an edit or changed matching paths.
