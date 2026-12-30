@@ -37,8 +37,7 @@ install -Dm644 contrib/linux/org.grove.Desktop.desktop "$root/usr/share/applicat
 install -Dm644 contrib/linux/org.grove.Desktop.svg "$root/usr/share/icons/hicolor/scalable/apps/org.grove.Desktop.svg"
 notices=licenses/grove/THIRD_PARTY_NOTICES.md
 if [ "$1" = deb ]; then notices=doc/grove/copyright; fi
-install -Dm644 internal/tray/icons/*.svg -t "$root/usr/share/icons/hicolor/scalable/status"
-install -Dm644 internal/tray/icons/symbolic/*.svg -t "$root/usr/share/icons/hicolor/symbolic/status"
+install -Dm644 internal/tray/icons/*.svg internal/tray/icons/symbolic/*.svg -t "$root/usr/share/icons/hicolor/scalable/status"
 sh contrib/linux/notices.sh > "$work/notices"
 install -Dm644 "$work/notices" "$root/usr/share/$notices"
 

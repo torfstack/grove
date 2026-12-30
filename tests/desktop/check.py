@@ -11,19 +11,19 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
-def check(port, width, profile):
+def check(port, width, profile, *flags):
     result = subprocess.run(
         [
             "chromium", "--headless", "--no-first-run", "--disable-background-networking",
             f"--user-data-dir={profile}", "--window-size=1024,1100",
-            "--virtual-time-budget=10000", "--dump-dom",
+            "--virtual-time-budget=10000", "--dump-dom", *flags,
             f"http://127.0.0.1:{port}/{width}.html",
         ],
         capture_output=True, text=True, timeout=45,
     )
     if result.returncode or "<title>PASS</title>" not in result.stdout:
         raise SystemExit(f"Desktop fixture failed at {width}px\n{result.stderr[-1500:]}\n{result.stdout[-1500:]}")
-    print(f"PASS at {width}px")
+    print(f"PASS at {width}px", *flags)
 
 
 def capture(port, work):
@@ -77,6 +77,8 @@ def main():
                         </script>
                     """)
                     check(server.server_port, width, Path(work) / str(width))
+                check(server.server_port, 760, Path(work) / "dark",
+                      "--force-dark-mode", "--force-prefers-reduced-motion")
                 if args.screenshots:
                     capture(server.server_port, work)
             finally:

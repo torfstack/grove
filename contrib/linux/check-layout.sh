@@ -14,7 +14,7 @@ icons=$root/usr/share/icons/hicolor
 cmp contrib/linux/org.grove.Desktop.svg "$icons/scalable/apps/org.grove.Desktop.svg"
 for state in idle syncing uploading downloading paused stopped attention; do
     cmp "internal/tray/icons/grove-$state.svg" "$icons/scalable/status/grove-$state.svg"
-    cmp "internal/tray/icons/symbolic/grove-$state-symbolic.svg" "$icons/symbolic/status/grove-$state-symbolic.svg"
+    cmp "internal/tray/icons/symbolic/grove-$state-symbolic.svg" "$icons/scalable/status/grove-$state-symbolic.svg"
 done
 notices=$root/usr/share/doc/grove/copyright
 if ! test -s "$notices"; then notices=$root/usr/share/licenses/grove/THIRD_PARTY_NOTICES.md; fi
