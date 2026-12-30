@@ -64,7 +64,7 @@ The hosted workflow still produces unsigned drafts with a file picker. An approv
 
 [OAuth and Drive request handling](https://github.com/torfstack/grove/issues/117) brings the last two functions within the limits. Tests check that invalid callbacks leave sign-in pending and Drive closes rejected responses before retrying reads.
 
-[The final audit](decisions/0053-maintainability-limits.md) accounts for all 65 functions. Both builds fell from 156 production findings to zero. [Issue 118](https://github.com/torfstack/grove/issues/118) replaces the production comparison with direct checks. Test diagnostics and coverage remain advisory. Next, expand failure tests for upload recovery and desktop services.
+[The final audit](decisions/0053-maintainability-limits.md) accounts for all 65 functions. Both builds fell from 156 production findings to zero. [Issue 118](https://github.com/torfstack/grove/issues/118) replaces the production comparison with direct checks. Test diagnostics and coverage remain advisory. [GROV-146](https://torfstack.atlassian.net/browse/GROV-146) verifies restart after failed journal saves for creates and updates. Offline retries preserve later local edits and commit the staged revision without repeating remote writes. Desktop service failure tests follow.
 
 ## Coding guidelines and enforcement
 
