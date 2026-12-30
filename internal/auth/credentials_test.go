@@ -18,8 +18,9 @@ import (
 )
 
 type fakeVault struct {
-	items map[string][]byte
-	fail  error
+	items      map[string][]byte
+	fail       error
+	afterWrite error
 }
 
 func (f fakeVault) read(_ context.Context, id string) ([]byte, error) {
@@ -33,7 +34,7 @@ func (f fakeVault) write(_ context.Context, id string, data []byte) error {
 		return f.fail
 	}
 	f.items[id] = data
-	return nil
+	return f.afterWrite
 }
 func (f fakeVault) remove(_ context.Context, id string) error { delete(f.items, id); return nil }
 
@@ -163,5 +164,21 @@ func TestNativeReopen(t *testing.T) {
 	r, err := LoadRecord(path)
 	if err != nil || r.Token.AccessToken != "replacement" || r.Token.RefreshToken != "rotated" {
 		t.Fatal("refresh missing")
+	}
+}
+
+func TestUncertainFirstWrite(t *testing.T) {
+	v := fakeVault{items: map[string][]byte{}, afterWrite: context.DeadlineExceeded}
+	path := filepath.Join(t.TempDir(), "token.json")
+	if err := saveNative(t.Context(), v, path, testRecord()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("provider failure hidden")
+	}
+	r, err := loadCredential(t.Context(), v, path)
+	if err != nil || r.Token.AccessToken != "ACCESS_SENTINEL" {
+		t.Fatal("published credential is unreachable")
+	}
+	v.afterWrite = nil
+	if err = saveNative(t.Context(), v, path, r); err != nil || len(v.items) != 1 {
+		t.Fatal("retry lost the original identity")
 	}
 }

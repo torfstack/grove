@@ -3,7 +3,7 @@
 package auth
 
 /*
-#cgo LDFLAGS: -framework Security -framework Foundation
+#cgo LDFLAGS: -framework Security -framework Foundation -framework LocalAuthentication
 #include <stdlib.h>
 #include <Security/Security.h>
 OSStatus groveCredential(const char *, const void *, size_t, void **, size_t *);

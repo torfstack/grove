@@ -21,6 +21,7 @@ func TestAuthFlags(t *testing.T) {
 		{"positional", []string{"auth", "--client-secret", "client.json", "extra"}, false, false},
 		{"help", []string{"auth", "--help"}, true, false},
 		{"default", []string{"auth", "--client-secret", "client.json"}, true, true},
+		{"native", []string{"auth", "--client-secret", "client.json", "--native", "--token-file", "reference.json"}, true, true},
 		{"write", []string{"auth", "--client-secret", "client.json", "--access", "read-write", "--token-file", "test.json"}, true, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -45,7 +46,10 @@ func TestAuthFlags(t *testing.T) {
 			if tt.name == "default" && opts.Access != "read-only" {
 				t.Fatal("wrong default")
 			}
-			if tt.name == "write" && (opts.Access != "read-write" || opts.TokenFile != "test.json") {
+			if tt.name == "native" && (!opts.Native || opts.TokenFile != "reference.json") {
+				t.Fatal("native reference flags ignored")
+			}
+			if tt.name == "write" && (opts.Native || opts.Access != "read-write" || opts.TokenFile != "test.json") {
 				t.Fatal("wrong explicit flags")
 			}
 		})

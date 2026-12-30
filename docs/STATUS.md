@@ -2,7 +2,7 @@
 
 ## Native credentials
 
-[GROV-132](https://torfstack.atlassian.net/browse/GROV-132) adds [native OAuth storage](decisions/0057-native-credentials.md). Isolated GNOME Keyring tests covered locked login, unlock and daemon restarts. Debian 13 KWallet 6 under Xvfb passed synthetic sign-in, refresh, cross-process reopening and scoped deletion with an explicit interactive collection unlock. These tests use synthetic Drive responses. The macOS CI job exercises Keychain separately.
+[GROV-132](https://torfstack.atlassian.net/browse/GROV-132) adds [native OAuth storage](decisions/0057-native-credentials.md). Isolated GNOME Keyring tests covered locked login, unlock and daemon restarts. Debian 13 KWallet 6 under Xvfb passed synthetic sign-in, refresh, cross-process reopening and scoped deletion with an explicit interactive collection unlock. These tests use synthetic Drive responses. The [macOS CI job](https://github.com/torfstack/grove/actions/runs/52731401758/job/163201718899) passed native Keychain sign-in, refresh across processes and scoped deletion. [PR #140](https://github.com/torfstack/grove/pull/140) received a clean Codex review on 346cb82.
 
 ## Development cleanup
 
