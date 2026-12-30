@@ -1,8 +1,6 @@
 <h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/grove-wordmark-reversed.svg">
-    <img src="docs/grove-wordmark.svg" width="280" alt="Grove">
-  </picture>
+  <img src="cmd/grove-desktop/launcher.png" width="56" height="56" align="absmiddle" alt="">
+  Grove
 </h1>
 
 Sync Google Drive with a local folder on Linux. Choose all of My Drive or
@@ -15,7 +13,7 @@ just the folders you need, then work with your files offline.
 **Grove is in pre-alpha.** Linux packages are unsigned and built locally.
 On macOS, you can run the CLI and the foreground sync daemon.
 
-[<img src="docs/signin.png" width="48%" alt="Google sign-in with download only selected">](docs/signin.png) [<img src="docs/status.png" width="48%" alt="Sync status and next check">](docs/status.png)
+[<img src="docs/signin.png" width="58%" alt="Google sign-in with download only selected">](docs/signin.png) [<img src="docs/status.png" width="38%" alt="Sync status and next check">](docs/status.png)
 
 ## How sync works
 

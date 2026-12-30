@@ -3,7 +3,7 @@
 ## Two-pine icons
 
 [GROV-145](https://torfstack.atlassian.net/browse/GROV-145) adds the two-pine launcher, desktop header and [seven tray states](decisions/0058-transfer-icons.md).
-The [README](../README.md) uses the matching light and dark wordmarks.
+The [README](../README.md) pairs the launcher icon with a text heading so the project name follows GitHub’s page colors.
 An isolated Waybar session displayed all seven embedded icons on light and dark panels.
 GNOME and KDE Wayland guests verified the launcher ID and window reuse.
 Plasma registered the tray and both guests kept sync running after the window closed.
