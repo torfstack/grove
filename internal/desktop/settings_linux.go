@@ -53,6 +53,10 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 	if c.expectedConnection != "" && connectionKey(saved) != c.expectedConnection {
 		return errors.New("desktop account changed")
 	}
+	if c.Action == "show-unchanged" || c.Action == "hide-unchanged" {
+		saved.ShowUnchanged = c.Action == "show-unchanged"
+		return privatefs.WriteExistingJSON(s.recordPath(), saved)
+	}
 	cfg, login, err := m.settings(ctx, saved)
 	if err != nil {
 		return err

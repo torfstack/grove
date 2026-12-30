@@ -32,6 +32,7 @@ type Request struct {
 }
 
 type record struct {
+	ShowUnchanged bool
 	MyDriveID     string
 	Generation    string
 	Disconnecting bool
@@ -65,6 +66,7 @@ type settingsReader interface {
 	settings(context.Context, record) (daemon.Config, bool, error)
 }
 type Status struct {
+	ShowUnchanged   bool
 	AccountNumber   int
 	HasGoogleClient bool
 	Limits          drive.Limits
@@ -465,6 +467,7 @@ func (s *Setup) Status(ctx context.Context) Status {
 		view.TwoWay = view.SignedIn && slices.Contains(token.Scopes, scope)
 		return view
 	}
+	view.ShowUnchanged = saved.ShowUnchanged
 	if m, ok := s.manager.(settingsReader); ok && saved.Complete {
 		cfg, login, err := m.settings(ctx, saved)
 		if err != nil {

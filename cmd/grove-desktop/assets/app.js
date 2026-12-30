@@ -186,6 +186,7 @@ async function status() {
   const request = ++revision;
   const view = await call("Status");
   if (request !== revision) return;
+  el("show-unchanged").checked = Boolean(view.ShowUnchanged);
   if (view.AccountNumber) {
     el("account-label").textContent = "Account " + view.AccountNumber;
     const other = el("other-account");
@@ -322,6 +323,7 @@ el("settings-open").onclick = () => {
     }
     show("settings");
     el("error").textContent = "";
+    el("show-unchanged").checked = Boolean(view.ShowUnchanged);
     el("seconds").value = view.IntervalSeconds;
     el("watch-settings").hidden = !view.TwoWay;
     el("watch-toggle").textContent = view.WatchLocal ? "Turn off local file watching" : "Turn on local file watching";
@@ -535,6 +537,25 @@ el("bandwidth-save").onclick = () => {
     DownloadKiB: down.disabled ? 0 : down.valueAsNumber,
   }});
 };
+el("show-unchanged").onchange = async event => {
+  const box = event.target;
+  const show = box.checked;
+  if (busy) {
+    box.checked = !show;
+    return;
+  }
+  box.disabled = true;
+  await action("Saving activity settings…", async () => {
+    try {
+      await call("Change", {Action: show ? "show-unchanged" : "hide-unchanged"});
+    } catch (error) {
+      box.checked = !show;
+      throw error;
+    } finally {
+      box.disabled = false;
+    }
+  });
+};
 el("interval-save").onclick = () => {
   if (el("seconds").reportValidity()) change("interval", {Seconds: el("seconds").valueAsNumber});
 };
@@ -707,11 +728,14 @@ let activityRequest = 0;
 function renderActivity() {
   const outcome = el("outcome-filter").value;
   const direction = el("direction-filter").value;
-  const matches = activityRows.filter(row =>
+  const visible = el("show-unchanged").checked ? activityRows
+    : activityRows.filter(row => row.outcome !== "skipped" || row.reason !== "unchanged");
+  const matches = visible.filter(row =>
     (!outcome || row.outcome === outcome) && (!direction || row.direction === direction));
   el("activity-info").textContent = !activityRows.length ? "No recorded file activity yet."
+    : !visible.length ? "Only unchanged files were checked. Show them in Settings → Activity."
     : !matches.length ? "No matching activity."
-    : "Showing " + matches.length + " of " + activityRows.length + " recent entries, newest first.";
+    : "Showing " + matches.length + " of " + visible.length + " recent entries, newest first.";
   const list = el("activity-list");
   list.replaceChildren();
   for (const row of matches) {

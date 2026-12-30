@@ -608,3 +608,27 @@ func TestDisableWatchAfterServiceFailure(t *testing.T) {
 		t.Fatal("enabled while failed")
 	}
 }
+
+func TestActivityPreference(t *testing.T) {
+	s, m, _, _ := desktopFixture(t)
+	before, err := os.ReadFile(m.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Status(t.Context()).ShowUnchanged {
+		t.Fatal("unchanged checks visible by default")
+	}
+	for _, action := range []string{"show-unchanged", "hide-unchanged"} {
+		if err := s.Change(t.Context(), Change{Action: action}); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := s.readRecord()
+		if err != nil || saved.ShowUnchanged != (action == "show-unchanged") || s.Status(t.Context()).ShowUnchanged != saved.ShowUnchanged {
+			t.Fatalf("preference not persisted for %s: %v", action, err)
+		}
+	}
+	after, err := os.ReadFile(m.configPath)
+	if err != nil || string(before) != string(after) {
+		t.Fatal("activity preference changed daemon configuration")
+	}
+}

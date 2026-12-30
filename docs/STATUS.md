@@ -1,5 +1,9 @@
 # Project status
 
+## Desktop activity filters
+
+[Issue #159](https://github.com/torfstack/grove/issues/159) hides unchanged skips by default. The account’s **Settings → Activity** checkbox includes them in the list and counts without changing history retention or sync behavior.
+
 ## Desktop local file watching
 
 [GROV-149](https://torfstack.atlassian.net/browse/GROV-149) and [issue #157](https://github.com/torfstack/grove/issues/157) add [optional local watching](decisions/0060-desktop-watching.md) for Linux desktop two-way accounts. A process test enables watching on a running daemon and observes a new local folder reach a simulated Drive before the five-minute scan. No live Drive test was run.

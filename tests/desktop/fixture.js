@@ -39,12 +39,20 @@ export const Call = {
       }
       case "main.Desktop.Status": return delayed || structuredClone(view);
       case "main.Desktop.ExportDiagnostics": return "/private/grove-diagnostics.json";
-      case "main.Desktop.Activity": return [];
+      case "main.Desktop.Activity": return [
+        {time: "2026-01-02T12:00:00Z", direction: "sync", outcome: "skipped", reason: "unchanged", path: "same.txt"},
+        {time: "2026-01-02T11:59:00Z", direction: "upload", outcome: "completed", path: "new.txt"},
+        {time: "2026-01-02T11:58:00Z", direction: "sync", outcome: "skipped", reason: "metadata", path: "metadata.txt"},
+      ];
       case "main.Desktop.Retry":
         view.Service = "active";
         view.Sync.owner = "active";
         return;
-      case "main.Desktop.Change": change = request; return;
+      case "main.Desktop.Change":
+        change = request;
+        if (request.Action === "show-unchanged") view.ShowUnchanged = true;
+        if (request.Action === "hide-unchanged") view.ShowUnchanged = false;
+        return;
       case "main.Desktop.Account": return {Email: "test@example.invalid", Destination: view.Destination};
       case "main.Desktop.Conflicts": return [{
         LocalAllowed: true,
@@ -80,6 +88,24 @@ export async function checkDesktop() {
   await settle();
   check(!el("activity").hidden, "Late status reply interrupted navigation");
   check(document.activeElement === el("activity").querySelector("h1"), "Activity heading focus");
+  const files = () => Array.from(el("activity-list").querySelectorAll("strong"), item => item.textContent).join(",");
+  check(files() === "new.txt,metadata.txt", "Only unchanged skips should be hidden");
+  check(el("activity-info").textContent.includes("2 of 2"), "Hidden checks counted");
+  await click("settings-open");
+  check(!el("show-unchanged").checked, "Unchanged checks enabled by default");
+  await click("show-unchanged");
+  check(view.ShowUnchanged, "Missing saved preference");
+  await click("activity-open");
+  check(files() === "same.txt,new.txt,metadata.txt", "Retained unchanged checks missing");
+  el("outcome-filter").value = "skipped";
+  el("outcome-filter").onchange();
+  check(files() === "same.txt,metadata.txt", "Skipped filter");
+  await click("settings-open");
+  check(el("show-unchanged").checked, "Lost saved preference");
+  await click("show-unchanged");
+  await click("activity-open");
+  check(files() === "metadata.txt", "Unchanged checks still shown");
+  el("outcome-filter").value = "";
   await click("settings-open");
   check(el("upload-unlimited").checked && el("download-rate").value === "256", "Bandwidth settings");
   check(!el("watch-settings").hidden, "Missing two-way watch settings");
