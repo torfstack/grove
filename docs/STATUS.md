@@ -1,5 +1,9 @@
 # Project status
 
+## Automatic restart after development builds
+
+[Issue #161](https://github.com/torfstack/grove/issues/161) adds [automatic daemon replacement](decisions/0061-development-daemon-restart.md) for native Linux development builds. A disposable systemd test verifies a new daemon session and continued sync with the same schedule. Offline tests cover contention across both accounts, paused settings, stopped and unrelated services, and restart failures.
+
 ## Desktop activity filters
 
 [Issue #159](https://github.com/torfstack/grove/issues/159) hides unchanged skips by default. The account’s **Settings → Activity** checkbox includes them in the list and counts without changing history retention or sync behavior.

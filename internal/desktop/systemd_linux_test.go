@@ -253,6 +253,31 @@ func TestSystemdDesktopUserManager(t *testing.T) {
 	if first.SessionID != second.SessionID {
 		t.Fatal("daemon restarted between background attempts")
 	}
+	testDaemonReplacement(t, setup, manager, profile, second)
+}
+
+func testDaemonReplacement(t *testing.T, setup *Setup, manager *Systemd, profile string, previous *daemon.Record) {
+	t.Helper()
+	staged := manager.binary + ".new"
+	data, err := os.ReadFile(manager.binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(staged, data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	if err := installWhenIdle(ctx, staged, manager.binary, []*Setup{setup}); err != nil {
+		t.Fatal(err)
+	}
+	next := completedAttempt(t, profile, *previous.AttemptFinishedAt)
+	if next.SessionID == previous.SessionID || next.Interval != time.Minute {
+		t.Fatal("replacement daemon did not inherit the schedule")
+	}
+	if v := setup.Status(ctx); v.Service != "active" || v.AtLogin || v.Paused {
+		t.Fatal("replacement lost service ownership or settings")
+	}
 }
 
 func completedAttempt(t *testing.T, profile string, after time.Time) *daemon.Record {

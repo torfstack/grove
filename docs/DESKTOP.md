@@ -14,6 +14,10 @@ mise run build-desktop
 ./bin/grove-desktop
 ```
 
+On native Linux, `mise run build-desktop` and `mise run build` restart active desktop services using this checkout’s `bin/groved`. Run the build in the same user session and XDG environment as the app. It waits up to five minutes for sync and settings changes to finish. If it times out, run the build again when idle. Paused accounts remain paused, and stopped services stay stopped. Reopen the desktop app to load UI changes.
+
+Direct `go build` commands bypass automatic restart. If a previous build already replaced an active service’s executable, check that the unit belongs to this checkout and restart it once when idle with `systemctl --user restart groved@desktop.service` for Account 1 or `groved@desktop2.service` for Account 2.
+
 Keep `grove-desktop` and `groved` in the same directory. To set up sync,
 choose download-only (default) or two-way sync. On a configured build,
 choose **Sign in with Google** and approve access in your browser.

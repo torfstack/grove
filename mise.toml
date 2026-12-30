@@ -87,11 +87,11 @@ description = "Run offline tests with race detection"
 run = "go test -race ./..."
 
 [tasks.build]
-description = "Build Grove CLI, daemon, and platform desktop app"
+description = "Build Grove CLI and daemon, restarting active Linux development instances"
 run = [
   "mkdir -p bin",
   "go build -o bin/grove ./cmd/grove",
-  "go build -o bin/groved ./cmd/groved",
+  "sh contrib/linux/build-daemon.sh",
   'if [ "$(go env GOOS)" = "linux" ]; then go build -o bin/grove-tray ./cmd/grove-tray; elif [ "$(go env GOOS)" = "darwin" ]; then sh contrib/macos/build-app.sh; fi',
 ]
 
@@ -106,12 +106,8 @@ go test -count=1 -v ./tests/live
 """
 
 [tasks.build-desktop]
-description = "Build the Linux desktop app and adjacent daemon"
-run = [
-  "mkdir -p bin",
-  "go build -o bin/groved ./cmd/groved",
-  "go build -tags grove_desktop -o bin/grove-desktop ./cmd/grove-desktop",
-]
+description = "Build the Linux desktop and restart active development daemons"
+run = "sh contrib/linux/build-daemon.sh desktop"
 
 [tasks.package-linux]
 description = "Build a native Linux package (deb, rpm or arch) with a numeric version"

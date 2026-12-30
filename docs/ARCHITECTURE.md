@@ -349,4 +349,6 @@ Each [account window](decisions/0035-multiple-accounts.md) runs its own
 desktop process and tray. Each systemd service holds one profile lease.
 For [desktop local watching](decisions/0060-desktop-watching.md), the desktop scheduler drains native hints on its one-second settings tick. It applies the shared debounce and retry rules under the settings lease. The reader remains active during a transfer. Pause closes it and resume rebuilds coverage before scanning.
 
+[Native development builds](decisions/0061-development-daemon-restart.md) use the desktop ownership checks before replacing the daemon and after restarting each active service. The settings lease keeps the replacement between sync attempts.
+
 The shared destination registry serializes registration across accounts.
