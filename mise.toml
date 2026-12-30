@@ -189,3 +189,7 @@ run = "bash tests/filemanagers/run.sh"
 [tasks.test-credentials]
 description = "Test native credentials on a disposable Linux session bus and login keyring"
 run = "sh contrib/linux/check-credentials.sh"
+
+[tasks.test-configured-release]
+description = "Install and upgrade a package with a synthetic Google desktop client in Docker"
+run = "bash contrib/linux/check-configured.sh"
