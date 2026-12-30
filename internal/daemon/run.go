@@ -146,7 +146,7 @@ func runSession(ctx context.Context, cfg Config, deps Dependencies, binding sync
 		}
 		return save("stopped")
 	}
-	if cfg.WatchLocal || cfg.RemotePollInterval > 0 {
+	if !cfg.Desktop && (cfg.WatchLocal || cfg.RemotePollInterval > 0) {
 		return runWatching(ctx, cfg, deps, binding, &r, save, stop)
 	}
 	if deps.RunExisting == nil {
@@ -167,12 +167,15 @@ type scheduledJob struct {
 	binding syncengine.Binding
 	service syncengine.Service
 	alerts  problemTracker
+	watcher Watcher
+	events  schedule
 	now     func() *time.Time
 	save    func(string) error
 	stop    func() error
 }
 
-func (j *scheduledJob) loop(ctx context.Context) error {
+func (j *scheduledJob) loop(ctx context.Context) (err error) {
+	defer func() { err = errors.Join(err, j.closeWatcher()) }()
 	cfg, r := j.cfg, j.r
 	if err := j.save("starting"); err != nil {
 		return err
@@ -195,6 +198,9 @@ func (j *scheduledJob) loop(ctx context.Context) error {
 			return nil
 		}
 		if cfg.Desktop {
+			if err := j.repairWatcher(ctx); err != nil {
+				return err
+			}
 			continue
 		}
 		if err := j.deps.Clock.Wait(ctx, cfg.Interval); err != nil {
@@ -241,6 +247,10 @@ func (j *scheduledJob) attempt(ctx context.Context, guard io.Closer) (attemptErr
 		j.deps.Notify(j.alerts.update(*r, profile, inspectErr))
 	}
 	next := r.AttemptFinishedAt.Add(cfg.Interval)
+	if j.watcher != nil {
+		j.events.complete(*r.AttemptStartedAt, *r.AttemptFinishedAt, runErr == nil)
+		next = j.events.periodic
+	}
 	r.NextAttemptAt = &next
 	if err := j.save("waiting"); err != nil {
 		return err
@@ -252,7 +262,7 @@ func (j *scheduledJob) await(ctx context.Context) (io.Closer, error) {
 	if !j.cfg.Desktop {
 		return nil, nil
 	}
-	guard, err := awaitDesktop(ctx, j.cfg, j.r, j.deps.Clock, j.save)
+	guard, err := j.awaitDesktop(ctx)
 	if err == nil {
 		j.service.Bandwidth.Set(j.cfg.Limits)
 	}

@@ -218,6 +218,10 @@ async function status() {
   el("account-open").hidden = view.Stage !== "ready";
   el("finish-disconnect").hidden = view.Stage !== "disconnect";
   el("activity-open").hidden = !["ready", "service"].includes(view.Stage);
+  const watchRecovery = view.Stage === "ready" && view.WatchLocal && ["inactive", "failed"].includes(view.Service);
+  el("watch-recover").hidden = !watchRecovery;
+  if (watchRecovery) messages.push("The service stopped with local file watching enabled. If watching failed, turn it off and restart the service.");
+  if (view.TwoWay && view.IntervalSeconds) rows.push(["Local file watching", view.WatchLocal ? "On" : "Off"]);
   el("controls").hidden = view.Stage !== "ready" || !active || !view.IntervalSeconds;
   el("settings-open").hidden = el("controls").hidden;
   el("now").disabled = restoring || view.Paused || view.Queued || (last?.manual && last.phase === "syncing");
@@ -319,6 +323,9 @@ el("settings-open").onclick = () => {
     show("settings");
     el("error").textContent = "";
     el("seconds").value = view.IntervalSeconds;
+    el("watch-settings").hidden = !view.TwoWay;
+    el("watch-toggle").textContent = view.WatchLocal ? "Turn off local file watching" : "Turn on local file watching";
+    el("watch-toggle").onclick = () => change(view.WatchLocal ? "watch-off" : "watch-on");
     setLimit("upload", view.Limits.UploadKiB);
     setLimit("download", view.Limits.DownloadKiB);
     el("login-toggle").textContent = view.AtLogin ? "Turn off start at login" : "Turn on start at login";
@@ -506,6 +513,7 @@ function change(Action, fields = {}) {
     await status();
   });
 }
+el("watch-recover").onclick = () => change("watch-off");
 el("now").onclick = () => change("sync");
 function setLimit(direction, value) {
   const rate = el(direction + "-rate");

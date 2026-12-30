@@ -123,6 +123,7 @@
           <button id="check-account" hidden>Check account</button>
           <button id="conflicts-open" hidden>Review conflicts</button>
           <button id="restore" hidden>Resume download</button>
+          <button id="watch-recover" hidden>Turn off local file watching</button>
           <button id="retry" hidden>Retry setup</button>
           <button id="edit" hidden>Edit setup choices</button>
         </div>
@@ -205,8 +206,12 @@
       <h1 tabindex="-1">Sync settings</h1>
       <h2>Schedule and startup</h2>
       <div class="card">
-        <label>Seconds between syncs <input id="seconds" type="number" min="1" required></label>
+        <label>Seconds between scheduled syncs <input id="seconds" type="number" min="1" required></label>
         <button id="interval-save">Save interval</button>
+        <div id="watch-settings" hidden>
+          <p>Watch for local changes to sync shortly after you edit a file. Scheduled syncs still check for changes on Drive and missed edits.</p>
+          <button id="watch-toggle"></button>
+        </div>
         <p><button id="login-toggle"></button></p>
       </div>
       <h2 id="bandwidth-title">Bandwidth limits</h2>

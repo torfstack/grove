@@ -58,6 +58,10 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 		return err
 	}
 	state, err := m.State(ctx, cfg.ProfileDir, cfg.RegistryDir, cfg.Mode)
+	if err == nil && c.Action == "watch-off" && cfg.WatchLocal && (state == "failed" || state == "inactive") {
+		cfg.WatchLocal = false
+		return cfg.SaveDesktop()
+	}
 	if err != nil || state != "active" {
 		return errors.New("start the verified Grove service first")
 	}
@@ -71,6 +75,12 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 			return errors.New("choose whole numbers from 0 to 1048576 KiB/s")
 		}
 		cfg.Limits = *c.Limits
+		return cfg.SaveDesktop()
+	case "watch-on", "watch-off":
+		if cfg.Mode != daemon.ModeTwoWay {
+			return errors.New("local watching requires two-way sync")
+		}
+		cfg.WatchLocal = c.Action == "watch-on"
 		return cfg.SaveDesktop()
 	case "interval":
 		if c.Seconds < 1 || c.Seconds > int64((1<<63-1)/time.Second) {
@@ -137,6 +147,7 @@ func (s *Setup) changePopulatedProfile(ctx context.Context, c Change, cfg daemon
 		}
 		return engine.ReplaceManagedSelection(ctx, cfg.ProfileDir, &summary.Binding, c.FolderIDs)
 	case "download":
+		cfg.WatchLocal = false
 		cfg.Mode = daemon.ModeDownload
 		return cfg.SaveDesktop()
 	case "two-way":

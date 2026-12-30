@@ -164,7 +164,7 @@ func (fields configValues) desktopOptions(cfg *Config) error {
 	var desktop, paused bool
 	var id uint64
 	if raw, ok := fields["desktop"]; ok {
-		if string(raw) != "true" || cfg.WatchLocal || cfg.RemotePollInterval != 0 || cfg.RegistryDir == "" {
+		if string(raw) != "true" || (cfg.WatchLocal && cfg.Mode != ModeTwoWay) || cfg.RemotePollInterval != 0 || cfg.RegistryDir == "" {
 			return configError("desktop")
 		}
 		desktop = true

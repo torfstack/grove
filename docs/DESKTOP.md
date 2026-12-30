@@ -87,6 +87,10 @@ change the interval in seconds, start at login, direction or folder selection.
 Save each change separately. For uploads, finish a download and grant write access. Returning to download only keeps the Google
 grant. Deselected folders remain on disk.
 
+For two-way sync, choose **Settings → Schedule and startup → Turn on local file watching** for each account where you want faster uploads. Watching starts off. Enabling it starts a scan. After that, Grove normally starts a sync within a second or two of the last edit. Large batches, active transfers and failed attempts can delay that sync. Scheduled scans continue to check Drive and catch missed events.
+
+Pausing suspends watching. Resuming starts a scan. Switching to download only turns watching off. If the service stops because Linux cannot watch the folder, choose **Turn off local file watching** on Status, then **Retry service setup**.
+
 In **Settings → Bandwidth limits**, set separate upload and download
 limits in KiB/s (1 KiB = 1,024 bytes). Both start unlimited. Clear
 **Unlimited** for a direction and enter a whole number from 1 to 1,048,576.

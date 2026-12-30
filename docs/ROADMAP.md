@@ -1,5 +1,7 @@
 # Roadmap
 
+[GROV-149](https://torfstack.atlassian.net/browse/GROV-149) extends [local watching](decisions/0060-desktop-watching.md) to Linux desktop two-way accounts.
+
 [GROV-139](https://torfstack.atlassian.net/browse/GROV-139) prioritizes installation, desktop onboarding, screenshots, graphical file manager acceptance and signed update rehearsals. Public distribution awaits the [publisher decisions](decisions/0043-release-readiness.md#owner-decisions-before-distribution).
 
 [GROV-132](https://torfstack.atlassian.net/browse/GROV-132) adds [OS credential storage](decisions/0057-native-credentials.md) for Linux first and macOS CLI builds with cgo.
