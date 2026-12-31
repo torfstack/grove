@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Spinner from "./Spinner.svelte";
   import { ui } from "./ui.svelte";
   import { settingsSummary } from "./preferences";
   import { openAccount } from "./account";
@@ -34,7 +35,7 @@
   <div id="settings-summary" hidden={!!ui.section} class="preferences-list">
     {#each summary as row (row.id)}
       <button id={row.id === "account" ? "account-open" : "settings-" + row.id}
-        class="preferences-row" data-preference={row.id} onclick={() => openSection(row.id)}>
+        aria-busy={row.id === "account" && ui.checkingAccount} class="preferences-row" data-preference={row.id} onclick={() => openSection(row.id)}>
         <span class="preferences-icon">
           <svg aria-hidden="true" viewBox="0 0 24 24">
             {#if row.id === "account"}
@@ -52,7 +53,7 @@
             {/if}
           </svg>
         </span>
-        <span><strong>{row.label}</strong><span class="preferences-value" id={"preference-" + row.id}>{row.value}</span></span>
+        <span><strong>{row.label}<Spinner active={row.id === "account" && ui.checkingAccount} /></strong><span class="preferences-value" id={"preference-" + row.id}>{row.value}</span></span>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
       </button>
     {/each}

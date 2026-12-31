@@ -90,8 +90,14 @@ navigation when the service stops. Disable unsafe edits with a reason.
 
 Retain the existing one-change-at-a-time contract. An immediate control shows
 pending state until acknowledged. Keep controls in place during preference
-saves. Announce saving immediately and show a small header label after
-300 ms. Keep sign-in guidance visible when enabling two-way sync.
+saves. Announce saving immediately. After 300 ms, show a spinner and
+**Saving…** beside Grove. Confirm success with a checkmark and **Saved**
+for 1.6 seconds, including for quick saves. Keep sign-in guidance visible
+when enabling two-way sync.
+
+Show routine loading in the header and account checks beside the Account
+label. Respect reduced motion and announce progress to screen readers.
+Keep feedback within the existing header or row height.
 On failure restore the verified value and
 show the reason. Cancel discards drafts. Recheck account, scope and service
 before applying changes. A stopped service still allows inspection and repair.

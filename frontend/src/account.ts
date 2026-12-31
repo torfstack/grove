@@ -23,7 +23,7 @@ export function disconnect(account: Account | Record<string, never>, switching: 
       el("connect-title").textContent = "Connect another Google account";
       el("connect").focus();
     }
-  });
+  }, "message");
 }
 
 export function resetGrove(account: Account) {
@@ -38,7 +38,7 @@ export function resetGrove(account: Account) {
     const saved = resetTheme();
     await status();
     if (!saved) ui.error = "Grove reset, but the saved theme couldn’t be cleared.";
-  });
+  }, "message");
 }
 
 function reviewReset(account: Account) {
@@ -81,7 +81,7 @@ const reauthorize = (key: string) =>
       cancel.onclick = null;
       cancel.hidden = true;
     }
-  });
+  }, "message");
 export function bindAccount() {
   el("other-account").onclick = () => action("Opening account…", () => call("OpenOtherAccount"));
   el("finish-disconnect").onclick = () => disconnect({}, false);
@@ -132,5 +132,5 @@ export function openAccount(fromSettings: boolean) {
       confirm.hidden = true;
       el("disconnect").focus();
     };
-  });
+  }, "account");
 }

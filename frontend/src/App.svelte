@@ -12,7 +12,7 @@
 
 <Header />
 <main>
-  <p id="progress" role="status">{ui.progress}</p>
+  <p id="progress" role="status">{ui.progressLocation === "message" ? ui.progress : ""}</p>
   <p id="error" role="alert">{ui.error}</p>
   <SignIn />
   <Setup />

@@ -20,11 +20,17 @@ export function details(id: string, rows: Rows) {
   ui.details[id] = rows;
 }
 
-export async function action(progress: string, operation: () => Promise<unknown>) {
+export async function action(
+  progress: string,
+  operation: () => Promise<unknown>,
+  location: typeof ui.progressLocation = "header",
+) {
   if (ui.busy) return;
   ui.busy = true;
   ui.revision++;
   ui.error = "";
+  ui.clearSaved();
+  ui.progressLocation = location;
   ui.progress = progress;
   try {
     await operation();

@@ -213,7 +213,8 @@ export function saveSetting(
         }
       }
     }
-  });
+    if (ui.view?.ConnectionKey === view.ConnectionKey && ui.page === "settings") ui.confirmSave();
+  }, "message");
 }
 
 function restoreSettingFocus(focused: Element | null) {

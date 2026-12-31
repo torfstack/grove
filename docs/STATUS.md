@@ -2,6 +2,12 @@
 
 ## Linux Companion
 
+[Issue #179](https://github.com/torfstack/grove/issues/179) shows account
+checks inline and routine loading beside Grove. Slower preference saves
+show a spinner and **Saving…** after 300 ms. Successful saves briefly show
+**✓ Saved**. The browser fixture checks layout, reduced motion, completion
+and failure feedback.
+
 [Issue #177](https://github.com/torfstack/grove/issues/177) moves the
 [Companion frontend](decisions/0064-companion-frontend.md) to Svelte 5,
 strict TypeScript and Vite. Bun runs the frontend build and checks.

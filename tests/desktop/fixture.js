@@ -36,6 +36,7 @@ const resets = [];
 let signIn;
 let pendingSignIn = false;
 let delayed;
+let pendingAccount;
 const sampleTransfers = () => [
   {direction: "upload", path: "Proposal.pdf"},
   {direction: "download", path: "Budget.ods"},
@@ -94,7 +95,7 @@ export const Call = {
         return;
       case "main.Desktop.Account":
         identityRequests++;
-        return {Email: "test@example.invalid", Destination: view.Destination, ConnectionKey: view.ConnectionKey};
+        return pendingAccount || {Email: "test@example.invalid", Destination: view.Destination, ConnectionKey: view.ConnectionKey};
       case "main.Desktop.Reset":
         check(chooseFile && request.ConnectionKey === (view.ResetKey || view.ConnectionKey), "Wrong reset connection");
         resets.push(request);
@@ -195,7 +196,21 @@ async function checkFolderAction() {
   check(el("account-open").closest("section").id === "settings", "Other account action outside Settings");
   await openSettings();
   check(identityRequests === 0, "Settings summary loaded account identity");
+  const row = el("account-open");
+  const rowTop = row.getBoundingClientRect().top;
+  let finishAccount;
+  pendingAccount = new Promise(resolve => { finishAccount = resolve; });
   await click("account-open");
+  const spinner = row.querySelector(".spinner");
+  check(spinner && spinner.getClientRects().length && row.getAttribute("aria-busy") === "true" &&
+    !el("progress").getClientRects().length && row.getBoundingClientRect().top === rowTop,
+    "Account loading moved the row or missed the inline indicator");
+  check((window.getComputedStyle(spinner).animationName === "none") ===
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches, "Account spinner motion preference");
+  pendingAccount = undefined;
+  finishAccount({Email: "test@example.invalid", Destination: view.Destination, ConnectionKey: view.ConnectionKey});
+  await settle();
+  check(!row.querySelector(".spinner"), "Account loading indicator remained after navigation");
   check(identityRequests === 1, "Account row did not load identity");
   check(document.activeElement === el("account").querySelector("h1"), "Account heading focus");
   check(el("other-account").textContent === "Open account 1", "Wrong account switch");
@@ -203,6 +218,12 @@ async function checkFolderAction() {
   check(otherAccountRequests === 1, "Other account action did not dispatch");
   await click("section-back");
   check(document.activeElement === el("account-open"), "Account row did not regain focus");
+  pendingAccount = Promise.reject(new Error("Account unavailable"));
+  row.click();
+  await settle();
+  pendingAccount = undefined;
+  check(!row.querySelector(".spinner") && row.getAttribute("aria-busy") === "false" &&
+    el("error").textContent === "Account unavailable", "Account failure left a spinner or hid the error");
   view.AccountNumber = 1;
   await home();
   await openSettings("account-open");
@@ -593,6 +614,7 @@ export async function checkDesktop() {
   check(visible() && saving.textContent === "Saving…" && toggle.getBoundingClientRect().top === top,
     "Slow save needs feedback without a layout shift");
   checkInViewport("save-status");
+  check(saving.querySelector(".spinner") && !el("saved-status").textContent, "Pending save spinner missing");
   check(!el("account-label").hidden && document.documentElement.scrollWidth <= innerWidth,
     "Save feedback overflowed the two-account header");
   delayed = undefined;
@@ -600,6 +622,9 @@ export async function checkDesktop() {
   await settle();
   check(!saving.textContent && !toggle.disabled && document.activeElement === toggle &&
     toggle.getBoundingClientRect().top === top, "Save completion moved the control or left pending feedback");
+  const saved = el("saved-status");
+  check(saved.textContent.includes("Saved") && !saving.querySelector(".spinner"), "Save confirmation missing");
+  checkInViewport("saved-status");
   check(view.ShowUnchanged, "Missing saved preference");
   view.OtherConfigured = false;
   await home();
@@ -641,7 +666,7 @@ export async function checkDesktop() {
   watch.click();
   check(watch.disabled && el("login-toggle").disabled, "Allowed concurrent schedule edits");
   await settle();
-  check(!watch.checked && el("error").textContent, "Rejected watch edit lost verified value");
+  check(!watch.checked && el("error").textContent && !saved.textContent, "Rejected watch edit lost verified value");
   rejectChange = false;
   await openSettings("settings-schedule");
   el("watch-toggle").scrollIntoView({block: "center"});
@@ -653,6 +678,9 @@ export async function checkDesktop() {
     "Quick save shifted the schedule page");
   await new Promise(resolve => setTimeout(resolve, 350));
   check(!visible() && !saving.textContent, "Quick save left a delayed indicator");
+  check(saved.textContent.includes("Saved"), "Quick save missing confirmation");
+  await new Promise(resolve => setTimeout(resolve, 1400));
+  check(!saved.textContent && window.scrollY === scroll, "Confirmation did not clear in place");
   await openSettings("settings-schedule");
   check(watch.checked, "Watch setting did not persist");
   watch.labels[0].click();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Spinner from "./Spinner.svelte";
   import { ui } from "./ui.svelte";
   import { settingsAccess } from "./preferences";
   const access = $derived(ui.view && settingsAccess(ui.view));
@@ -20,8 +21,21 @@
       Grove
       <span id="account-label" hidden={!ui.view?.OtherConfigured || !ui.view.AccountNumber}>Account {ui.view?.AccountNumber}</span>
     </strong>
+    <div class="feedback">
+      <span role="status" class="loading" title={ui.progress}>
+        {#if ui.progress && ui.progressLocation !== "message"}
+          {#if ui.progressLocation === "header"}<Spinner />{/if}
+          <span class="announcement">{ui.progress}</span>
+        {/if}
+      </span>
+      <span id="save-status" role="status" class={{ pill: true, visible: ui.showSaving }}>
+        {#if ui.saving}<Spinner /><span class="caption">Saving…</span>{/if}
+      </span>
+      <span id="saved-status" role="status" class="pill">
+        {#if ui.saved}<span aria-hidden="true">✓</span><span class="caption">Saved</span>{/if}
+      </span>
+    </div>
     <nav aria-label="Grove" hidden={!["status", "activity", "settings", "account"].includes(ui.page ?? "")}>
-      <span id="save-status" role="status" class={{ visible: ui.showSaving }}>{ui.saving ? "Saving…" : ""}</span>
       <button id="status-open" hidden={ui.page !== "activity" && (ui.page !== "account" || ui.accountFromSettings)}>← Back</button>
       <button id="settings-back" hidden={ui.page !== "settings" || !!ui.section}>← Back</button>
       <button id="section-back" hidden={!(ui.page === "settings" && ui.section) && !(ui.page === "account" && ui.accountFromSettings)}>← Settings</button>
