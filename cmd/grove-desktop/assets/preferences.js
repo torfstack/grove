@@ -35,3 +35,43 @@ export function settingsSummary(view) {
     {id: "help", label: "Help and diagnostics", value: settingsAccess(view).edit ? "Service active" : "Service unavailable"},
   ];
 }
+
+export function sameSettings(a, b) {
+  return ["ConnectionKey", "TwoWay", "AtLogin", "WatchLocal", "IntervalSeconds", "ShowUnchanged"]
+    .every(field => a[field] === b[field]) && a.Limits?.UploadKiB === b.Limits?.UploadKiB &&
+    a.Limits?.DownloadKiB === b.Limits?.DownloadKiB && settingsAccess(a).edit === settingsAccess(b).edit;
+}
+
+export function reviewFolders(initial, current, ids) {
+  const before = initial.Selected ?? [];
+  const selected = new Set(current.Selected ?? []);
+  const paths = new Map((current.Folders ?? []).map(({ID, Path}) => [ID, Path]));
+  const folders = initial.Folders ?? [];
+  if (ids !== null && !ids.length) throw new Error("Choose at least one folder or the entire root.");
+  if (initial.Revision !== current.Revision || initial.All !== current.All || before.length !== selected.size || before.some(id => !selected.has(id)) ||
+      paths.size !== folders.length || folders.some(({ID, Path}) => paths.get(ID) !== Path) ||
+      [...before, ...(ids ?? [])].some(id => !paths.has(id))) {
+    throw new Error("Folders changed or became unavailable. Choose folders again.");
+  }
+  const included = selection => {
+    if (selection === null) return () => true;
+    const roots = new Set(selection.map(id => paths.get(id)));
+    return path => {
+      while (path) {
+        if (roots.has(path)) return true;
+        const split = path.lastIndexOf("/");
+        if (split < 0) break;
+        path = path.slice(0, split);
+      }
+      return false;
+    };
+  };
+  const wasIncluded = included(initial.All ? null : before);
+  const willInclude = included(ids);
+  const rows = [["Sync", ids === null ? "Entire root" : ids.map(id => paths.get(id)).join(", ")]];
+  for (const {Path} of folders) {
+    if (wasIncluded(Path) === willInclude(Path)) continue;
+    rows.push([willInclude(Path) ? "Newly included" : "Keep local copy only", Path]);
+  }
+  return rows;
+}

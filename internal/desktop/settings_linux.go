@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/torfstack/grove/internal/auth"
@@ -31,12 +32,21 @@ func (m *Systemd) settings(ctx context.Context, saved record) (daemon.Config, bo
 
 type Change struct {
 	expectedConnection string
+	SelectionRevision  string
 	Limits             *drive.Limits
 	Action             string
 	Ignore             *syncengine.IgnorePreview
 	Resolution         *Resolution
 	Seconds            int64
 	FolderIDs          []string
+}
+
+func (s *Setup) ChangeForConnection(ctx context.Context, key string, c Change) error {
+	if key == "" {
+		return errors.New("desktop account changed")
+	}
+	c.expectedConnection = key
+	return s.Change(ctx, c)
 }
 
 func (s *Setup) Change(ctx context.Context, c Change) (err error) {
@@ -131,6 +141,9 @@ func (s *Setup) changeProfile(ctx context.Context, c Change, cfg daemon.Config, 
 			return errors.New("cannot verify resolution. Check sync status and review the current versions before retrying")
 		}
 		return nil
+	}
+	if c.SelectionRevision != "" && c.SelectionRevision != selectionRevision(summary.Selection) {
+		return errors.New("folder selection changed, review settings again")
 	}
 	return s.changePopulatedProfile(ctx, c, cfg, saved, engine, summary)
 }
@@ -273,7 +286,15 @@ func (s *Setup) Ignore(ctx context.Context, draft *string) (syncengine.IgnorePre
 	return s.engine.PreviewIgnore(ctx, saved.ProfileDir, binding, draft)
 }
 
+func selectionRevision(selection *syncengine.Selection) string {
+	if selection == nil {
+		return "0"
+	}
+	return strconv.FormatUint(selection.Revision, 10)
+}
+
 type FolderSettings struct {
+	Revision string
 	Folders  []syncengine.SelectionFolder
 	Selected []string
 	All      bool
@@ -289,6 +310,7 @@ func (s *Setup) Folders(ctx context.Context) (FolderSettings, error) {
 	if err != nil {
 		return view, err
 	}
+	view.Revision = selectionRevision(summary.Selection)
 	view.All = summary.Selection == nil || summary.Selection.Mode == "all"
 	if !view.All {
 		view.Selected = summary.Selection.FolderIDs

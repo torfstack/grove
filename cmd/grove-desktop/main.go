@@ -105,7 +105,9 @@ func (d *Desktop) Disconnect(ctx context.Context, reviewed desktop.Account, conf
 	}
 	return err
 }
-func (d *Desktop) Change(ctx context.Context, c desktop.Change) error { return d.setup.Change(ctx, c) }
+func (d *Desktop) Change(ctx context.Context, key string, c desktop.Change) error {
+	return d.setup.ChangeForConnection(ctx, key, c)
+}
 func (d *Desktop) Ignore(ctx context.Context, draft *string) (syncengine.IgnorePreview, error) {
 	return d.setup.Ignore(ctx, draft)
 }

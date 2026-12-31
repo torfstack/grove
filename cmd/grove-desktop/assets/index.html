@@ -246,6 +246,15 @@
       </div>
       <div id="settings-schedule-panel" hidden>
         <div class="card">
+          <label>Sync interval
+            <select id="interval">
+              <option value="60">1 minute</option>
+              <option value="300">5 minutes</option>
+              <option value="900">15 minutes</option>
+              <option value="3600">1 hour</option>
+              <option value="">Custom seconds</option>
+            </select>
+          </label>
           <label>Seconds between scheduled syncs <input id="seconds" type="number" min="1" required></label>
           <button id="interval-save">Save interval</button>
           <div id="watch-settings" hidden>
@@ -276,14 +285,26 @@
         <div class="card">
           <strong id="current-mode"></strong>
           <p id="mode-help"></p>
-          <button id="mode-toggle"></button>
+          <button id="mode-toggle">Review direction change</button>
+          <div id="mode-review" hidden>
+            <dl id="mode-scope"></dl>
+            <p id="mode-effect"></p>
+            <button id="mode-cancel">Cancel</button>
+            <button id="mode-save"></button>
+          </div>
           <button id="choose-folders">Choose folders</button>
         </div>
         <div class="card" id="folder-editor" hidden>
           <label><input id="whole" type="checkbox">Sync the entire root</label>
           <ul id="choices"></ul>
           <p>Unselected folders stay on disk. Selecting a parent includes its subfolders. Newly selected folders must finish downloading before uploads resume.</p>
-          <button id="folders-save">Save folders</button>
+          <button id="folders-review">Review folders</button>
+          <div id="folder-review" hidden>
+            <dl id="folder-changes"></dl>
+            <p id="folder-effect"></p>
+            <button id="folders-save">Save folders</button>
+          </div>
+          <button id="folders-cancel">Cancel</button>
         </div>
       </div>
       <div id="settings-activity-panel" hidden>

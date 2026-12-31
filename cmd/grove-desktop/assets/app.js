@@ -2,7 +2,7 @@ import { Call } from "/wails/runtime.js";
 import {
   activityReasons, diagnosis, directions, homeStatus, isActive, needsRestore, renderRecent, visibleActivity,
 } from "./companion.js";
-import { observedPreferences, settingsAccess, settingsSummary } from "./preferences.js";
+import { observedPreferences, reviewFolders, sameSettings, settingsAccess, settingsSummary } from "./preferences.js";
 
 const call = (method, ...args) =>
   Call.ByName("main.Desktop." + method, ...args);
@@ -204,6 +204,7 @@ async function status(preserveSettings = false) {
   const view = observedPreferences(observation, preferencesView);
   if (preserveSettings && (!el("settings").hidden || !el("account").hidden) &&
     preferencesView?.ConnectionKey === view.ConnectionKey && settingsAccess(view).inspect) {
+    if (!sameSettings(preferencesView, view)) loadSettingsValues(view);
     preferencesView = view;
     updateSettingsAccess(view);
     renderSettingsSummary(view);
@@ -260,7 +261,10 @@ async function status(preserveSettings = false) {
   now.textContent = view.Queued && !view.Paused ? "Sync queued" : actionLabel;
   el("check-account").hidden = view.Stage !== "ready" || !problem || last.reason !== "authentication_required";
   el("pause").textContent = view.Paused ? "Resume sync" : "Pause sync";
-  el("pause").onclick = () => change(view.Paused ? "resume" : "pause");
+  el("pause").onclick = () => control(view, view.Paused ? "resume" : "pause");
+  el("watch-recover").onclick = () => control(view, "watch-off");
+  el("now").onclick = () => control(view, "sync");
+  el("restore").onclick = () => control(view, "restore");
   if (view.IntervalSeconds) {
     const seconds = view.IntervalSeconds;
     rows.push(["Sync interval", seconds % 60 === 0 ? seconds / 60 + " min" : seconds + " sec"]);
@@ -320,7 +324,7 @@ async function status(preserveSettings = false) {
 }
 
 const settingsEditors = [
-  "seconds", "interval-save", "watch-toggle", "login-toggle", "upload-unlimited", "download-unlimited",
+  "interval", "seconds", "interval-save", "watch-toggle", "login-toggle", "upload-unlimited", "download-unlimited",
   "bandwidth-save", "mode-toggle", "choose-folders", "show-unchanged", "ignore-open", "reauthorize",
 ];
 
@@ -386,25 +390,71 @@ function showSettings(section, view) {
 function loadSettingsValues(view) {
   el("show-unchanged").checked = Boolean(view.ShowUnchanged);
   el("seconds").value = view.IntervalSeconds || "";
+  const interval = el("interval");
+  const selectInterval = () => {
+    interval.value = el("seconds").value;
+    if (interval.selectedIndex < 0) interval.value = "";
+  };
+  selectInterval();
+  el("seconds").oninput = selectInterval;
+  interval.onchange = () => {
+    el("seconds").value = interval.value;
+    if (!interval.value) el("seconds").focus();
+  };
   el("watch-settings").hidden = !view.TwoWay;
   el("watch-toggle").textContent = view.WatchLocal === undefined ? "Local file watching unavailable" :
     view.WatchLocal ? "Turn off local file watching" : "Turn on local file watching";
-  el("watch-toggle").onclick = () => change(view.WatchLocal ? "watch-off" : "watch-on");
+  el("watch-toggle").onclick = () => saveSetting(view, view.WatchLocal ? "watch-off" : "watch-on");
   for (const direction of ["upload", "download"]) {
     const field = direction === "upload" ? "UploadKiB" : "DownloadKiB";
     setLimit(direction, view.Limits?.[field]);
   }
   el("login-toggle").textContent = view.AtLogin === undefined ? "Start at login unavailable" :
     view.AtLogin ? "Turn off start at login" : "Turn on start at login";
-  el("login-toggle").onclick = () => change(view.AtLogin ? "login-off" : "login-on");
+  el("login-toggle").onclick = () => saveSetting(view, view.AtLogin ? "login-off" : "login-on");
   el("current-mode").textContent = modeLabel(view.TwoWay);
   el("mode-help").textContent = view.TwoWay
     ? "With selected folders, review local deletions before moving items to Drive Trash. Switching to download only keeps your Google authorization."
     : "Two-way sync can upload changes and move deleted files to trash. Download your chosen folders first. Google may ask for write access.";
-  el("mode-toggle").textContent = view.TwoWay ? "Switch to download only" : "Enable two-way sync";
-  el("mode-toggle").onclick = () => change(view.TwoWay ? "download" : "two-way");
+  el("mode-save").textContent = view.TwoWay ? "Switch to download only" : "Enable two-way sync";
+  el("mode-effect").textContent = view.TwoWay
+    ? "Stop uploads and local file watching. Local changes stay on this computer."
+    : "Allow uploads and moving deleted files to Drive Trash for the current selection. Confirm Google write access if prompted.";
+  el("mode-review").hidden = true;
+  el("mode-toggle").onclick = () => action("Reviewing direction…", async () => {
+    el("folder-editor").hidden = true;
+    el("mode-review").hidden = true;
+    const scope = el("mode-scope");
+    scope.replaceChildren();
+    if (view.TwoWay) {
+      el("mode-save").onclick = () => saveSetting(view, "download");
+    } else {
+      const initial = await readSettingsDraft(view, "Folders");
+      const ids = initial.All ? null : initial.Selected ?? [];
+      details("mode-scope", reviewFolders(initial, initial, ids));
+      el("mode-save").onclick = () => saveSetting(view, "two-way", {SelectionRevision: initial.Revision},
+        async () => reviewFolders(initial, await readSettingsDraft(view, "Folders"), ids));
+    }
+    el("mode-review").hidden = false;
+    el("mode-cancel").focus();
+  });
+  el("mode-cancel").onclick = () => {
+    if (busy) return;
+    el("mode-review").hidden = true;
+    el("mode-toggle").focus();
+  };
   el("folder-editor").hidden = true;
+  el("choose-folders").onclick = () => editFolders(view);
   el("ignore-editor").hidden = true;
+  rules.oninput();
+  el("show-unchanged").onchange = event => {
+    if (busy) event.target.checked = Boolean(view.ShowUnchanged);
+    else saveSetting(view, event.target.checked ? "show-unchanged" : "hide-unchanged");
+  };
+  el("interval-save").onclick = () => {
+    if (el("seconds").reportValidity()) saveSetting(view, "interval", {Seconds: el("seconds").valueAsNumber});
+  };
+  el("bandwidth-save").onclick = () => saveBandwidth(view);
 }
 
 el("status-open").onclick = () => action("", async () => {
@@ -490,6 +540,7 @@ el("check-account").onclick = el("account-open").onclick = event => action("Chec
   }
   preferencesView = view;
   accountFromSettings = fromSettings;
+  el("reauthorize").onclick = () => reauthorize(view.ConnectionKey);
   if (fromSettings) preferencesSection = "account";
   updateSettingsAccess(view);
   details("account-details", [
@@ -516,10 +567,10 @@ el("check-account").onclick = el("account-open").onclick = event => action("Chec
     el("disconnect").focus();
   };
 });
-el("reauthorize").onclick = () => action("Waiting for Google sign-in…", async () => {
+const reauthorize = key => action("Waiting for Google sign-in…", async () => {
   el("account-confirm").hidden = true;
   el("reauthorize-result").textContent = "";
-  const request = call("Change", {Action: "reauthorize"});
+  const request = call("Change", key, {Action: "reauthorize"});
   const cancel = el("cancel-reauthorize");
   let cancelled = false;
   cancel.hidden = false;
@@ -617,14 +668,62 @@ el("edit").onclick = () => action("Loading folders…", async () => {
   await loadFolders();
 });
 el("retry").onclick = () => action("Starting sync…", async () => { await call("Retry"); await status(); });
-function change(Action, fields = {}) {
-  return action(Action === "two-way" ? "Checking access… Complete any Google sign-in prompt." : "Applying change…", async () => {
-    await call("Change", {Action, ...fields});
-    await status();
+function control(view, Action) {
+  return action(Action === "restore" ? "Resuming download…" : "Applying change…", async () => {
+    try {
+      await call("Change", view.ConnectionKey, {Action});
+    } finally {
+      await status();
+    }
   });
 }
-el("watch-recover").onclick = () => change("watch-off");
-el("now").onclick = () => change("sync");
+
+async function readSettingsDraft(view, method, ...args) {
+  const result = await call(method, ...args);
+  await verifySettings(view);
+  return result;
+}
+
+async function verifySettings(view) {
+  const current = await call("Status");
+  if (!settingsAccess(current).edit || !sameSettings(view, current)) {
+    throw new Error("Settings or service changed. Review the current settings and try again.");
+  }
+}
+
+async function refreshSettings(view) {
+  try {
+    await status(true);
+  } catch {
+    preferencesView = {...view, SettingsUnavailable: true};
+    throw new Error("Could not verify settings. Check the service and try again.");
+  }
+}
+
+function saveSetting(view, Action, fields = {}, validate) {
+  const progress = Action === "two-way" ? "Checking access… Complete any Google sign-in prompt." : "Applying change…";
+  return action(progress, async () => {
+    const focused = document.activeElement;
+    const controls = el("settings").querySelectorAll("button:enabled, input:enabled, select:enabled, textarea:enabled");
+    for (const control of controls) control.disabled = true;
+    try {
+      await verifySettings(view);
+      if (validate) await validate();
+      await call("Change", view.ConnectionKey, {Action, ...fields});
+    } finally {
+      try {
+        await refreshSettings(view);
+      } finally {
+        for (const control of controls) control.disabled = false;
+        if (!el("settings").hidden) {
+          loadSettingsValues(preferencesView);
+          updateSettingsAccess(preferencesView);
+          if (focused && focused.getClientRects().length && !focused.disabled) focused.focus({preventScroll: true});
+        }
+      }
+    }
+  });
+}
 function setLimit(direction, value) {
   const rate = el(direction + "-rate");
   const unlimited = el(direction + "-unlimited");
@@ -636,48 +735,27 @@ function setLimit(direction, value) {
   };
   rate.disabled = unlimited.checked;
 }
-el("bandwidth-save").onclick = () => {
+function saveBandwidth(view) {
   const up = el("upload-rate");
   const down = el("download-rate");
   if (!up.reportValidity() || !down.reportValidity()) return;
-  return change("bandwidth", {Limits: {
+  return saveSetting(view, "bandwidth", {Limits: {
     UploadKiB: up.disabled ? 0 : up.valueAsNumber,
     DownloadKiB: down.disabled ? 0 : down.valueAsNumber,
   }});
-};
-el("show-unchanged").onchange = async event => {
-  const box = event.target;
-  const show = box.checked;
-  if (busy) {
-    box.checked = !show;
-    return;
-  }
-  box.disabled = true;
-  await action("Saving activity settings…", async () => {
-    try {
-      await call("Change", {Action: show ? "show-unchanged" : "hide-unchanged"});
-    } catch (error) {
-      box.checked = !show;
-      throw error;
-    } finally {
-      if (preferencesView) preferencesView.ShowUnchanged = box.checked;
-      box.disabled = false;
-    }
-  });
-};
-el("interval-save").onclick = () => {
-  if (el("seconds").reportValidity()) change("interval", {Seconds: el("seconds").valueAsNumber});
-};
+}
+let rulesRevision = 0;
 const rules = el("ignore-rules");
 const saveRules = el("ignore-save");
 rules.oninput = () => {
+  rulesRevision++;
   saveRules.disabled = true;
   saveRules.onclick = null;
   el("ignore-count").textContent = "";
   el("ignore-paths").replaceChildren();
 };
 el("ignore-open").onclick = () => action("Loading ignore patterns…", async () => {
-  const view = await call("Ignore", null);
+  const view = await readSettingsDraft(preferencesView, "Ignore", null);
   rules.value = view.Rules;
   rules.oninput();
   el("ignore-editor").hidden = false;
@@ -685,8 +763,10 @@ el("ignore-open").onclick = () => action("Loading ignore patterns…", async () 
 });
 el("ignore-preview").onclick = () => action("Checking local and Drive paths…", async () => {
   rules.oninput();
-  const view = await call("Ignore", rules.value);
-  if (view.Rules !== rules.value) return;
+  const draft = preferencesView;
+  const revision = rulesRevision;
+  const view = await readSettingsDraft(draft, "Ignore", rules.value);
+  if (rulesRevision !== revision || view.Rules !== rules.value) return;
   const paths = view.Paths ?? [];
   el("ignore-count").textContent = paths.length
     ? paths.length + " matching paths. Matching folders include all contents."
@@ -697,11 +777,16 @@ el("ignore-preview").onclick = () => action("Checking local and Drive paths…",
     el("ignore-paths").append(item);
   }
   saveRules.disabled = false;
-  saveRules.onclick = () => change("ignore", {Ignore: view});
+  saveRules.onclick = () => saveSetting(draft, "ignore", {Ignore: view}, () => {
+    if (rulesRevision !== revision || view.Rules !== rules.value) throw new Error("Preview the current rules first.");
+  });
 });
-el("choose-folders").onclick = () => action("Loading folders…", async () => {
+const editFolders = view => action("Loading folders…", async () => {
+  el("mode-review").hidden = true;
   el("folder-editor").hidden = true;
-  const {Folders, Selected, All} = await call("Folders");
+  const initial = await readSettingsDraft(view, "Folders");
+  const {Folders, Selected, All} = initial;
+  reviewFolders(initial, initial, All ? null : Selected ?? []);
   const choices = el("choices");
   choices.replaceChildren();
   const ids = new Set(Selected ?? []);
@@ -719,13 +804,42 @@ el("choose-folders").onclick = () => action("Loading folders…", async () => {
   });
   const whole = el("whole");
   whole.checked = All;
-  whole.onchange = () => { choices.hidden = whole.checked; };
-  whole.onchange();
-  el("folders-save").onclick = () => change("folders", {
-    FolderIDs: whole.checked ? null : boxes.filter(box => box.checked).map(box => box.value),
+  const selection = () => whole.checked ? null : boxes.filter(box => box.checked).map(box => box.value);
+  const review = el("folder-review");
+  let version = 0;
+  const invalidate = () => {
+    version++;
+    choices.hidden = whole.checked;
+    el("folders-review").disabled = selection()?.length === 0;
+    review.hidden = true;
+    el("folders-save").onclick = null;
+  };
+  whole.onchange = choices.onchange = invalidate;
+  invalidate();
+  el("folders-cancel").onclick = () => {
+    if (busy) return;
+    invalidate();
+    el("folder-editor").hidden = true;
+    el("choose-folders").focus();
+  };
+  el("folders-review").onclick = () => action("Checking folders…", async () => {
+    invalidate();
+    const draft = version;
+    const FolderIDs = selection();
+    const verify = async () => {
+      const current = await readSettingsDraft(view, "Folders");
+      if (version !== draft) throw new Error("Review your changed selection again.");
+      return reviewFolders(initial, current, FolderIDs);
+    };
+    details("folder-changes", await verify());
+    el("folder-effect").textContent = view.TwoWay
+      ? "Two-way sync can upload edits and move deleted files to Drive Trash after download."
+      : "Download only. Grove won’t upload local changes.";
+    review.hidden = false;
+    el("folders-save").onclick = () => saveSetting(view, "folders", {FolderIDs, SelectionRevision: initial.Revision}, verify);
+    el("folders-cancel").focus();
   });
   el("folder-editor").hidden = false;
-  if (ids.size) throw new Error("Some selected folders are unavailable. Saving replaces the previous selection.");
 });
 window.addEventListener("grove-status", () => { if (!busy) void action("Refreshing status…", () => status(true)); });
 void action("Loading Grove…", status);
@@ -734,17 +848,12 @@ setInterval(() => {
   if (!busy && !el("activity").hidden) void refreshActivity();
 }, 4000);
 
-el("restore").onclick = () => action("Resuming download…", async () => {
-  try {
-    await call("Change", {Action: "restore"});
-  } finally {
-    await status();
-  }
-});
 el("conflicts-back").onclick = () => action("", status);
 el("conflicts-open").onclick = () => action("Reading conflicts…", async () => {
   const view = await call("Status");
+  if (!view.ConnectionKey || preferencesView?.ConnectionKey !== view.ConnectionKey) return status();
   const reviews = await call("Conflicts");
+  if ((await call("Status")).ConnectionKey !== view.ConnectionKey) return status();
   const list = el("conflict-list");
   list.replaceChildren();
   const profile = view.Sync.profile;
@@ -777,7 +886,7 @@ el("conflicts-open").onclick = () => action("Reading conflicts…", async () => 
         : [name, candidate.size.toLocaleString() + " bytes", candidate.modified_time].filter(Boolean).join(" · ");
       choice.textContent = label + (candidate.selected ? " (selected)" : "");
       choice.disabled = !ready || review.Pending || (local && !review.LocalAllowed);
-      choice.onclick = () => confirmResolution(review, candidate, label, choice);
+      choice.onclick = () => confirmResolution(view.ConnectionKey, review, candidate, label, choice);
       card.append(choice);
     }
     if (!review.LocalAllowed) card.append("Both files were added independently. Only the Drive version can be kept here.");
@@ -788,7 +897,7 @@ el("conflicts-open").onclick = () => action("Reading conflicts…", async () => 
   el("conflicts-back").focus();
 });
 
-function confirmResolution(review, candidate, label, choice) {
+function confirmResolution(key, review, candidate, label, choice) {
   const local = candidate.side === "local";
   const rows = [["Path", review.Detail.path], ["Keep", label]];
   for (const path of review.DrivePaths ?? []) rows.push(["Affected Drive item", path]);
@@ -803,7 +912,7 @@ function confirmResolution(review, candidate, label, choice) {
   };
   el("resolution-apply").onclick = () => action("Checking versions and syncing…", async () => {
     try {
-      await call("Change", {Action: "resolve", Resolution: {
+      await call("Change", key, {Action: "resolve", Resolution: {
         ID: review.Detail.id, Side: candidate.side, Ordinal: candidate.ordinal, Confirmed: true,
       }});
     } finally {

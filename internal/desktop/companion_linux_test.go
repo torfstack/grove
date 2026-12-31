@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/torfstack/grove/internal/privatefs"
+	"github.com/torfstack/grove/internal/syncengine"
 )
 
 func TestOpenFolderBinding(t *testing.T) {
@@ -150,5 +151,63 @@ func TestActivityForConnection(t *testing.T) {
 				t.Fatal("returned activity for an invalid connection")
 			}
 		})
+	}
+}
+
+func TestChangeForConnection(t *testing.T) {
+	f := connected(t)
+	key := connectionKey(f.saved)
+	if err := f.ChangeForConnection(f.ctx, key, Change{Action: "show-unchanged"}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := f.readRecord()
+	if err != nil || !saved.ShowUnchanged {
+		t.Fatal("verified change was not saved", err)
+	}
+	saved.Request.Destination += "-replacement"
+	if err := privatefs.WriteExistingJSON(f.recordPath(), saved); err != nil {
+		t.Fatal(err)
+	}
+	for _, stale := range []string{"", key} {
+		if err := f.ChangeForConnection(f.ctx, stale, Change{Action: "hide-unchanged"}); err == nil {
+			t.Fatal("accepted unverified connection")
+		}
+		if err := f.ChangeForConnection(f.ctx, stale, Change{Action: "resolve", Resolution: &Resolution{Confirmed: true}}); err == nil || err.Error() != "desktop account changed" {
+			t.Fatal("unverified conflict reached profile validation", err)
+		}
+		if current, err := f.readRecord(); err != nil || !current.ShowUnchanged {
+			t.Fatal("unverified change altered settings", err)
+		}
+	}
+}
+
+func TestReviewedSelectionRevision(t *testing.T) {
+	s, _, profile, req := desktopFixture(t)
+	ctx := t.Context()
+	saved, err := s.readRecord()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := syncengine.State{Version: 2, PopulationComplete: true, Binding: syncengine.Binding{
+		RemoteRoot: req.RootID, LocalDir: req.Destination, TokenFile: s.token(saved),
+	}}
+	if err := privatefs.WriteJSON(filepath.Join(profile, "state.json"), state); err != nil {
+		t.Fatal(err)
+	}
+	view, err := s.Folders(ctx)
+	if err != nil || view.Revision == "" {
+		t.Fatal("no selection revision", err)
+	}
+	change := Change{Action: "folders", FolderIDs: []string{"A"}, SelectionRevision: view.Revision}
+	if err := s.ChangeForConnection(ctx, connectionKey(saved), change); err != nil {
+		t.Fatal(err)
+	}
+	change.FolderIDs = nil
+	if err := s.ChangeForConnection(ctx, connectionKey(saved), change); err == nil {
+		t.Fatal("obsolete review widened selection")
+	}
+	current, err := s.Folders(ctx)
+	if err != nil || current.All || len(current.Selected) != 1 || current.Selected[0] != "A" {
+		t.Fatal("selection changed", err)
 	}
 }

@@ -24,6 +24,9 @@ if (preview) {
   }
 }
 let change;
+const changes = [];
+let rejectChange = false;
+let folderView = {Revision: "1", All: false, Selected: ["a"], Folders: [{ID: "a", Path: "First"}, {ID: "b", Path: "Second"}]};
 const openRequests = [];
 let otherAccountRequests = 0;
 let identityRequests = 0;
@@ -64,10 +67,16 @@ export const Call = {
         view.Service = "active";
         view.Sync.owner = "active";
         return;
+      case "main.Desktop.Folders": return structuredClone(folderView);
+      case "main.Desktop.Ignore": return {Rules: request ?? "", Revision: 1, Paths: ["example"]};
       case "main.Desktop.Change":
-        change = request;
-        if (request.Action === "show-unchanged") view.ShowUnchanged = true;
-        if (request.Action === "hide-unchanged") view.ShowUnchanged = false;
+        changes.push({key: request, change: chooseFile});
+        check(request && request === view.ConnectionKey, "Wrong change connection");
+        if (rejectChange) throw new Error("Cannot save");
+        change = chooseFile;
+        if (change.Action === "login-off") view.AtLogin = false;
+        if (change.Action === "show-unchanged") view.ShowUnchanged = true;
+        if (change.Action === "hide-unchanged") view.ShowUnchanged = false;
         return;
       case "main.Desktop.Account":
         identityRequests++;
@@ -341,6 +350,7 @@ export async function checkDesktop() {
   view.Sync.last_recorded.next_attempt_at = new Date(now + 180000).toISOString();
   await home();
   check(el("headline").textContent.startsWith("Synced"), "Missing completed attempt");
+  await checkSettingsDrafts();
   await checkOutagePreferences();
   await checkDiagnosticsAccess();
   await checkFolderAction();
@@ -586,4 +596,136 @@ export async function checkDesktop() {
   el("client-options").open = true;
   await click("choose-client");
   check(signIn.chooseFile, "Explicit developer client");
+}
+
+async function checkSettingsDrafts() {
+  changes.length = 0;
+  await openSettings("settings-drive");
+  await click("mode-toggle");
+  check(changes.length === 0, "Direction changed before confirmation");
+  await click("mode-cancel");
+  view.TwoWay = false;
+  poll();
+  await settle();
+  await click("mode-toggle");
+  check(el("mode-review").textContent.includes("First"), "Upload review missing current selection");
+  folderView.Selected = ["b"];
+  el("mode-save").click();
+  await settle();
+  check(el("error").textContent && changes.length === 0, "Enabled uploads after scope changed");
+  folderView.Selected = ["a"];
+  view.TwoWay = true;
+  poll();
+  await settle();
+  await click("choose-folders");
+  const boxes = () => el("choices").querySelectorAll("input");
+  view.ConnectionKey = "replacement";
+  el("folders-review").click();
+  await settle();
+  check(el("error").textContent && !el("folders-save").getClientRects().length, "Reviewed another account’s folders");
+  view.ConnectionKey = "fixture-connection";
+  await click("choose-folders");
+  boxes()[0].click();
+  check(el("folders-review").disabled, "Empty selection offered review");
+  boxes()[1].click();
+  await click("folders-review");
+  check(["First", "Second"].every(name => el("folder-changes").textContent.includes(name)), "Missing scope changes");
+  await click("folders-cancel");
+  check(changes.length === 0, "Cancel applied settings");
+  const baseline = structuredClone(folderView);
+  for (const mutate of [() => folderView.Folders.pop(), () => folderView.Folders[1].Path = "Moved",
+    () => folderView.Selected = ["b"], () => folderView.All = true]) {
+    await click("choose-folders");
+    boxes()[1].click();
+    mutate();
+    el("folders-review").click();
+    await settle();
+    check(el("error").textContent && !el("folders-save").getClientRects().length, "Obsolete folder review offered Save");
+    folderView = structuredClone(baseline);
+  }
+  await click("choose-folders");
+  boxes()[1].click();
+  await click("folders-review");
+  folderView.Folders.pop();
+  el("folders-save").click();
+  await settle();
+  check(el("error").textContent && changes.length === 0, "Applied expired folder review");
+  folderView = baseline;
+  await click("choose-folders");
+  await click("whole");
+  await click("folders-review");
+  check(el("folder-changes").textContent.includes("Entire root"), "Whole root not explicit");
+  el("folders-save").click();
+  el("folders-save").click();
+  await settle();
+  check(changes.length === 1 && change.Action === "folders" && change.FolderIDs === null && change.SelectionRevision === "1", "Duplicate or invalid folder save");
+  changes.length = 0;
+  await openSettings("settings-activity");
+  await click("ignore-open");
+  await click("ignore-preview");
+  check(!el("ignore-save").disabled, "Preview unavailable");
+  el("ignore-rules").value = "*.tmp";
+  el("ignore-rules").oninput();
+  el("ignore-save").click();
+  check(changes.length === 0 && el("ignore-save").disabled, "Expired preview applied");
+  await click("ignore-preview");
+  let release;
+  delayed = new Promise(resolve => { release = resolve; });
+  el("ignore-save").click();
+  await settle();
+  el("ignore-rules").value = "*.bak";
+  el("ignore-rules").oninput();
+  delayed = undefined;
+  release(structuredClone(view));
+  await settle();
+  check(changes.length === 0, "Edited preview applied during verification");
+  rejectChange = true;
+  el("show-unchanged").click();
+  check(el("show-unchanged").disabled && el("progress").textContent, "No pending feedback");
+  await settle();
+  rejectChange = false;
+  check(!el("show-unchanged").checked && el("error").textContent, "Rejected preference stayed enabled");
+  changes.length = 0;
+  await openSettings("settings-schedule");
+  el("interval").value = "900";
+  el("interval").onchange();
+  check(el("seconds").value === "900", "Common interval");
+  el("seconds").value = "180";
+  view.Service = "inactive";
+  poll();
+  await settle();
+  el("interval-save").click();
+  check(el("interval-save").disabled && changes.length === 0, "Service stopped mid-edit");
+  view.Service = "active";
+  poll();
+  await settle();
+  rejectChange = true;
+  el("login-toggle").click();
+  await settle();
+  check(el("error").textContent.includes("Cannot save") && view.AtLogin &&
+    el("login-toggle").textContent.includes("Turn off"), "Rejected login edit lost verified value");
+  rejectChange = false;
+  await click("login-toggle");
+  check(!el("settings-schedule-panel").hidden && !view.AtLogin &&
+    el("login-toggle").textContent.includes("Turn on"), "Did not verify login in place");
+  view.AtLogin = true;
+  await home();
+  view.Sync.profile.conflict_count = 1;
+  await home();
+  await click("conflicts-open");
+  el("conflict-list").querySelector("button").click();
+  const original = view.ConnectionKey;
+  view.ConnectionKey = "replacement";
+  const prior = change;
+  el("resolution-apply").click();
+  await settle();
+  check(change === prior && changes.at(-1).key === original && el("error").textContent, "Conflict resolved on another account");
+  view.ConnectionKey = original;
+  delete view.Sync.profile.conflict_count;
+  view.Sync.profile.population_complete = false;
+  await home();
+  await click("restore");
+  check(change.Action === "restore", "Restore missing connection");
+  view.Sync.profile.population_complete = true;
+  await home();
 }
