@@ -32,6 +32,7 @@ let folderView = {Revision: "1", All: false, Selected: ["a"], Folders: [{ID: "a"
 const openRequests = [];
 let otherAccountRequests = 0;
 let identityRequests = 0;
+const resets = [];
 let signIn;
 let pendingSignIn = false;
 let delayed;
@@ -86,7 +87,16 @@ export const Call = {
         return;
       case "main.Desktop.Account":
         identityRequests++;
-        return {Email: "test@example.invalid", Destination: view.Destination};
+        return {Email: "test@example.invalid", Destination: view.Destination, ConnectionKey: view.ConnectionKey};
+      case "main.Desktop.Reset":
+        check(chooseFile && request.ConnectionKey === (view.ResetKey || view.ConnectionKey), "Wrong reset connection");
+        resets.push(request);
+        if (view.Stage === "ready") {
+          Object.assign(view, {Stage: "reset", ResetKey: view.ConnectionKey, ConnectionKey: "", Message: "Reset pending"});
+          throw new Error("Reset interrupted");
+        }
+        Object.assign(view, {Stage: "setup", ResetKey: "", Message: "", TwoWay: false});
+        return;
       case "main.Desktop.Conflicts": return [{
         LocalAllowed: true,
         Detail: {id: "item", path: "test.txt", candidates: [{side: "local", size: 12, ordinal: 0}]},
@@ -700,6 +710,7 @@ export async function checkDesktop() {
   await openSettings("settings-schedule");
   check(!el("interval-save").disabled, "Settings remained disabled after restart");
   await home();
+  await checkReset();
   view.Stage = "setup";
   await home();
   check(document.querySelector("nav").hidden && !el("signin").hidden, "Setup navigation");
@@ -726,6 +737,30 @@ export async function checkDesktop() {
   el("client-options").open = true;
   await click("choose-client");
   check(signIn.chooseFile, "Explicit developer client");
+}
+
+async function checkReset() {
+  await openSettings();
+  await click("theme-dark");
+  await click("account-open");
+  await click("reset-open");
+  const dialog = el("reset-review");
+  check(dialog.open && document.activeElement === el("reset-cancel"), "Reset needs a safe default");
+  check(dialog.textContent.includes(view.Destination) && dialog.textContent.includes("test@example.invalid"), "Missing reset identity");
+  check(dialog.scrollWidth <= dialog.clientWidth, "Reset review overflow");
+  checkInViewport("reset-cancel");
+  checkInViewport("reset-apply");
+  await click("reset-cancel");
+  check(!dialog.open && !resets.length && el("theme-dark").checked, "Cancel changed the account");
+  await click("reset-open");
+  el("reset-apply").click();
+  el("reset-apply").click();
+  await settle();
+  check(resets.length === 1 && el("error").textContent && !el("finish-reset").hidden, "Reset retry unavailable");
+  check(el("finish-disconnect").hidden && el("retry").hidden && el("theme-dark").checked, "Unsafe partial reset");
+  await click("finish-reset");
+  check(resets.length === 2 && !el("signin").hidden && !el("two-way").checked && el("login").checked, "Fresh setup defaults");
+  check(el("theme-system").checked && !window.localStorage.getItem("grove.theme"), "Theme survived reset");
 }
 
 async function checkNestedScope() {

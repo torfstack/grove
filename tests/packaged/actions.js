@@ -46,6 +46,16 @@ async function exercisePackage() {
   } else {
     await click("settings-open");
     await click("settings-schedule");
+    if (el("seconds").value === "30") {
+      if (preferencesView.Destination !== "/home/grovefixture/local") throw new Error("Unexpected reset fixture");
+      await click("section-back");
+      await click("account-open");
+      await click("reset-open");
+      await click("reset-apply");
+      await wait(() => visible(el("connect")));
+      document.title = "Grove reset complete";
+      return;
+    }
     await wait(() => visible(el("seconds")) && el("seconds").value === "15");
     el("seconds").value = "30";
     await click("interval-save");

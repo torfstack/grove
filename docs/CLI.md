@@ -143,9 +143,10 @@ Profiles and destinations are exclusively locked. Filesystem leases and shared
 ancestor locks also exclude aliases and nested writers across registry locations.
 A private lock file is retained beside each destination. Overlapping destinations are
 registered in `$XDG_STATE_HOME/grove/destinations` (default
-`~/.local/state/grove/destinations`). Registrations retain profile ownership;
-there is no reset command yet. Keep the profile and registry records together
-rather than deleting them to bypass a conflict.
+`~/.local/state/grove/destinations`). Registrations retain profile ownership.
+The CLI has no reset command. [Reset Grove](DESKTOP.md#reset-grove) releases
+only the reviewed desktop connection’s reservation. Keep the profile and
+registry records together. Never delete them to bypass a conflict.
 
 ## Ignore patterns
 

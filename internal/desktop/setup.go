@@ -34,6 +34,7 @@ type Request struct {
 }
 
 type record struct {
+	ResetKey      string `json:",omitempty"`
 	ShowUnchanged bool
 	MyDriveID     string
 	Generation    string
@@ -68,6 +69,7 @@ type settingsReader interface {
 	settings(context.Context, record) (daemon.Config, bool, error)
 }
 type Status struct {
+	ResetKey        string
 	NeedsDownload   bool
 	ConnectionKey   string
 	OtherConfigured bool
@@ -144,6 +146,9 @@ func (s *Setup) savedRecord() (record, error) {
 	id, idErr := hex.DecodeString(saved.Generation)
 	if saved.Generation != "" && (idErr != nil || len(id) != 16 || !filepath.IsAbs(saved.RegistryDir)) {
 		return record{}, errors.New("invalid desktop connection")
+	}
+	if saved.ResetKey != "" && (!saved.Disconnecting || saved.ResetKey != connectionKey(saved)) {
+		return record{}, errors.New("invalid reset record")
 	}
 	if saved.Version == 0 && saved.Generation != "" && !saved.Prepared && !saved.Complete && !saved.Disconnecting && saved.ProfileDir == "" {
 		return saved, nil
@@ -459,7 +464,11 @@ func (s *Setup) otherConfigured() bool {
 	}
 	peer := Setup{dir: filepath.Join(s.configRoot, sibling)}
 	saved, err := peer.savedRecord()
-	return err != nil || saved.Version != 0 || saved.Generation != ""
+	if err != nil || saved.Version != 0 {
+		return true
+	}
+	_, err = os.Lstat(peer.token(saved))
+	return !errors.Is(err, os.ErrNotExist)
 }
 
 func (s *Setup) Status(ctx context.Context) Status {
@@ -467,6 +476,11 @@ func (s *Setup) Status(ctx context.Context) Status {
 	saved, err := s.readRecord()
 	if err != nil {
 		view.Stage, view.Message = "error", err.Error()
+		return view
+	}
+	if saved.ResetKey != "" {
+		view.Stage, view.ResetKey = "reset", saved.ResetKey
+		view.Message = "Sync stopped. Finish resetting Grove before signing in again."
 		return view
 	}
 	if saved.Disconnecting {

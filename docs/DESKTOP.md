@@ -168,6 +168,33 @@ Switching opens fresh setup. Choose a direction and client, grant Google
 consent and select a new empty destination outside previously registered
 folders. Canceling sign-in after disconnect leaves sync stopped.
 
+### Reset Grove
+
+To repeat first-run setup, choose **Settings → Account → Reset Grove…**.
+Check the email and local folder in the confirmation window. Wait for any
+sync to finish, resolve conflicts and complete recovery first. If you have
+local edits you want in Drive, verify that they uploaded before resetting.
+
+**Reset Grove** stops this connection’s background service and turns off
+start at login. It removes the generated service unit, daemon configuration,
+local Google credential, sync history, activity and folder reservation for
+this connection. Grove returns to sign-in with **Download only** selected
+and restores the app’s **System** theme. If interrupted, choose **Finish
+reset** in the same account window.
+
+Your local and Drive files stay in place. Unsynced edits remain local.
+The OAuth client file, Google grant, other connections and previously
+disconnected profiles stay intact. Grove keeps lock files, a small marker
+that prevents the old profile from running again, and the shared registry.
+To keep history and the folder reservation, use **Disconnect** instead.
+
+Choose an empty folder for the new setup. To reuse the same path, **wait
+until reset finishes**. Move the old folder somewhere safe outside synced
+folders, then create an empty folder at the old path. Keep the old copy
+until you have checked the new download and any local edits.
+
+### Setup files and recovery
+
 Setup stores its configuration and OAuth record under
 `$XDG_CONFIG_HOME/grove/desktop` (default `~/.config/grove/desktop`). The
 first sync profile is under `$XDG_STATE_HOME/grove/profiles/desktop` (default

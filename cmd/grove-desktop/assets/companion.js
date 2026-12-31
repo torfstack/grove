@@ -45,6 +45,7 @@ export function homeStatus(view, nowMs) {
       ? last.pending.downloads + " downloads · " + last.pending.uploads + " uploads pending"
       : "Checking files and changes";
   }
+  if (view.Stage === "reset") return state("Finish resetting Grove", "warning");
   if (view.Stage === "disconnect") return state("Finish disconnecting", "warning", progress, running);
   if (view.Stage === "error") return state("Status unavailable", "warning", progress, running);
   if (view.Stage !== "ready") return state("Setup incomplete", "warning", progress, running);
