@@ -47,6 +47,7 @@ async function exercisePackage() {
     await click("settings-open");
     await click("settings-schedule");
     if (el("seconds").value === "30") {
+      if (preferencesView.Destination !== "/home/grovefixture/local") throw new Error("Unexpected reset fixture");
       await click("section-back");
       await click("account-open");
       await click("reset-open");

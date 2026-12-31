@@ -571,7 +571,7 @@ function reviewReset(account) {
     return resetGrove(account);
   };
   dialog.showModal();
-  dialog.scrollTop = 0;
+  el("reset-body").scrollTop = 0;
 }
 
 el("finish-disconnect").onclick = () => disconnect({}, false);

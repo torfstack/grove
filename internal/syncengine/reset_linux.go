@@ -3,6 +3,7 @@ package syncengine
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -101,7 +102,12 @@ func (l *ResetLease) Retire() (err error) {
 	}
 	l.retired = true
 	if index < 0 {
-		return nil
+		// A previous rename may have succeeded before the directory sync failed.
+		dir, err := os.Open(l.registry)
+		if err != nil {
+			return errors.New("cannot reopen the destination registry")
+		}
+		return errors.Join(dir.Sync(), dir.Close())
 	}
 	r.Entries = slices.Delete(r.Entries, index, index+1)
 	return privatefs.WriteExistingJSON(filepath.Join(l.registry, "registry.json"), r)

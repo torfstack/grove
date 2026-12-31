@@ -49,7 +49,7 @@ func Version() string {
 
 func diagnosticSnapshot(view Status) diagnostics {
 	d := diagnostics{Schema: 1, Version: Version(), GoVersion: "unknown", Platform: runtime.GOOS + "/" + runtime.GOARCH,
-		Stage:   known(view.Stage, "setup", "ready", "error", "pending", "service", "disconnect"),
+		Stage:   known(view.Stage, "setup", "ready", "error", "pending", "service", "disconnect", "reset"),
 		Service: known(view.Service, "active", "inactive", "failed", "activating", "deactivating"),
 		Owner:   known(view.Sync.Owner, "active", "inactive"), TwoWay: view.TwoWay, Paused: view.Paused}
 	if regexp.MustCompile(`^go[0-9]+\.[0-9]+(\.[0-9]+)?$`).MatchString(runtime.Version()) {

@@ -226,10 +226,15 @@ func (m *Systemd) verifyStopped(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	unit, err := m.properties(ctx)
-	if err != nil || !m.matches(unit) || unit["UnitFileState"] != "disabled" || unit["MainPID"] != "0" || (unit["ActiveState"] != "inactive" && unit["ActiveState"] != "failed") {
+	if err != nil || !m.stopped(unit) {
 		return errors.New("cannot verify sync stopped and login disabled")
 	}
 	return nil
+}
+
+func (m *Systemd) stopped(unit map[string]string) bool {
+	return m.matches(unit) && unit["UnitFileState"] == "disabled" && unit["MainPID"] == "0" &&
+		(unit["ActiveState"] == "inactive" || unit["ActiveState"] == "failed")
 }
 
 func removeAccountFile(path string) error {

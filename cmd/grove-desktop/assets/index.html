@@ -169,9 +169,11 @@
       </div>
       <dialog id="reset-review" aria-labelledby="reset-title" aria-describedby="reset-impact">
         <h2 id="reset-title">Reset Grove for this account?</h2>
-        <dl id="reset-details"></dl>
-        <p id="reset-impact">Grove will stop sync, turn off start at login and remove this connection’s saved sign-in, settings and sync history. The app theme will return to System.</p>
-        <p><strong>Your local and Drive files stay in place.</strong> Unsynced edits will stay local. You can reuse this folder after moving its contents somewhere safe.</p>
+        <div id="reset-body" tabindex="0">
+          <dl id="reset-details"></dl>
+          <p id="reset-impact">Grove will stop sync and login startup, clear this account’s saved sign-in, settings and history, and restore the System theme.</p>
+          <p><strong>Local and Drive files stay in place.</strong> Unsynced edits stay local. Setup requires an empty folder.</p>
+        </div>
         <div class="row">
           <button id="reset-cancel" autofocus>Cancel</button>
           <button id="reset-apply">Reset Grove</button>

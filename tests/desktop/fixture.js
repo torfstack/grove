@@ -748,6 +748,8 @@ async function checkReset() {
   check(dialog.open && document.activeElement === el("reset-cancel"), "Reset needs a safe default");
   check(dialog.textContent.includes(view.Destination) && dialog.textContent.includes("test@example.invalid"), "Missing reset identity");
   check(dialog.scrollWidth <= dialog.clientWidth, "Reset review overflow");
+  checkInViewport("reset-cancel");
+  checkInViewport("reset-apply");
   await click("reset-cancel");
   check(!dialog.open && !resets.length && el("theme-dark").checked, "Cancel changed the account");
   await click("reset-open");

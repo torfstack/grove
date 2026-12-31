@@ -99,8 +99,11 @@ label { margin-block: .25rem; }
   max-height: calc(100% - 2rem);
 }
 #reset-review::backdrop { background: rgb(10 25 16 / 48%); }
-#reset-title { margin-top: 0; font-size: 1.25rem; }
-#reset-review dl { background: var(--canvas); padding: .75rem; }
+#reset-review[open] { display: flex; flex-direction: column; gap: .9rem; }
+#reset-title { margin: 0; font-size: 1.25rem; }
+#reset-body { overflow: auto; }
+#reset-body p { margin: .85rem 0 0; }
+#reset-review dl { background: var(--canvas); padding: .75rem; margin: 0; }
 #reset-review .row { justify-content: flex-end; }
 #reset-apply { color: white; background: #a32a25; border-color: transparent; font-weight: 600; }
 #reset-apply:hover { background: #86201d; }

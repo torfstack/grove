@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -165,11 +166,73 @@ func TestResetResume(t *testing.T) {
 	if v.Stage != "reset" || v.ResetKey != a.ConnectionKey || f.Disconnect(f.ctx, Account{}, true) == nil || f.Retry(f.ctx) == nil || f.SignIn(f.ctx, f.clientPath, false) == nil {
 		t.Fatal("unsafe interrupted reset")
 	}
+	if err := os.Rename(a.Destination, a.Destination+".kept"); err != nil {
+		t.Fatal(err)
+	}
+	replacement := profileOptions(f.saved, filepath.Join(f.dir, "another-token"))
+	replacement.ProfileDir = filepath.Join(f.dir, "another-profile")
+	if err := f.engine.PrepareDownload(f.ctx, replacement); err != nil {
+		t.Fatal(err)
+	}
 	m.command = cmd
 	if err := f.Reset(f.ctx, Account{ConnectionKey: v.ResetKey}, true); err != nil {
 		t.Fatal(err)
 	}
 	if f.Status(f.ctx).Stage != "setup" {
 		t.Fatal("did not return to first run")
+	}
+	binding := syncengine.Binding{LocalDir: replacement.LocalDir, RemoteRoot: replacement.RemoteRoot, TokenFile: replacement.TokenFile}
+	if !syncengine.HasRegisteredBinding(replacement.ProfileDir, f.saved.RegistryDir, binding) {
+		t.Fatal("retry removed the new owner's reservation")
+	}
+}
+
+func TestResetRegistryContention(t *testing.T) {
+	f, a := resetFixture(t)
+	lock, err := privatefs.AcquireLease(filepath.Join(f.saved.RegistryDir, "registry.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = f.Reset(f.ctx, a, true)
+	if closeErr := lock.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if !errors.Is(err, privatefs.ErrLocked) || f.Status(f.ctx).Stage != "reset" {
+		t.Fatalf("lost interrupted reset: %v", err)
+	}
+	binding := syncengine.Binding{LocalDir: a.Destination, RemoteRoot: f.saved.Request.RootID, TokenFile: f.token(f.saved)}
+	if !syncengine.HasRegisteredBinding(f.saved.ProfileDir, f.saved.RegistryDir, binding) {
+		t.Fatal("released a live profile")
+	}
+	if err := f.Reset(f.ctx, Account{ConnectionKey: "wrong"}, true); err == nil {
+		t.Fatal("stale confirmation resumed a different reset")
+	}
+	if err := f.Reset(f.ctx, Account{ConnectionKey: a.ConnectionKey}, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestResetFailedUnit(t *testing.T) {
+	f, a := resetFixture(t)
+	f.active = false
+	m := f.managerFixture
+	command := m.command
+	failed := true
+	m.command = func(ctx context.Context, action string, args ...string) ([]byte, error) {
+		if action == "reset-failed" {
+			if len(args) != 1 || args[0] != filepath.Base(m.unitPath) || f.enabled {
+				t.Fatal("wrong failed unit")
+			}
+			failed = false
+			return nil, nil
+		}
+		out, err := command(ctx, action, args...)
+		if action == "show" && failed {
+			out = bytes.ReplaceAll(out, []byte("ActiveState=inactive"), []byte("ActiveState=failed"))
+		}
+		return out, err
+	}
+	if err := f.Reset(f.ctx, a, true); err != nil || failed {
+		t.Fatal("failed service was not cleared", err)
 	}
 }
