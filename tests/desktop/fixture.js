@@ -168,6 +168,11 @@ async function checkRecentChanges() {
   poll();
   await settle();
   check(document.activeElement === disclosure && disclosure.parentElement.open, "Preview focus and disclosure on refresh");
+  activityResponse = () => rows.slice(2);
+  poll();
+  await settle();
+  check(!list.contains(disclosure) && document.activeElement === el("recent-view-all"),
+    "Focus moved to View all after the preview row was replaced");
   await click("recent-view-all");
   check(!el("activity").hidden, "View all opens Activity");
   await click("status-open");

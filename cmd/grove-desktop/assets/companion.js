@@ -139,7 +139,7 @@ function recentItem(row) {
   return item;
 }
 
-export function renderRecent(list, rows, nowMs) {
+export function renderRecent(list, rows, nowMs, focusFallback) {
   const retained = Array.from(list.children);
   const focused = document.activeElement;
   const hadFocus = list.contains(focused);
@@ -154,5 +154,8 @@ export function renderRecent(list, rows, nowMs) {
     if (list.children[index] !== item) list.insertBefore(item, list.children[index] ?? null);
   });
   for (const item of retained) item.remove();
-  if (hadFocus && list.contains(focused) && document.activeElement !== focused) focused.focus({preventScroll: true});
+  if (hadFocus && document.activeElement !== focused) {
+    const target = list.contains(focused) ? focused : focusFallback;
+    target.focus({preventScroll: true});
+  }
 }

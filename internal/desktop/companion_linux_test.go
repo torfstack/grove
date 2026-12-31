@@ -132,10 +132,19 @@ func TestActivityForConnection(t *testing.T) {
 				current.Complete = false
 				current.Disconnecting = true
 			case "replaced":
-				current.Generation += "-replacement"
+				current.Generation = "0123456789abcdef0123456789abcdef"
 			}
 			if err := privatefs.WriteJSON(f.recordPath(), current); err != nil {
 				t.Fatal(err)
+			}
+			if name == "replaced" {
+				replacementKey := connectionKey(current)
+				if replacementKey == key {
+					t.Fatal("replacement did not change the connection key")
+				}
+				if _, err := f.ActivityForConnection(replacementKey); err != nil {
+					t.Fatal("replacement key rejected:", err)
+				}
 			}
 			if rows, err := f.ActivityForConnection(request); err == nil || len(rows) != 0 {
 				t.Fatal("returned activity for an invalid connection")

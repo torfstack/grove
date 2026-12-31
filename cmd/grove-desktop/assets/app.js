@@ -725,7 +725,7 @@ async function refreshRecent(revisionAtRequest, connectionKey) {
     const rows = await call("Activity", connectionKey);
     if (!current()) return;
     const visible = visibleActivity(rows ?? [], el("show-unchanged").checked).slice(0, 3);
-    renderRecent(el("recent-list"), visible, Date.now());
+    renderRecent(el("recent-list"), visible, Date.now(), el("recent-view-all"));
     recentMessage(visible.length ? "" : rows?.length
       ? "Only unchanged files were checked." : "No recorded file activity yet.");
   } catch {
