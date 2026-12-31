@@ -2,6 +2,11 @@
 
 ## Linux Companion
 
+[Issue #173](https://github.com/torfstack/grove/issues/173) keeps Settings
+in place while saving. A live region announces pending saves immediately.
+The header displays **Saving…** after 300 ms. Sign-in guidance and errors
+retain their full messages.
+
 [Issue #171](https://github.com/torfstack/grove/issues/171) disables WebKit's
 smooth scrolling in the GTK window and reuses unchanged Activity rows during
 polls. Native input handling and Wails' GPU settings stay in place. In an

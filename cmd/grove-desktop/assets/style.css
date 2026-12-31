@@ -83,6 +83,10 @@ body:has(#status[data-syncing="true"]:not([hidden])) .sync-mark { display: block
   to { transform: translateX(4px); }
 }
 nav { gap: .25rem; }
+#save-status { color: var(--muted); font-size: .85rem; opacity: 0; }
+#save-status:not(:empty) { margin-right: .55rem; }
+#save-status.visible { opacity: 1; }
+#settings button[data-saving] { opacity: 1; }
 nav button { gap: .4rem; padding: .55rem .7rem; font-size: .93rem; font-weight: 550; color: var(--muted); }
 nav svg, #open-folder svg, #controls svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 main { padding: 24px 0 36px; }

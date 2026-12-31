@@ -748,12 +748,21 @@ async function refreshSettings(view) {
 }
 
 function saveSetting(view, Action, fields = {}, validate) {
-  const progress = Action === "two-way" ? "Checking access… Complete any Google sign-in prompt." : "Applying change…";
+  const progress = Action === "two-way" ? "Checking access… Complete any Google sign-in prompt." : "";
   return action(progress, async () => {
     const focused = document.activeElement;
     const section = preferencesSection;
     const controls = el("settings").querySelectorAll("button:enabled, input:enabled, select:enabled, textarea:enabled");
-    for (const control of controls) control.disabled = true;
+    const saving = el("save-status");
+    let timer;
+    if (!progress) {
+      saving.textContent = "Saving…";
+      timer = window.setTimeout(() => saving.classList.add("visible"), 300);
+    }
+    for (const control of controls) {
+      if (!progress) control.dataset.saving = "";
+      control.disabled = true;
+    }
     try {
       await verifySettings(view);
       if (validate) await validate();
@@ -762,7 +771,13 @@ function saveSetting(view, Action, fields = {}, validate) {
       try {
         await refreshSettings(view);
       } finally {
-        for (const control of controls) control.disabled = false;
+        window.clearTimeout(timer);
+        saving.classList.remove("visible");
+        saving.textContent = "";
+        for (const control of controls) {
+          delete control.dataset.saving;
+          control.disabled = false;
+        }
         if (!el("settings").hidden) {
           loadSettingsValues(preferencesView);
           updateSettingsAccess(preferencesView);

@@ -568,10 +568,31 @@ export async function checkDesktop() {
   check(files() === "new.txt,conflict.txt", "Default activity must retain uploads and conflict skips");
   checkConflictHighlight(el("activity-list").lastElementChild, el("activity-list").firstElementChild);
   check(el("activity-info").textContent.includes("2 of 2"), "Hidden checks counted");
+  view.OtherConfigured = true;
   await openSettings("settings-activity");
   check(!el("show-unchanged").checked, "Routine checks enabled by default");
-  await click("show-unchanged");
+  const toggle = el("show-unchanged");
+  const top = toggle.getBoundingClientRect().top;
+  delayed = new Promise(resolve => { release = resolve; });
+  toggle.focus();
+  toggle.click();
+  check(toggle.disabled && toggle.getBoundingClientRect().top === top, "Saving moved the setting");
+  const saving = el("save-status");
+  const visible = () => window.getComputedStyle(saving).opacity === "1";
+  check(saving.getAttribute("role") === "status" && saving.textContent && !visible(), "Quick save flashed");
+  await new Promise(resolve => setTimeout(resolve, 350));
+  check(visible() && saving.textContent === "Saving…" && toggle.getBoundingClientRect().top === top,
+    "Slow save needs feedback without a layout shift");
+  checkInViewport("save-status");
+  check(!el("account-label").hidden && document.documentElement.scrollWidth <= innerWidth,
+    "Save feedback overflowed the two-account header");
+  delayed = undefined;
+  release(structuredClone(view));
+  await settle();
+  check(!saving.textContent && !toggle.disabled && document.activeElement === toggle &&
+    toggle.getBoundingClientRect().top === top, "Save completion moved the control or left pending feedback");
   check(view.ShowUnchanged, "Missing saved preference");
+  view.OtherConfigured = false;
   await home();
   check(el("recent-list").textContent.includes("metadata.txt") &&
     el("recent-list").textContent.includes("same.txt"), "Opted-in checks missing from preview");
@@ -605,8 +626,15 @@ export async function checkDesktop() {
   check(change.Action === "interval" && change.Seconds === 317, "Custom interval seconds");
   await openSettings("settings-schedule");
   check(!el("watch-settings").hidden, "Missing two-way watch settings");
+  el("watch-toggle").scrollIntoView({block: "center"});
+  const watchTop = el("watch-toggle").getBoundingClientRect().top;
+  const scroll = window.scrollY;
   await click("watch-toggle");
   check(change.Action === "watch-on", "Enable watching");
+  check(window.scrollY === scroll && el("watch-toggle").getBoundingClientRect().top === watchTop,
+    "Quick save shifted the schedule page");
+  await new Promise(resolve => setTimeout(resolve, 350));
+  check(!visible() && !saving.textContent, "Quick save left a delayed indicator");
   view.WatchLocal = true;
   await openSettings("settings-schedule");
   await click("watch-toggle");
@@ -962,10 +990,11 @@ async function checkSettingsDrafts() {
   check(changes.length === 0, "Edited preview applied during verification");
   rejectChange = true;
   el("show-unchanged").click();
-  check(el("show-unchanged").disabled && el("progress").textContent, "No pending feedback");
+  check(el("show-unchanged").disabled && el("save-status").textContent, "No pending feedback");
   await settle();
   rejectChange = false;
-  check(!el("show-unchanged").checked && el("error").textContent, "Rejected preference stayed enabled");
+  check(!el("show-unchanged").checked && el("error").textContent && !el("save-status").textContent,
+    "Rejected preference stayed enabled or pending");
   await click("ignore-open");
   await click("ignore-preview");
   el("ignore-save").focus();
