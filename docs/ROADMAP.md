@@ -1,8 +1,10 @@
 # Roadmap
 
-The proposed [Companion roadmap](spec/000058-companion-design.md#proposed-delivery-order-and-acceptance)
-starts with the everyday window and settings, then review and tray controls,
-onboarding and disk limits, file explanations and opt-in shared downloads.
+The [Companion direction](decisions/0062-companion.md) starts with
+[the everyday window and settings](implementation-plans/000058-companion-plan.md).
+[Proposed later phases](spec/000058-companion-design.md#proposed-delivery-order-and-acceptance)
+cover review and tray controls, onboarding and disk limits, file explanations
+and opt-in shared downloads.
 
 [GROV-149](https://torfstack.atlassian.net/browse/GROV-149) extends [local watching](decisions/0060-desktop-watching.md) to Linux desktop two-way accounts.
 

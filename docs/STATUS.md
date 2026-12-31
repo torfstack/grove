@@ -1,11 +1,13 @@
 # Project status
 
-## Companion design proposal
+## Companion design and planning
 
-[Spec 58](spec/000058-companion-design.md) proposes a compact single-account
-desktop, settings, recovery, tray, onboarding and optional shared downloads.
-The browser studies used simulated data. The proposal awaits review and
-does not change the shipped desktop or sync engine.
+The [Companion direction](decisions/0062-companion.md) is approved.
+The [Phase 1 plan](implementation-plans/000058-companion-plan.md) covers
+the everyday window and settings. Implementation has not started.
+The existing `mise run test-ui` baseline passed at 420 and 760 pixels,
+including dark mode with reduced motion at 760. Browser studies used
+simulated data. Native Companion behavior remains untested.
 
 ## Automatic restart after development builds
 

@@ -1,8 +1,10 @@
 # Grove Companion for Linux
 
-Proposed for review. The chosen direction is a compact Companion optimized
-for one account. The screens, defaults and delivery order below are proposals.
-They describe intended behavior beyond the current [Linux app](../DESKTOP.md).
+Design direction approved on 2026-12-31. The compact Companion prioritizes
+one account. See [the decision](../decisions/0062-companion.md) and
+[Phase 1 plan](../implementation-plans/000058-companion-plan.md).
+Later phases and trial limits remain proposals. See the [Linux guide](../DESKTOP.md)
+for features available today.
 
 ## Approaches
 
