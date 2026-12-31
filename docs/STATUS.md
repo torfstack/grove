@@ -1,5 +1,12 @@
 # Project status
 
+## Companion design proposal
+
+[Spec 58](spec/000058-companion-design.md) proposes a compact single-account
+desktop, settings, recovery, tray, onboarding and optional shared downloads.
+The browser studies used simulated data. The proposal awaits review and
+does not change the shipped desktop or sync engine.
+
 ## Automatic restart after development builds
 
 [Issue #161](https://github.com/torfstack/grove/issues/161) adds [automatic daemon replacement](decisions/0061-development-daemon-restart.md) for native Linux development builds. A disposable systemd test verifies a new daemon session and continued sync with the same schedule. Offline tests cover contention across both accounts, paused settings, stopped and unrelated services, and restart failures.

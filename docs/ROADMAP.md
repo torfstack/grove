@@ -1,5 +1,9 @@
 # Roadmap
 
+The proposed [Companion roadmap](spec/000058-companion-design.md#proposed-delivery-order-and-acceptance)
+starts with the everyday window and settings, then review and tray controls,
+onboarding and disk limits, file explanations and opt-in shared downloads.
+
 [GROV-149](https://torfstack.atlassian.net/browse/GROV-149) extends [local watching](decisions/0060-desktop-watching.md) to Linux desktop two-way accounts.
 
 [GROV-139](https://torfstack.atlassian.net/browse/GROV-139) prioritizes installation, desktop onboarding, screenshots, graphical file manager acceptance and signed update rehearsals. Public distribution awaits the [publisher decisions](decisions/0043-release-readiness.md#owner-decisions-before-distribution).
