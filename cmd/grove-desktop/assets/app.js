@@ -1038,14 +1038,20 @@ function renderActivity() {
   const visible = visibleActivity(activityRows, el("show-unchanged").checked);
   const matches = visible.filter(row =>
     (!outcome || row.outcome === outcome) && (!direction || row.direction === direction));
-  el("activity-info").textContent = !activityRows.length ? "No recorded file activity yet."
+  const info = el("activity-info");
+  const message = !activityRows.length ? "No recorded file activity yet."
     : !visible.length ? "Routine file checks are hidden. Show them in Settings → Activity and exclusions."
     : !matches.length ? "No matching activity."
     : "Showing " + matches.length + " of " + visible.length + " recent entries, newest first.";
+  if (info.textContent !== message) info.textContent = message;
   const list = el("activity-list");
-  list.replaceChildren();
-  for (const row of matches) {
+  while (list.children.length > matches.length) list.lastElementChild.remove();
+  for (const [index, row] of matches.entries()) {
+    const previous = list.children[index];
+    const key = JSON.stringify(row);
+    if (previous?.dataset.activity === key) continue;
     const item = document.createElement("li");
+    item.dataset.activity = key;
     if (row.reason) item.dataset.reason = row.reason;
     const file = document.createElement("strong");
     file.textContent = row.path;
@@ -1061,7 +1067,8 @@ function renderActivity() {
       note.textContent = activityReasons[row.reason];
       item.append(note);
     }
-    list.append(item);
+    if (previous) previous.replaceWith(item);
+    else list.append(item);
   }
 }
 

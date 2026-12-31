@@ -2,6 +2,15 @@
 
 ## Linux Companion
 
+[Issue #171](https://github.com/torfstack/grove/issues/171) disables WebKit's
+smooth scrolling in the GTK window and reuses unchanged Activity rows during
+polls. Native input handling and Wails' GPU settings stay in place. In an
+isolated Xvfb comparison using Grove's Wails window, synthetic rows and
+WebKitGTK 2.54.6, three bursts of ten wheel ticks each moved 670 px per
+burst. The final scroll event followed the last wheel event by 206–208 ms
+before the change and 0 ms after it (rounded to milliseconds). This measures
+event timing under X11. Physical display latency on Wayland remains unmeasured.
+
 [Issue #167](https://github.com/torfstack/grove/issues/167) adds
 [Reset Grove](DESKTOP.md#reset-grove) under **Settings → Account**.
 The [reset procedure](decisions/0063-desktop-reset.md) releases only
