@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/torfstack/grove/internal/auth"
 	"github.com/torfstack/grove/internal/browser"
@@ -119,12 +120,43 @@ func (d *Desktop) Conflicts(ctx context.Context) ([]desktop.ConflictReview, erro
 func (d *Desktop) Activity() ([]syncengine.Activity, error) { return d.setup.Activity() }
 
 func (d *Desktop) OpenFolder(ctx context.Context, key string) error {
-	return d.setup.OpenFolder(ctx, key, launchFolder)
+	var cmd *exec.Cmd
+	err := d.setup.OpenFolder(ctx, key, func(ctx context.Context, path string) (err error) {
+		cmd, err = launchFolder(ctx, path)
+		return err
+	})
+	if cmd == nil {
+		return err
+	}
+	return errors.Join(err, awaitFolderLaunch(cmd))
 }
 
-func launchFolder(ctx context.Context, path string) error {
-	if err := exec.CommandContext(ctx, "xdg-open", path).Run(); err != nil {
-		return errors.New("cannot open the local sync folder")
+var errOpenFolder = errors.New("cannot open the local sync folder")
+
+func launchFolder(ctx context.Context, path string) (*exec.Cmd, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), "xdg-open", path)
+	if err := cmd.Start(); err != nil {
+		return nil, errOpenFolder
+	}
+	return cmd, nil
+}
+
+func awaitFolderLaunch(cmd *exec.Cmd) error {
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+
+	// xdg-open can run the file manager in the foreground.
+	timer := time.NewTimer(250 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		if err != nil {
+			return errOpenFolder
+		}
+	case <-timer.C:
 	}
 	return nil
 }
