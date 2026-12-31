@@ -2,8 +2,10 @@ package desktop
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -66,6 +68,9 @@ type settingsReader interface {
 	settings(context.Context, record) (daemon.Config, bool, error)
 }
 type Status struct {
+	NeedsDownload   bool
+	ConnectionKey   string
+	OtherConfigured bool
 	ShowUnchanged   bool
 	AccountNumber   int
 	HasGoogleClient bool
@@ -440,16 +445,25 @@ func (s *Setup) canEdit(saved record) bool {
 	return errors.Is(err, os.ErrNotExist)
 }
 
-func (s *Setup) Activity() ([]syncengine.Activity, error) {
-	saved, err := s.readRecord()
-	if err != nil || !saved.Prepared {
-		return nil, errors.New("desktop profile unavailable")
+func connectionKey(saved record) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(saved.ProfileDir+"\x00"+saved.Generation+"\x00"+saved.Request.Destination+"\x00"+saved.Request.RootID)))
+}
+
+func (s *Setup) otherConfigured() bool {
+	if s.configRoot == "" {
+		return false
 	}
-	return syncengine.RecentActivity(saved.ProfileDir)
+	sibling := "desktop2"
+	if s.instance == "desktop2" {
+		sibling = "desktop"
+	}
+	peer := Setup{dir: filepath.Join(s.configRoot, sibling)}
+	saved, err := peer.savedRecord()
+	return err != nil || saved.Version != 0 || saved.Generation != ""
 }
 
 func (s *Setup) Status(ctx context.Context) Status {
-	view := Status{Stage: "setup"}
+	view := Status{Stage: "setup", OtherConfigured: s.otherConfigured()}
 	saved, err := s.readRecord()
 	if err != nil {
 		view.Stage, view.Message = "error", err.Error()
@@ -467,13 +481,15 @@ func (s *Setup) Status(ctx context.Context) Status {
 		view.TwoWay = view.SignedIn && slices.Contains(token.Scopes, scope)
 		return view
 	}
+	if saved.Prepared {
+		view.ConnectionKey = connectionKey(saved)
+	}
 	view.ShowUnchanged = saved.ShowUnchanged
 	if m, ok := s.manager.(settingsReader); ok && saved.Complete {
 		cfg, login, err := m.settings(ctx, saved)
 		if err != nil {
 			view.Stage = "error"
 			view.Destination = saved.Request.Destination
-			view.TwoWay = saved.Request.TwoWay
 			view.Sync, _ = daemon.Inspect(ctx, saved.ProfileDir, s.engine)
 			view.Message = err.Error()
 			return view
@@ -512,6 +528,7 @@ func (s *Setup) readServiceStatus(ctx context.Context, saved record, view *Statu
 		view.Message = "Profile status unavailable. Check the user service and Grove recovery status."
 	}
 	if profile := view.Sync.Profile; profile != nil {
+		view.NeedsDownload = profile.NeedsDownload
 		view.RecoveryPath = profile.RecoveryPath
 		view.ConflictPaths = profile.ConflictPaths
 	}

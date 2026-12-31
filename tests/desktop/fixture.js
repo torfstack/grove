@@ -1,12 +1,14 @@
 const el = id => document.getElementById(id);
 const view = {
+  AccountNumber: 1, OtherConfigured: false, ConnectionKey: "fixture-connection",
   Stage: "ready", Service: "active", TwoWay: true, AtLogin: true,
   Destination: "/home/test/" + "folder".repeat(36),
   IntervalSeconds: 300, Limits: {UploadKiB: 0, DownloadKiB: 256},
   Sync: {
-    owner: "active", profile: {population_complete: true},
+    owner: "active", profile_state: "available", profile: {population_complete: true},
     last_recorded: {
       phase: "waiting", outcome: "completed", attempt_finished_at: "2026-01-02T12:00:00Z",
+      next_attempt_at: "2026-01-02T12:05:00Z",
       counts: {downloaded: 4, uploaded: 2, updated: 3},
     },
   },
@@ -14,16 +16,30 @@ const view = {
 const preview = new window.URLSearchParams(window.location.search).get("preview");
 if (preview) {
   view.Destination = "/home/alex/Drive";
-  view.Sync.last_recorded.next_attempt_at = "2026-01-02T12:05:00Z";
+  Date.now = () => Date.parse("2026-01-02T12:02:00Z");
   if (preview === "signin") {
     view.Stage = "setup";
     view.HasGoogleClient = true;
   }
 }
 let change;
+const changes = [];
+let rejectChange = false;
+let failAfterUpgrade = false;
+let folderView = {Revision: "1", All: false, Selected: ["a"], Folders: [{ID: "a", Path: "First"}, {ID: "b", Path: "Second"}]};
+const openRequests = [];
+let otherAccountRequests = 0;
+let identityRequests = 0;
 let signIn;
 let pendingSignIn = false;
 let delayed;
+const sampleTransfers = () => [
+  {direction: "upload", path: "Proposal.pdf"},
+  {direction: "download", path: "Budget.ods"},
+  {direction: "download", path: "Coast.jpg"},
+].map((row, i) => ({...row, outcome: "completed", time: new Date(Date.now() - (i + 2) * 60000).toISOString()}));
+let activityResponse = preview ? sampleTransfers : undefined;
+const activityRequests = [];
 let poll;
 window.setInterval = callback => { poll = callback; };
 export const Call = {
@@ -37,9 +53,15 @@ export const Call = {
         attempt.cancel = () => cancel(new Error("Canceled"));
         return attempt;
       }
-      case "main.Desktop.Status": return delayed || structuredClone(view);
+      case "main.Desktop.Status":
+        if (failAfterUpgrade && view.TwoWay) throw new Error("Status unavailable");
+        return delayed || structuredClone(view);
+      case "main.Desktop.OpenFolder": openRequests.push(request); return;
+      case "main.Desktop.OpenOtherAccount": otherAccountRequests++; return;
       case "main.Desktop.ExportDiagnostics": return "/private/grove-diagnostics.json";
-      case "main.Desktop.Activity": return [
+      case "main.Desktop.Activity":
+        activityRequests.push(request);
+        return activityResponse ? activityResponse() : [
         {time: "2026-01-02T12:00:00Z", direction: "sync", outcome: "skipped", reason: "unchanged", path: "same.txt"},
         {time: "2026-01-02T11:59:00Z", direction: "upload", outcome: "completed", path: "new.txt"},
         {time: "2026-01-02T11:58:00Z", direction: "sync", outcome: "skipped", reason: "metadata", path: "metadata.txt"},
@@ -48,12 +70,21 @@ export const Call = {
         view.Service = "active";
         view.Sync.owner = "active";
         return;
+      case "main.Desktop.Folders": return structuredClone(folderView);
+      case "main.Desktop.Ignore": return {Rules: request ?? "", Revision: 1, Paths: ["example"]};
       case "main.Desktop.Change":
-        change = request;
-        if (request.Action === "show-unchanged") view.ShowUnchanged = true;
-        if (request.Action === "hide-unchanged") view.ShowUnchanged = false;
+        changes.push({key: request, change: chooseFile});
+        check(request && request === view.ConnectionKey, "Wrong change connection");
+        if (rejectChange) throw new Error("Cannot save");
+        change = chooseFile;
+        if (change.Action === "two-way") view.TwoWay = true;
+        if (change.Action === "login-off") view.AtLogin = false;
+        if (change.Action === "show-unchanged") view.ShowUnchanged = true;
+        if (change.Action === "hide-unchanged") view.ShowUnchanged = false;
         return;
-      case "main.Desktop.Account": return {Email: "test@example.invalid", Destination: view.Destination};
+      case "main.Desktop.Account":
+        identityRequests++;
+        return {Email: "test@example.invalid", Destination: view.Destination};
       case "main.Desktop.Conflicts": return [{
         LocalAllowed: true,
         Detail: {id: "item", path: "test.txt", candidates: [{side: "local", size: 12, ordinal: 0}]},
@@ -75,14 +106,361 @@ async function click(id) {
   check(!el("error").textContent, el("error").textContent);
 }
 
+async function home() {
+  if (!el("section-back").hidden && !el("section-back").closest("[hidden]")) await click("section-back");
+  if (!el("settings-back").hidden && !el("settings-back").closest("[hidden]")) {
+    await click("settings-back");
+  } else if (!el("status-open").hidden && !el("status-open").closest("[hidden]")) {
+    await click("status-open");
+  } else {
+    window.dispatchEvent(new Event("grove-status"));
+    await settle();
+    check(!el("error").textContent, el("error").textContent);
+  }
+}
+
+async function openSettings(section) {
+  if (el("status").hidden) await home();
+  await click("settings-open");
+  if (section) await click(section);
+}
+
+async function openActivity() {
+  if (el("status").hidden) await home();
+  await click("recent-view-all");
+}
+
+async function checkHomeStatus() {
+  const {homeStatus} = await import("/cmd/grove-desktop/assets/companion.js");
+  const now = Date.parse("2026-01-02T12:02:00Z");
+  const healthy = structuredClone(view);
+  const stopped = {...healthy, Service: "inactive"};
+  const unverified = {...healthy, Sync: {...healthy.Sync, owner: "unknown"}};
+  const recovering = structuredClone(healthy);
+  Object.assign(recovering.Sync.profile, {recovery_pending: true, conflict_count: 1});
+  check(homeStatus(healthy, now).headline === "Synced 2 min ago", "completed attempt");
+  check(homeStatus(stopped, now).headline === "Service stopped", "old success");
+  check(!homeStatus(unverified, now).headline.startsWith("Synced"), "unknown owner");
+  check(homeStatus(recovering, now).headline === "Recovery pending", "conflict also present");
+  check(homeStatus(healthy, now).summary === "Next check in 3 min", "next check");
+  check(!homeStatus(healthy, now + 180001).headline.startsWith("Synced"), "overdue next check");
+  check(!homeStatus(healthy, now - 180000).headline.startsWith("Synced"), "future attempt");
+  check(!homeStatus({...healthy, Queued: true}, now).headline.startsWith("Synced"), "queued attempt");
+  check(!homeStatus({...healthy, Message: "Unavailable"}, now).headline.startsWith("Synced"), "status error");
+  healthy.Sync.profile_state = "busy";
+  check(!homeStatus(healthy, now).headline.startsWith("Synced"), "unverified profile");
+  healthy.Sync.profile_state = "available";
+  healthy.Sync.last_recorded.remote_outcome = "failed";
+  check(homeStatus(healthy, now).headline === "Drive check failed", "failed remote check");
+  healthy.Sync.last_recorded.remote_outcome = "completed";
+  healthy.Sync.last_recorded.attempt_finished_at = "invalid";
+  check(!homeStatus(healthy, now).headline.startsWith("Synced"), "invalid attempt");
+}
+
+function checkInViewport(id) {
+  const {top, bottom} = el(id).getBoundingClientRect();
+  check(top >= 0 && bottom > top && bottom <= window.innerHeight, id + " outside initial viewport");
+}
+
+async function checkFolderAction() {
+  check(el("account-label").hidden, "Single account label visible");
+  check(el("folder-path").title === view.Destination, "Missing full folder path");
+  check(el("folder-direction").textContent === "Two-way", "Missing sync direction");
+  checkInViewport("open-folder");
+  await click("open-folder");
+  check(openRequests.length === 1 && openRequests[0] === view.ConnectionKey, "Wrong folder connection");
+  view.OtherConfigured = true;
+  view.AccountNumber = 2;
+  await home();
+  check(!el("account-label").hidden && el("account-label").textContent === "Account 2", "Missing header identity");
+  check(el("account-open").closest("section").id === "settings", "Other account action outside Settings");
+  await openSettings();
+  check(identityRequests === 0, "Settings summary loaded account identity");
+  await click("account-open");
+  check(identityRequests === 1, "Account row did not load identity");
+  check(document.activeElement === el("account").querySelector("h1"), "Account heading focus");
+  check(el("other-account").textContent === "Open account 1", "Wrong account switch");
+  await click("other-account");
+  check(otherAccountRequests === 1, "Other account action did not dispatch");
+  await click("section-back");
+  check(document.activeElement === el("account-open"), "Account row did not regain focus");
+  view.AccountNumber = 1;
+  await home();
+  await openSettings("account-open");
+  check(el("other-account").textContent === "Open account 2", "Wrong account switch from account 1");
+  await click("other-account");
+  check(otherAccountRequests === 2, "Second account action did not dispatch");
+  view.OtherConfigured = false;
+  view.AccountNumber = 1;
+  await home();
+}
+
+async function checkRecentChanges() {
+  const {visibleActivity} = await import("/cmd/grove-desktop/assets/companion.js");
+  const time = new Date(Date.now() - 120000).toISOString();
+  const rows = [
+    {direction: "sync", outcome: "skipped", reason: "unchanged", path: "same.txt"},
+    {direction: "sync", outcome: "skipped", reason: "metadata", path: "metadata.txt"},
+    {direction: "upload", outcome: "failed", reason: "permission", path: "report.pdf"},
+    {direction: "download", outcome: "completed", path: "images/<photo>.png"},
+    {direction: "upload", outcome: "completed", path: "extra.docx"},
+  ].map(row => ({...row, time}));
+  check(typeof visibleActivity === "function", "Missing activity filtering helper");
+  const recent = visibleActivity(rows, false).slice(0, 3);
+  check(recent.length === 3 && recent[0].path === "metadata.txt", "Filter unchanged checks before limiting rows");
+  activityResponse = () => rows;
+  await home();
+  const list = el("recent-list");
+  check(list.children.length === 3 && list.firstElementChild.textContent.includes("metadata.txt"), "Recent preview order");
+  check(list.textContent.includes("2 min ago") && list.textContent.includes("<photo>.png") &&
+    !list.querySelector("photo"), "Preview uses relative time and literal paths");
+  const disclosure = list.querySelector("summary");
+  disclosure.focus();
+  disclosure.click();
+  poll();
+  await settle();
+  check(document.activeElement === disclosure && disclosure.parentElement.open, "Preview focus and disclosure on refresh");
+  activityResponse = () => rows.slice(2);
+  poll();
+  await settle();
+  check(!list.contains(disclosure) && document.activeElement === el("recent-view-all"),
+    "Focus moved to View all after the preview row was replaced");
+  await click("recent-view-all");
+  check(!el("activity").hidden, "View all opens Activity");
+  await home();
+
+  activityResponse = () => [];
+  poll();
+  await settle();
+  const empty = el("recent-info").textContent;
+  check(empty.includes("No recorded"), "Empty preview");
+  activityResponse = () => Promise.reject(new Error("offline"));
+  const headline = el("headline").textContent;
+  poll();
+  await settle();
+  check(el("recent-info").textContent.includes("Could not") && el("headline").textContent === headline, "Activity rejection");
+
+  let release;
+  activityResponse = () => new Promise(resolve => { release = resolve; });
+  poll();
+  await settle();
+  const pendingRequests = activityRequests.length;
+  poll();
+  await settle();
+  check(activityRequests.length === pendingRequests, "Only one in-flight preview");
+  await openSettings("settings-schedule");
+  const focusedControl = el("seconds");
+  focusedControl.focus();
+  release(rows);
+  await settle();
+  check(document.activeElement === focusedControl, "Delayed preview preserved Settings focus");
+
+  await home();
+  const previousKey = view.ConnectionKey;
+  view.ConnectionKey = "replacement";
+  poll();
+  await settle();
+  activityResponse = () => rows;
+  release([{time, direction: "download", outcome: "completed", path: "old-account.pdf"}]);
+  await settle();
+  check(!document.body.textContent.includes("old-account.pdf"), "Discard preview from replaced connection");
+  poll();
+  await settle();
+  check(activityRequests.at(-1) === "replacement" && list.children.length === 3, "Use displayed connection for preview");
+  await click("recent-view-all");
+  check(activityRequests.at(-1) === "replacement", "Use displayed connection for full Activity");
+  view.ConnectionKey = previousKey;
+  activityResponse = undefined;
+  await home();
+}
+
+async function checkSettingsAccess() {
+  const prior = change;
+  check(!el("preferences-open").hidden, "Missing read-only Settings");
+  await click("preferences-open");
+  await click("settings-schedule");
+  check(el("interval-save").disabled, "Stopped service allowed schedule edits");
+  check(change === prior, "Settings inspection called Change");
+  await click("section-back");
+  check(document.activeElement === el("settings-schedule"), "Settings row did not regain focus");
+  await click("settings-back");
+  check(document.activeElement === el("preferences-open"), "Read-only Settings did not regain focus");
+}
+
+async function checkOutagePreferences() {
+  view.TwoWay = false;
+  await openSettings("settings-drive");
+  await click("mode-toggle");
+  failAfterUpgrade = true;
+  el("mode-save").click();
+  await settle();
+  check(view.TwoWay && el("error").textContent && el("current-mode").textContent === "Direction unavailable" &&
+    el("mode-review").hidden, "Unverified direction after enabling uploads");
+  failAfterUpgrade = false;
+  await home();
+  const prior = change;
+  const healthy = structuredClone(view);
+  await openSettings("settings-schedule");
+  el("seconds").value = "317";
+  Object.assign(view, {Stage: "error", Service: "", IntervalSeconds: 0, AtLogin: false, TwoWay: false,
+    Limits: {UploadKiB: 0, DownloadKiB: 0}});
+  poll();
+  await settle();
+  check(el("interval-save").disabled && !el("settings-schedule-panel").hidden, "Outage edit access and navigation");
+  await click("section-back");
+  check(el("preference-drive").textContent === "Direction unavailable", "Outage displayed setup direction");
+  await click("settings-drive");
+  check(el("current-mode").textContent === "Direction unavailable", "Displayed incorrect mode");
+  await click("section-back");
+  check(el("preference-schedule").textContent.includes("5 min · Start at login on"), "Outage lost verified schedule");
+  check(el("preference-bandwidth").textContent.includes("256 KiB/s"), "Outage lost verified bandwidth");
+  await click("settings-schedule");
+  check(el("seconds").value === "300" && el("login-toggle").textContent === "Turn off start at login",
+    "Outage editor did not show verified values");
+  await home();
+  check(el("folder-direction").textContent === "Direction unavailable" &&
+    el("status-details").textContent.includes("Direction unavailable"), "Outage displayed stale direction");
+  view.ConnectionKey = "unknown-settings";
+  await home();
+  await click("preferences-open");
+  check(el("preference-drive").textContent === "Direction unavailable", "Wrong account direction");
+  check(el("preference-schedule").textContent.includes("Start at login unavailable"), "Unknown startup shown as Off");
+  check(!el("preference-bandwidth").textContent.includes("Unlimited"), "Unknown bandwidth shown as Unlimited");
+  await click("settings-bandwidth");
+  check(!el("download-unlimited").checked && !el("upload-unlimited").checked, "Unknown limits selected Unlimited");
+  await home();
+  Object.assign(view, healthy);
+  await home();
+  check(change === prior, "Outage inspection called Change");
+}
+
+async function checkDiagnosticsAccess() {
+  const healthy = structuredClone(view);
+  await openSettings("settings-help");
+  await click("export-diagnostics");
+  check(el("settings-help-details").textContent.includes("Last resultCompleted"), "Missing last sync result");
+  await home();
+  view.ConnectionKey = "replacement-diagnostics";
+  await home();
+  await openSettings("settings-help");
+  check(!el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Previous connection diagnostic path visible");
+  await home();
+  for (const stage of ["service", "pending", "error"]) {
+    Object.assign(view, {Stage: stage, ConnectionKey: stage === "error" ? "" : "replacement-diagnostics"});
+    await home();
+    check(el("settings-open").hidden && el("preferences-open").hidden, "Unexpected Settings for " + stage);
+    if (!el("sync-details").open) await click("details-toggle");
+    const exportButton = el("export-diagnostics");
+    exportButton.focus();
+    poll();
+    await settle();
+    check(document.activeElement === exportButton, "Diagnostic export lost focus during " + stage + " refresh");
+    await click("export-diagnostics");
+    check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export unavailable for " + stage);
+  }
+  await click("details-toggle");
+  Object.assign(view, healthy);
+  await home();
+}
+
+let dark = false;
+let themeChanged;
+export const System = {IsDarkMode: async () => dark};
+export const Events = {
+  On(name, callback) {
+    if (name === "grove-theme-changed") themeChanged = callback;
+  },
+};
+
+async function checkCompanionJourney() {
+  const fits = label => check(document.documentElement.scrollWidth <= innerWidth, label + " overflow");
+  const step = async id => {
+    await click(id);
+    fits(id);
+  };
+  const root = document.documentElement;
+  const opened = openRequests.length;
+  const saved = changes.length;
+  const recent = el("recent-list");
+  activityResponse = sampleTransfers;
+  await home();
+  fits("Home");
+  check(recent.children.length === 3 && recent.firstElementChild.textContent.includes("Proposal.pdf") &&
+    recent.firstElementChild.textContent.includes("Uploaded"), "Recent upload");
+  root.style.fontSize = "150%";
+  fits("Scaled home");
+  checkInViewport("open-folder");
+  checkInViewport("pause");
+  check(el("open-folder").getBoundingClientRect().bottom <= el("controls").getBoundingClientRect().top,
+    "Footer obscures Open folder at large text sizes");
+  root.style.fontSize = "";
+  if (innerWidth === 460) {
+    check(el("now").getBoundingClientRect().top >= recent.getBoundingClientRect().bottom, "Controls obscure transfers");
+    checkInViewport("pause");
+  }
+  await step("open-folder");
+  check(openRequests.length === opened + 1, "Expected one folder request");
+  await step("details-toggle");
+  for (const time of [view.Sync.last_recorded.attempt_finished_at, view.Sync.last_recorded.next_attempt_at]) {
+    check(el("status-details").textContent.includes(new Date(time).toLocaleString()), "Missing exact time");
+  }
+  await step("details-toggle");
+  root.style.fontSize = "150%";
+  for (const id of ["settings-open", "settings-drive", "choose-folders", "whole", "folders-review",
+    "folders-cancel", "section-back", "settings-back"]) await step(id);
+  check(!el("status").hidden && changes.length === saved, "Scope cancellation");
+  root.style.fontSize = "";
+  activityResponse = undefined;
+  await home();
+}
+
+async function checkThemeChange() {
+  const background = () => window.getComputedStyle(document.body).backgroundColor;
+  const initial = background();
+  dark = true;
+  themeChanged();
+  await settle();
+  if (!window.matchMedia("(prefers-color-scheme: dark)").matches) check(background() !== initial, "Native dark mode");
+  dark = false;
+  themeChanged();
+  await settle();
+  check(background() === initial, "Restore system theme");
+}
+
 export async function checkDesktop() {
   await settle();
-  check(el("summary").textContent.includes("Last successful sync"), "Missing completed attempt");
+  await checkHomeStatus();
+  const now = Date.now();
+  view.Sync.last_recorded.attempt_finished_at = new Date(now - 120000).toISOString();
+  view.Sync.last_recorded.next_attempt_at = new Date(now + 180000).toISOString();
+  await home();
+  check(el("headline").textContent.startsWith("Synced"), "Missing completed attempt");
+  await checkSettingsDrafts();
+  await checkOutagePreferences();
+  await checkDiagnosticsAccess();
+  await checkFolderAction();
+  await checkRecentChanges();
+  await checkCompanionJourney();
+  await checkThemeChange();
+  checkInViewport("now");
+  view.NeedsDownload = true;
+  await home();
+  check(!el("headline").textContent.startsWith("Synced") && el("status").dataset.tone !== "healthy", "Pending download appeared synced");
+  view.NeedsDownload = false;
+  await home();
+  check(el("status").dataset.tone === "healthy", "Healthy landscape");
+  check(!el("sync-details").open, "Details expanded by default");
+  await click("details-toggle");
+  check(el("status-details").textContent.includes(view.Destination), "Missing destination in details");
+  el("details-toggle").focus();
+  poll();
+  await settle();
+  check(document.activeElement === el("details-toggle") && el("sync-details").open, "Details focus on refresh");
   check(document.documentElement.scrollWidth <= innerWidth, "Destination overflow");
   let release;
   delayed = new Promise(resolve => { release = resolve; });
   poll();
-  await click("activity-open");
+  await openActivity();
   release(structuredClone(view));
   delayed = undefined;
   await settle();
@@ -91,62 +469,79 @@ export async function checkDesktop() {
   const files = () => Array.from(el("activity-list").querySelectorAll("strong"), item => item.textContent).join(",");
   check(files() === "new.txt,metadata.txt", "Only unchanged skips should be hidden");
   check(el("activity-info").textContent.includes("2 of 2"), "Hidden checks counted");
-  await click("settings-open");
+  await openSettings("settings-activity");
   check(!el("show-unchanged").checked, "Unchanged checks enabled by default");
   await click("show-unchanged");
   check(view.ShowUnchanged, "Missing saved preference");
-  await click("activity-open");
+  await openActivity();
   check(files() === "same.txt,new.txt,metadata.txt", "Retained unchanged checks missing");
   el("outcome-filter").value = "skipped";
   el("outcome-filter").onchange();
   check(files() === "same.txt,metadata.txt", "Skipped filter");
-  await click("settings-open");
+  await openSettings("settings-activity");
   check(el("show-unchanged").checked, "Lost saved preference");
   await click("show-unchanged");
-  await click("activity-open");
+  await openActivity();
   check(files() === "metadata.txt", "Unchanged checks still shown");
   el("outcome-filter").value = "";
-  await click("settings-open");
+  await openSettings("settings-bandwidth");
   check(el("upload-unlimited").checked && el("download-rate").value === "256", "Bandwidth settings");
+  check(document.activeElement === el("settings-title"), "Bandwidth heading focus");
+  check(document.documentElement.scrollWidth <= innerWidth, "Bandwidth overflow");
+  await click("download-unlimited");
+  check(el("download-rate").disabled && el("upload-unlimited").checked, "Unlimited limits are independent");
+  await click("upload-unlimited");
+  el("upload-rate").value = "64";
+  await click("bandwidth-save");
+  check(change.Action === "bandwidth" && change.Limits.DownloadKiB === 0 && change.Limits.UploadKiB === 64, "Bandwidth directions");
+  await openSettings("settings-schedule");
+  el("seconds").value = "317";
+  await click("interval-save");
+  check(change.Action === "interval" && change.Seconds === 317, "Custom interval seconds");
+  await openSettings("settings-schedule");
   check(!el("watch-settings").hidden, "Missing two-way watch settings");
   await click("watch-toggle");
   check(change.Action === "watch-on", "Enable watching");
   view.WatchLocal = true;
-  await click("settings-open");
+  await openSettings("settings-schedule");
   await click("watch-toggle");
   check(change.Action === "watch-off", "Disable watching");
   view.WatchLocal = false;
   view.TwoWay = false;
-  await click("settings-open");
+  await openSettings("settings-schedule");
   check(el("watch-settings").hidden, "Watching offered for download only");
   view.TwoWay = true;
-  await click("account-open");
+  await openSettings("account-open");
   await click("reauthorize");
   check(change.Action === "reauthorize" && el("reauthorize-result").textContent.includes("restored"), "Restore account access");
   await click("disconnect");
   check(document.activeElement === el("account-cancel"), "Disconnect confirmation");
   await click("account-cancel");
-  await click("status-open");
+  await home();
+  await openSettings("settings-help");
   await click("export-diagnostics");
   check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export");
+  await home();
   await click("now");
   check(change.Action === "sync", "Manual sync");
   view.Paused = true;
-  await click("status-open");
+  await home();
   check(el("now").disabled && el("headline").textContent === "Sync paused", "Paused");
+  checkInViewport("pause");
   await click("pause");
   check(change.Action === "resume", "Resume");
   view.Paused = false;
   const last = view.Sync.last_recorded;
   last.outcome = "failed";
-  await click("status-open");
+  await home();
   check(!el("summary").textContent.includes("successful") && !el("attention").hidden, "Failed attempt");
+  checkInViewport("now");
   for (const [reason, title] of [
     ["PRIVATE", "Sync failed"], ["sync_timeout", "Sync timed out"], ["drive_permission_denied", "Drive access denied"],
     ["local_permission_denied", "Local access denied"], ["authentication_required", "Google sign-in needed"],
   ]) {
     last.reason = reason;
-    await click("status-open");
+    await home();
     check(el("headline").textContent === title && !el("status-message").textContent.includes("PRIVATE"), reason);
   }
   check(el("status-message").textContent.includes(el("reauthorize").textContent), "Sign-in recovery action");
@@ -154,29 +549,46 @@ export async function checkDesktop() {
   check(!el("account").hidden, "Check account without disconnecting");
   last.outcome = "cancelled";
   last.reason = "cancelled";
-  await click("status-open");
+  await home();
   check(el("headline").textContent === "Sync interrupted" && el("check-account").hidden, "Interrupted attempt");
   last.outcome = "failed";
   last.reason = "connection_failed";
   view.Sync.profile.recovery_pending = true;
   view.RecoveryPath = "reports/<pending>.txt";
-  await click("status-open");
+  await home();
   check(el("headline").textContent === "Recovery pending" && el("now").textContent === "Recover and sync", "Uncertain write");
   check(el("status-details").textContent.includes(view.RecoveryPath) && el("status-message").textContent.includes("network"), "Recovery path and cause");
   view.Sync.profile.recovery_pending = false;
-  await click("status-open");
+  await home();
   check(el("now").textContent === "Retry sync" && el("headline").textContent === "Connection failed", "Connection failure");
   check(change.Action === "resume", "Diagnostics triggered a change");
+  await openSettings("settings-help");
   await click("export-diagnostics");
   check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export");
+  await home();
   await click("now");
   check(change.Action === "sync", "Retry via scheduler");
   last.outcome = "completed";
   last.reason = "";
-  await click("status-open");
+  await home();
   check(el("attention").hidden && el("now").textContent === "Sync now", "Recovered");
   view.Sync.profile.conflict_count = 1;
-  await click("status-open");
+  el("now").focus();
+  view.Sync.profile.recovery_pending = true;
+  poll();
+  await settle();
+  check(document.activeElement === el("now"), "Recovery refresh preserves action focus");
+  const firstAction = el("status").querySelector("button:not([hidden])");
+  check(el("headline").textContent === "Recovery pending", "Recovery takes precedence over conflicts");
+  check(firstAction.textContent === "Recover and sync" && !firstAction.disabled, "Recovery must be the first action");
+  checkInViewport(firstAction.id);
+  check(!el("conflicts-open").hidden, "Conflict review remains accessible");
+  await click(firstAction.id);
+  check(change.Action === "sync", "Recovery through the existing scheduler");
+  view.Sync.profile.recovery_pending = false;
+  view.Sync.profile.conflict_count = 1;
+  await home();
+  checkInViewport("conflicts-open");
   await click("conflicts-open");
   el("conflict-list").querySelector("button").click();
   check(document.activeElement === el("resolution-cancel"), "Conflict confirmation");
@@ -184,12 +596,25 @@ export async function checkDesktop() {
   await click("conflicts-back");
   check(change.Action === "sync", "Canceled choices must not change state");
   view.Sync.profile = {population_complete: false};
-  await click("status-open");
+  await home();
   check(!el("restore").hidden && el("now").disabled, "Restore action");
   view.Sync.profile = null;
-  view.Sync.last_recorded = {phase: "syncing", updated_at: last.attempt_finished_at, pending: {downloads: 9, uploads: 7}};
-  await click("status-open");
+  view.Sync.last_recorded = {phase: "syncing", updated_at: last.attempt_finished_at};
+  await home();
+  check(el("summary").textContent === "Checking files and changes" && el("transfers").hidden, "Scanning before planning");
+  view.Sync.last_recorded.pending = {downloads: 9, uploads: 7};
+  await home();
   check(el("counts").querySelector("dd").textContent === "9", "Pending transfers");
+  view.Stage = "service";
+  await home();
+  check(el("headline").textContent === "Setup incomplete", "Setup takes precedence over progress");
+  check(!el("transfers").hidden && el("counts").querySelector("dd").textContent === "9", "Pending transfers during setup");
+  view.Sync.last_recorded.pending = null;
+  await home();
+  check(el("summary").textContent === "Checking files and changes" && el("transfers").hidden, "Scanning during setup");
+  view.Stage = "ready";
+  view.Sync.last_recorded.pending = {downloads: 9, uploads: 7};
+  await home();
   const mark = document.querySelector(".brand img");
   const arrows = document.querySelector(".sync-mark");
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -198,30 +623,50 @@ export async function checkDesktop() {
   check(arrows.getAnimations({subtree: true}).length === (reduced ? 0 : 2), "Arrow motion preference");
   check(arrows.getClientRects().length && !mark.getClientRects().length, "Sync arrows");
   view.Service = "";
-  await click("status-open");
+  await home();
   check(mark.getClientRects().length && !arrows.getClientRects().length, "Restore paired pines");
   check(el("controls").hidden && el("transfers").hidden, "Stale progress");
   check(el("settings-open").hidden && !el("retry").hidden, "Unavailable service");
+  checkInViewport("retry");
+  await checkSettingsAccess();
+  await click("preferences-open");
+  await click("account-open");
+  check(el("reauthorize").disabled, "Stopped service allowed authorization changes");
+  await click("disconnect");
+  check(!el("account-confirm").hidden && el("account-apply").textContent === "Confirm disconnect",
+    "Stopped service lost confirmed disconnect");
+  await click("account-cancel");
+  await click("switch");
+  check(!el("account-confirm").hidden && el("account-apply").textContent === "Disconnect and continue",
+    "Stopped service lost confirmed account switch");
+  await click("account-cancel");
+  await home();
   view.Sync.owner = "inactive";
   view.Service = "failed";
   view.WatchLocal = true;
-  await click("status-open");
+  await home();
   check(!el("watch-recover").hidden, "Missing watcher recovery");
   await click("watch-recover");
   check(change.Action === "watch-off", "Recover without watching");
   view.WatchLocal = false;
   for (const service of ["failed", "active"]) {
     view.Service = service;
-    await click("status-open");
+    await home();
     check(el("headline").textContent === "Service unavailable", "Service ownership warning");
     check(el("controls").hidden && el("settings-open").hidden, "Unsafe service controls");
     check(!el("retry").hidden, "Missing retry for " + service + " service without an owner");
   }
   await click("retry");
   check(el("retry").hidden && !el("controls").hidden && !el("settings-open").hidden, "Service recovery");
+  check(el("preferences-open").hidden, "Duplicate Settings entry after recovery");
+  await openSettings("settings-schedule");
+  check(!el("interval-save").disabled, "Settings remained disabled after restart");
+  await home();
   view.Stage = "setup";
-  await click("status-open");
+  await home();
   check(document.querySelector("nav").hidden && !el("signin").hidden, "Setup navigation");
+  check(el("account-label").hidden, "Single account label visible during first run");
+  checkInViewport("connect");
   await click("connect");
   check(!el("client-help").hidden && el("access-help").textContent.includes("read access"), "Manual client and read-only guidance");
   check(signIn.chooseFile && el("client-options").hidden, "Unconfigured build requires a client file");
@@ -243,4 +688,200 @@ export async function checkDesktop() {
   el("client-options").open = true;
   await click("choose-client");
   check(signIn.chooseFile, "Explicit developer client");
+}
+
+async function checkNestedScope() {
+  const previous = folderView;
+  folderView = {Revision: "2", All: true, Selected: [], Folders: [
+    {ID: "parent", Path: "Projects"}, {ID: "child", Path: "Projects/Active"},
+    {ID: "other", Path: "Projects/Archive"},
+  ]};
+  const effects = () => new Map([...el("folder-changes").querySelectorAll("dt")]
+    .map(label => [label.nextElementSibling.textContent, label.textContent]));
+  await click("choose-folders");
+  await click("whole");
+  el("choices").querySelectorAll("input")[1].click();
+  await click("folders-review");
+  check(effects().get("Projects") === "Partially synced" && effects().get("Projects/Archive") === "Keep local copy only",
+    "Nested selection excluded its parent");
+  await click("folders-cancel");
+  folderView.All = false;
+  folderView.Selected = ["child"];
+  await click("choose-folders");
+  await click("whole");
+  await click("folders-review");
+  check(effects().get("Projects") === "Sync all contents" && effects().get("Projects/Archive") === "Newly included",
+    "Expanding nested selection treated the parent as new");
+  await click("folders-cancel");
+  folderView = previous;
+}
+
+async function checkUnavailableSelection() {
+  const prior = structuredClone(folderView);
+  folderView.Selected = ["missing"];
+  await click("choose-folders");
+  check(el("folders-review").disabled && !el("whole").checked && el("folder-warning").textContent.includes("unavailable"),
+    "Missing selection implicitly broadened or warning absent");
+  el("choices").querySelector("input").click();
+  await click("folders-review");
+  check(el("folder-changes").textContent.includes("Keep local") && el("folders-save").textContent.includes("Replace"),
+    "Unavailable selection replacement missing confirmation");
+  folderView.Folders.push({ID: "missing", Path: "Back again"});
+  el("folders-save").click();
+  await settle();
+  check(el("error").textContent && changes.length === 0, "Applied repair after folder reappeared");
+  folderView.Folders.pop();
+  await click("choose-folders");
+  el("choices").querySelector("input").click();
+  await click("folders-review");
+  await click("folders-save");
+  check(changes.length === 1 && change.FolderIDs?.join() === "a" && change.SelectionRevision === "1",
+    "Did not save explicit replacement");
+  changes.length = 0;
+  folderView = prior;
+}
+
+async function checkSettingsDrafts() {
+  changes.length = 0;
+  await openSettings("settings-drive");
+  await checkNestedScope();
+  await checkUnavailableSelection();
+  await click("mode-toggle");
+  check(changes.length === 0, "Direction changed before confirmation");
+  await click("mode-cancel");
+  view.TwoWay = false;
+  poll();
+  await settle();
+  await click("mode-toggle");
+  check(el("mode-review").textContent.includes("First"), "Upload review missing current selection");
+  folderView.Selected = ["b"];
+  el("mode-save").click();
+  await settle();
+  check(el("error").textContent && changes.length === 0, "Enabled uploads after scope changed");
+  folderView.Selected = ["a"];
+  view.TwoWay = true;
+  poll();
+  await settle();
+  await click("choose-folders");
+  const boxes = () => el("choices").querySelectorAll("input");
+  view.ConnectionKey = "replacement";
+  el("folders-review").click();
+  await settle();
+  check(el("error").textContent && !el("folders-save").getClientRects().length, "Reviewed another account’s folders");
+  view.ConnectionKey = "fixture-connection";
+  await click("choose-folders");
+  boxes()[0].click();
+  check(el("folders-review").disabled, "Empty selection offered review");
+  boxes()[1].click();
+  await click("folders-review");
+  check(["First", "Second"].every(name => el("folder-changes").textContent.includes(name)), "Missing scope changes");
+  await click("folders-cancel");
+  check(changes.length === 0, "Cancel applied settings");
+  const baseline = structuredClone(folderView);
+  for (const mutate of [() => folderView.Folders.pop(), () => folderView.Folders[1].Path = "Moved",
+    () => folderView.Selected = ["b"], () => folderView.All = true]) {
+    await click("choose-folders");
+    boxes()[1].click();
+    mutate();
+    el("folders-review").click();
+    await settle();
+    check(el("error").textContent && !el("folders-save").getClientRects().length, "Obsolete folder review offered Save");
+    folderView = structuredClone(baseline);
+  }
+  await click("choose-folders");
+  boxes()[1].click();
+  await click("folders-review");
+  folderView.Folders.pop();
+  el("folders-save").click();
+  await settle();
+  check(el("error").textContent && changes.length === 0, "Applied expired folder review");
+  folderView = baseline;
+  await click("choose-folders");
+  await click("whole");
+  await click("folders-review");
+  check(el("folder-changes").textContent.includes("Entire root"), "Whole root not explicit");
+  el("folders-save").focus();
+  el("folders-save").click();
+  el("folders-save").click();
+  await settle();
+  check(changes.length === 1 && change.Action === "folders" && change.FolderIDs === null && change.SelectionRevision === "1", "Duplicate or invalid folder save");
+  check(document.activeElement === el("choose-folders"), "Folder save lost keyboard focus");
+  await click("mode-toggle");
+  el("mode-save").focus();
+  await click("mode-save");
+  check(document.activeElement === el("mode-toggle"), "Direction save lost keyboard focus");
+  changes.length = 0;
+  await openSettings("settings-activity");
+  await click("ignore-open");
+  await click("ignore-preview");
+  check(!el("ignore-save").disabled, "Preview unavailable");
+  el("ignore-rules").value = "*.tmp";
+  el("ignore-rules").oninput();
+  el("ignore-save").click();
+  check(changes.length === 0 && el("ignore-save").disabled, "Expired preview applied");
+  await click("ignore-preview");
+  let release;
+  delayed = new Promise(resolve => { release = resolve; });
+  el("ignore-save").click();
+  await settle();
+  el("ignore-rules").value = "*.bak";
+  el("ignore-rules").oninput();
+  delayed = undefined;
+  release(structuredClone(view));
+  await settle();
+  check(changes.length === 0, "Edited preview applied during verification");
+  rejectChange = true;
+  el("show-unchanged").click();
+  check(el("show-unchanged").disabled && el("progress").textContent, "No pending feedback");
+  await settle();
+  rejectChange = false;
+  check(!el("show-unchanged").checked && el("error").textContent, "Rejected preference stayed enabled");
+  await click("ignore-open");
+  await click("ignore-preview");
+  el("ignore-save").focus();
+  await click("ignore-save");
+  check(document.activeElement === el("ignore-open"), "Ignore save lost keyboard focus");
+  changes.length = 0;
+  await openSettings("settings-schedule");
+  el("interval").value = "900";
+  el("interval").onchange();
+  check(el("seconds").value === "900", "Common interval");
+  el("seconds").value = "180";
+  view.Service = "inactive";
+  poll();
+  await settle();
+  el("interval-save").click();
+  check(el("interval-save").disabled && changes.length === 0, "Service stopped mid-edit");
+  view.Service = "active";
+  poll();
+  await settle();
+  rejectChange = true;
+  el("login-toggle").click();
+  await settle();
+  check(el("error").textContent.includes("Cannot save") && view.AtLogin &&
+    el("login-toggle").textContent.includes("Turn off"), "Rejected login edit lost verified value");
+  rejectChange = false;
+  await click("login-toggle");
+  check(!el("settings-schedule-panel").hidden && !view.AtLogin &&
+    el("login-toggle").textContent.includes("Turn on"), "Did not verify login in place");
+  view.AtLogin = true;
+  await home();
+  view.Sync.profile.conflict_count = 1;
+  await home();
+  await click("conflicts-open");
+  el("conflict-list").querySelector("button").click();
+  const original = view.ConnectionKey;
+  view.ConnectionKey = "replacement";
+  const prior = change;
+  el("resolution-apply").click();
+  await settle();
+  check(change === prior && changes.at(-1).key === original && el("error").textContent, "Conflict resolved on another account");
+  view.ConnectionKey = original;
+  delete view.Sync.profile.conflict_count;
+  view.Sync.profile.population_complete = false;
+  await home();
+  await click("restore");
+  check(change.Action === "restore", "Restore missing connection");
+  view.Sync.profile.population_complete = true;
+  await home();
 }

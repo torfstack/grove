@@ -20,27 +20,8 @@ type FileIndex struct {
 }
 
 func ReadFileIndex(profile, registry string, binding Binding) *FileIndex {
-	var registrations registryRecord
-	if privatefs.ReadJSON(filepath.Join(registry, "registry.json"), &registrations) != nil || registrations.Version != 1 {
-		return nil
-	}
-	found := false
-	for _, entry := range registrations.Entries {
-		if within(entry.Destination, binding.LocalDir) || within(binding.LocalDir, entry.Destination) {
-			if found || entry.Profile != profile || entry.Destination != binding.LocalDir {
-				return nil
-			}
-			found = true
-		}
-	}
-	if !found {
-		return nil
-	}
-	state, err := readState(profile)
-	if err != nil {
-		return nil
-	}
-	if _, err := validateState(state, binding); err != nil {
+	state, ok := readRegisteredState(profile, registry, binding)
+	if !ok {
 		return nil
 	}
 	index := &FileIndex{root: binding.LocalDir, includes: state.localScope(), rules: state.rules(), completed: make(map[string]Completed), conflicts: make(map[string]bool), ready: state.PopulationComplete && !state.Selection.NeedsDownload() && state.Transaction == nil && state.Pending == nil}
@@ -56,6 +37,42 @@ func ReadFileIndex(profile, registry string, binding Binding) *FileIndex {
 		}
 	}
 	return index
+}
+
+func HasRegisteredBinding(profile, registry string, binding Binding) bool {
+	_, ok := readRegisteredState(profile, registry, binding)
+	return ok
+}
+
+func readRegisteredState(profile, registry string, binding Binding) (State, bool) {
+	if !hasRegistration(profile, registry, binding.LocalDir) {
+		return State{}, false
+	}
+	state, err := readState(profile)
+	if err != nil {
+		return State{}, false
+	}
+	if _, err := validateState(state, binding); err != nil {
+		return State{}, false
+	}
+	return state, true
+}
+
+func hasRegistration(profile, registry, root string) bool {
+	var registrations registryRecord
+	if privatefs.ReadJSON(filepath.Join(registry, "registry.json"), &registrations) != nil || registrations.Version != 1 {
+		return false
+	}
+	found := false
+	for _, entry := range registrations.Entries {
+		if within(entry.Destination, root) || within(root, entry.Destination) {
+			if found || entry.Profile != profile || entry.Destination != root {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
 }
 
 func (index *FileIndex) Status(path string, online bool, finished time.Time) string {

@@ -97,7 +97,7 @@ for tool versions and command definitions.
 | `test-ci` | Coverage reporting, metric comparisons and [Git path and workflow job selection](decisions/0039-workflow-tests.md) |
 | `bench` | [Offline sync performance](#offline-sync-benchmarks) |
 | `test-desktop` | [Linux desktop Go tests with native Wails dependencies](#configured-desktop-sign-in) |
-| `test-ui` | [Headless Chromium at 420 and 760 pixels](#desktop-navigation) |
+| `test-ui` | [Headless Chromium at 420, 460 and 760 pixels](#desktop-navigation) |
 | `test-systemd` | [Disposable unit on the real Linux user manager](#linux-desktop-setup-acceptance) |
 | `test-reliability` | [Sustained sync, outages and daemon recovery](#sustained-linux-sync) |
 | `test-login` | [Two console logins in Debian with Docker](#sustained-linux-sync) |
@@ -712,9 +712,17 @@ a full logout, a live Drive account or interactive menus on every distro.
 
 Run `mise run test-ui` with Python 3 and `chromium` on PATH. The runner
 serves a temporary copy of the fixture and required assets on an ephemeral
-loopback port. Each width uses a fresh browser profile. The fixture checks
-its actual viewport and both sizes must report PASS. For manual inspection
-follow the steps below.
+loopback port. Each case uses a fresh browser profile. Expect PASS at
+420 × 440, 460 × 560, 420 × 900 and 760 × 900, plus a second 760 × 900
+run with dark mode and reduced motion. The fixture checks the actual
+viewport and simulates a change in the native theme preference.
+
+The Companion journey finds a recent upload, requests the local folder
+once, checks exact attempt times and cancels a folder change without
+saving. It checks horizontal overflow at each step and exercises 150%
+text on the home and settings screens. The mock records the request
+without launching a file manager. See [screenshot instructions](DEVELOPMENT.md#refresh-the-readme-screenshots)
+for the two synthetic README images.
 
 The [GROV-19 browser fixture](../tests/desktop/index.html) loads the
 desktop assets with a simulated Wails bridge. Serve only the assets and
@@ -735,15 +743,24 @@ root, run the following in a POSIX shell and open
 ```
 
 The title changes to PASS after all checks. The fixture uses synthetic
-data and never starts a daemon. Repeat at 420 and 760 pixels wide.
+data and never starts a daemon. Repeat at 420, 460 and 760 pixels wide.
 Verify that late polling replies leave the chosen page intact, that
 pending transfers disappear when ownership is unavailable and that
 canceling a confirmation leaves the previous action unchanged.
 
-Chromium checks passed at both widths. Additional keyboard and layout
-checks exercised light and dark themes and widths from 420 to 1024 pixels.
-On Linux, build with `mise run build-desktop` and use isolated XDG roots,
-Xvfb and a private D-Bus session. The unmodified build displayed first
+The synthetic Linux Companion session verified keyboard navigation to
+**Settings → Schedule and startup**, opening a second account window and
+reopening from the tray. Changing the desktop portal preference from dark
+to light and back updated the running window.
+
+Earlier desktop keyboard and layout checks exercised light and dark themes
+and widths from 420 to 1024 pixels.
+For isolated acceptance, use a temporary tagged build
+(`go build -tags grove_desktop -o "$tmp/grove-desktop" ./cmd/grove-desktop`
+with `tmp` set to a disposable directory), private XDG roots, Xvfb and a
+private D-Bus session. This avoids restarting development services.
+
+In the earlier checks, the unmodified build displayed first
 run. A temporary build overriding only the status response displayed the
 populated dashboard. The desktop, disposable systemd and tray tests ran
 separately. These checks do not exercise live Google Drive.
@@ -751,7 +768,7 @@ separately. These checks do not exercise live Google Drive.
 ## Configured desktop sign-in
 
 For GROV-20, run the [desktop browser fixture](#desktop-navigation) at
-both widths. It exercises the unconfigured picker, configured download
+all three widths. It exercises the unconfigured picker, configured download
 sign-in, cancellation, two-way retry and advanced picker. Run
 `mise run test-desktop` for client
 precedence, invalid paths, scopes and PKCE. The test cancels at browser

@@ -39,9 +39,9 @@ sync folder. Select that file in Grove and keep it there for token refresh.
 Never select a service account key or a saved token.
 
 Google grants access across Drive. Your folder choices control what Grove
-syncs. Start with **Download only** and a small folder, then check **Activity**
+syncs. Start with **Download only** and a small folder, then check **Recent changes**
 after the download. If access expires, unlock your keyring and retry. In
-**Account**, use **Sign in again** with the same account to renew access.
+**Settings → Account**, use **Sign in again** with the same account to renew access.
 
 ### Developer options
 
@@ -61,18 +61,22 @@ Two-way requires read-write access and supports either scope. Keep
 Grove open for the initial download. Retry setup after interruption. Only
 after population completes can the daemon upload local changes. Reconnect before setup to change direction.
 
-Use **Status**, **Activity**, **Settings** and **Account** to move between
-desktop views. **Status** puts pause, resume and manual sync beside the
-current state. When something needs attention, look below the summary for
-the relevant recovery or review action. The dashboard shows pending file
-counts during planned daemon transfers,
-the last attempt and next scheduled check, and relative paths for recovery
-and up to five conflicts when the profile is available. Counts include the
-current file. A file added after scanning may appear on the next check.
-If you supplied your own client file, keep it in place for token refresh.
+The Companion opens on the current sync status. Choose **Open folder**
+to visit the local destination in your file manager. If the connection or
+folder has changed, verify the destination under **Settings → Account**.
 
-Open **Activity** to filter file operations by direction and outcome.
-Activity hides skipped files that haven’t changed by default. In **Settings → Activity**,
+**Recent changes** shows up to three recent file operations. Expand an
+entry for its path and exact time. Choose **View all** to filter Activity
+by direction and outcome. A completed transfer tells you about that file.
+Check the status above for problems with the rest of the sync.
+
+Expand **Sync details** for exact attempt and scheduled check times when
+available. During a planned transfer, pending counts include the current
+file. A file added after scanning may appear on the next check. When a
+problem needs attention, use the action below the status summary.
+
+Activity hides skipped files that haven’t changed by default. In
+**Settings → Activity and exclusions**,
 select **Show skipped files that haven’t changed** to include them for this account.
 This also applies to the **Skipped** filter. Other skipped entries remain visible.
 
@@ -90,16 +94,24 @@ sync** can also apply other pending changes. Resume two-way sync before
 confirming. If a cloud restore is interrupted, use **Resume download** to
 finish restoring files before uploads continue.
 
-With a new desktop profile and the service running, open **Settings** to
-change the interval in seconds, start at login, direction or folder selection.
-Save each change separately. For uploads, finish a download and grant write access. Returning to download only keeps the Google
-grant. Deselected folders remain on disk.
+Open **Settings** to see the current values. With the service running,
+use **My Drive** to review folder or direction changes. Cancel a review
+to keep the previous selection. **Schedule and startup** offers preset
+intervals, custom seconds and start at login. Save each change separately.
+For uploads, finish a download and grant write access. Returning to
+download only keeps the Google grant.
+
+If a saved folder is unavailable, choose the folders you still want,
+review the changes and select **Replace selection**. Deselected folders
+remain on disk. **Download pending** means Grove still needs to download
+newly included content. If you see **Direction unavailable**, check the
+service before relying on uploads.
 
 For two-way sync, choose **Settings → Schedule and startup → Turn on local file watching** for each account where you want faster uploads. Watching starts off. Enabling it starts a scan. After that, Grove normally starts a sync within a second or two of the last edit. Large batches, active transfers and failed attempts can delay that sync. Scheduled scans continue to check Drive and catch missed events.
 
 Pausing suspends watching. Resuming starts a scan. Switching to download only turns watching off. If the service stops because Linux cannot watch the folder, choose **Turn off local file watching** on Status, then **Retry service setup**.
 
-In **Settings → Bandwidth limits**, set separate upload and download
+In **Settings → Bandwidth**, set separate upload and download
 limits in KiB/s (1 KiB = 1,024 bytes). Both start unlimited. Clear
 **Unlimited** for a direction and enter a whole number from 1 to 1,048,576.
 Choose **Save limits** to apply both settings. Limits survive restarts.
@@ -126,8 +138,9 @@ runs the usual recovery checks before continuing sync. For an interrupted
 two-way restore, use **Resume download** before uploading changes.
 Review conflicts before confirming a version.
 
-Choose **Open account 2** to add another Google account in a separate
-window. Sign in with the intended Google identity and choose a separate
+Choose **Settings → Account → Set up account 2** to add another Google
+account in a separate window. Once configured, use **Open account 2**
+to return to that window. Sign in with the intended Google identity and choose a separate
 empty folder. Each numbered window has independent settings, activity,
 pause, resume, sync and disconnect controls. Check the tray menu title
 before acting. To launch the second window directly, run
@@ -135,7 +148,7 @@ before acting. To launch the second window directly, run
 The second account uses `desktop2` in place of `desktop` in the paths and
 service name below. The accounts share a destination registry.
 
-From **Account**, check the connected email and
+From **Settings → Account**, check the connected email and
 destination before choosing **Disconnect** or **Switch account**. If Google
 cannot return an email, verify the local folder carefully. Resolve conflicts
 and finish pending downloads or recovery first. Wait for any active sync
@@ -225,7 +238,8 @@ Waybar 0.15.0 is verified; another independent tray host remains untested.
 
 ## Save desktop diagnostics
 
-Choose **Save diagnostics locally** on the status page. Grove shows the
+Choose **Settings → Help and diagnostics → Save diagnostics locally**.
+If Settings is unavailable, expand **Sync details** to find the same action. Grove shows the
 path to a new owner-only JSON report in that account’s configuration
 directory. Review the report before sharing. Send only the report, never
 the surrounding directory. Remove the report when you finish. Source

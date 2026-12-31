@@ -1,5 +1,28 @@
 # Project status
 
+## Linux Companion
+
+[Issue #163](https://github.com/torfstack/grove/issues/163) implements
+[Phase 1](implementation-plans/000058-companion-plan.md) of the
+[Companion design](spec/000058-companion-design.md). The compact window
+shows verified status, the local folder and three recent changes.
+Settings groups account, sync and diagnostic controls. Review folder and
+direction changes separately. The [README](../README.md) shows the refreshed
+sign-in and Companion screens. Shared downloads and storage limits remain
+future work.
+
+Chromium passed all five viewport and theme cases. In isolated Xvfb sessions,
+the native build displayed first run and reused the account window. With
+synthetic status, activity and tray observations, keyboard navigation,
+separate account windows, tray reopening and live dark/light changes passed.
+The packaged Debian guest passed selection, upload, conflict resolution and
+restart checks using simulated Drive data. No live Google account was used.
+
+Formatting, both lints, offline tests, race tests, desktop tests and both
+metrics checks passed. A Git marker above temporary profiles reproduced
+the initial tray and desktop failures. Use a private `TMPDIR` outside
+Git when the sandbox mounts `/tmp/.git`.
+
 ## Automatic restart after development builds
 
 [Issue #161](https://github.com/torfstack/grove/issues/161) adds [automatic daemon replacement](decisions/0061-development-daemon-restart.md) for native Linux development builds. A disposable systemd test verifies a new daemon session and continued sync with the same schedule. Offline tests cover contention across both accounts, paused settings, stopped and unrelated services, and restart failures.

@@ -501,6 +501,17 @@ func TestDesktopIgnore(t *testing.T) {
 	if err != nil || saved.Rules != rules || saved.Revision != 1 {
 		t.Fatalf("%v %v", saved, err)
 	}
+	rules = ""
+	view, err = s.Ignore(ctx, &rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Change(ctx, Change{Action: "ignore", Ignore: &view}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Status(ctx).NeedsDownload {
+		t.Fatal("missing pending download after removing exclusion")
+	}
 }
 
 func TestDesktopBandwidth(t *testing.T) {

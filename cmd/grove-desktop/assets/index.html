@@ -26,29 +26,18 @@
           </g>
         </svg>
         Grove
+        <span id="account-label" hidden></span>
       </strong>
       <nav aria-label="Grove" hidden>
-        <button id="status-open" data-page="status">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></svg>
-          Status
-        </button>
-        <button id="activity-open" data-page="activity">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
-          Activity
-        </button>
-        <button id="settings-open" data-page="settings">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
-          Settings
-        </button>
-        <button id="account-open" data-page="account">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg>
-          Account
-        </button>
+        <button id="status-open" hidden>← Back</button>
+        <button id="settings-back" hidden>← Back</button>
+        <button id="section-back" hidden>← Settings</button>
+        <button id="settings-open" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg> Settings</button>
+        <button id="preferences-open" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg> Settings</button>
       </nav>
     </div>
   </header>
   <main>
-    <div class="row"><strong id="account-label"></strong><button id="other-account" hidden></button></div>
     <p id="progress" role="status"></p>
     <p id="error" role="alert"></p>
     <section id="signin" hidden>
@@ -111,34 +100,52 @@
         <div class="eyebrow"><span class="dot"></span>Sync status</div>
         <h1 tabindex="-1" id="headline" aria-live="polite"></h1>
         <p id="summary"></p>
-        <div class="row" id="controls" hidden>
-          <button id="now" class="primary">Sync now</button>
-          <button id="pause">Pause sync</button>
-        </div>
       </div>
       <div class="notice" id="attention" hidden>
-        <p id="status-message" role="status"></p>
-        <div class="row">
+        <div class="row" id="attention-actions">
           <button id="finish-disconnect" hidden>Finish disconnecting</button>
-          <button id="check-account" hidden>Check account</button>
-          <button id="conflicts-open" hidden>Review conflicts</button>
           <button id="restore" hidden>Resume download</button>
-          <button id="watch-recover" hidden>Turn off local file watching</button>
           <button id="retry" hidden>Retry setup</button>
+          <button id="conflicts-open" hidden>Review conflicts</button>
+          <button id="check-account" hidden>Check account</button>
+          <button id="watch-recover" hidden>Turn off local file watching</button>
           <button id="edit" hidden>Edit setup choices</button>
         </div>
+        <p id="status-message" role="status"></p>
       </div>
-      <div id="transfers" hidden>
-        <h2 id="transfer-heading"></h2>
-        <dl id="counts"></dl>
+      <div id="drive-folder" hidden>
+        <div>
+          <strong>My Drive</strong>
+          <span id="folder-direction" class="muted"></span>
+          <p id="folder-path" class="muted"></p>
+        </div>
+        <button id="open-folder" aria-describedby="folder-path" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h8l2 3h10v12H2zM2 11h20"/></svg>Open folder</button>
       </div>
-      <h2>Sync details</h2>
-      <dl id="status-details"></dl>
-      <button id="export-diagnostics">Save diagnostics locally</button>
-      <p class="muted" id="diagnostics-result" role="status">Saves service status, recovery flags and sync counts. No file names or account details. Nothing is sent.</p>
+      <section id="recent-changes" aria-labelledby="recent-heading" hidden>
+        <div class="recent-header">
+          <h2 id="recent-heading">Recent changes</h2>
+          <button id="recent-view-all">View all</button>
+        </div>
+        <p id="recent-info" class="muted" role="status" hidden></p>
+        <ol id="recent-list"></ol>
+      </section>
+      <details id="sync-details">
+        <summary id="details-toggle">Sync details</summary>
+        <div id="transfers" hidden>
+          <h2 id="transfer-heading"></h2>
+          <dl id="counts"></dl>
+        </div>
+        <dl id="status-details"></dl>
+      </details>
+      <div class="row" id="controls" hidden>
+        <button id="now"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 0 1 17-2M21 20v-6h-6m6 0a9 9 0 0 1-17 2"/></svg><span id="now-label">Sync now</span></button>
+        <button id="pause"><svg aria-hidden="true" viewBox="0 0 24 24"><path class="bars" d="M8 5v14M16 5v14"/><path class="play" d="M6 4v16l13-8z"/></svg><span id="pause-label">Pause sync</span></button>
+      </div>
     </section>
     <section id="account" hidden>
-      <h1 tabindex="-1">Google account</h1>
+      <h1 tabindex="-1">Account</h1>
+      <p class="muted" id="account-access" role="status" hidden></p>
+      <button id="other-account" hidden></button>
       <dl id="account-details"></dl>
       <p>To restore Google access, sign in with the same account. Your sync settings and files stay in place.</p>
       <div class="row">
@@ -203,63 +210,131 @@
       </div>
     </section>
     <section id="settings" hidden>
-      <h1 tabindex="-1">Sync settings</h1>
-      <h2>Schedule and startup</h2>
-      <div class="card">
-        <label>Seconds between scheduled syncs <input id="seconds" type="number" min="1" required></label>
-        <button id="interval-save">Save interval</button>
-        <div id="watch-settings" hidden>
-          <p>Watch for local changes to sync shortly after you edit a file. Scheduled syncs still check for changes on Drive and missed edits.</p>
-          <button id="watch-toggle"></button>
-        </div>
-        <p><button id="login-toggle"></button></p>
+      <h1 tabindex="-1" id="settings-title">Settings</h1>
+      <p class="muted" id="settings-access" role="status" hidden></p>
+      <div id="settings-summary" class="preferences-list">
+        <button id="account-open" class="preferences-row" data-preference="account">
+          <span class="preferences-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg></span>
+          <span><strong>Account</strong><span class="preferences-value" id="preference-account"></span></span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button id="settings-drive" class="preferences-row" data-preference="drive">
+          <span class="preferences-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 19V5h7l3 3h8v11z"/></svg></span>
+          <span><strong>My Drive</strong><span class="preferences-value" id="preference-drive"></span></span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button id="settings-schedule" class="preferences-row" data-preference="schedule">
+          <span class="preferences-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg></span>
+          <span><strong>Schedule and startup</strong><span class="preferences-value" id="preference-schedule"></span></span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button id="settings-bandwidth" class="preferences-row" data-preference="bandwidth">
+          <span class="preferences-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 16h16M4 8h16m-5-5 5 5-5 5m-6-2-5 5 5 5"/></svg></span>
+          <span><strong>Bandwidth</strong><span class="preferences-value" id="preference-bandwidth"></span></span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button id="settings-activity" class="preferences-row" data-preference="activity">
+          <span class="preferences-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg></span>
+          <span><strong>Activity and exclusions</strong><span class="preferences-value" id="preference-activity"></span></span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button id="settings-help" class="preferences-row" data-preference="help">
+          <span class="preferences-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3l-1 1v1m0 3h.01"/></svg></span>
+          <span><strong>Help and diagnostics</strong><span class="preferences-value" id="preference-help"></span></span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
       </div>
-      <h2>Activity</h2>
-      <div class="card">
-        <label><input id="show-unchanged" type="checkbox"> Show skipped files that haven’t changed</label>
-      </div>
-      <h2 id="bandwidth-title">Bandwidth limits</h2>
-      <div class="card">
-        <fieldset aria-labelledby="bandwidth-title">
-          <p>Each limit applies across all files in that direction. Changes take effect during active transfers.</p>
-          <div class="row">
-            <label>Download (KiB/s) <input id="download-rate" type="number" min="1" max="1048576" step="1" required></label>
-            <label><input id="download-unlimited" type="checkbox"> Unlimited</label>
-          </div>
-          <div class="row">
-            <label>Upload (KiB/s) <input id="upload-rate" type="number" min="1" max="1048576" step="1" required></label>
-            <label><input id="upload-unlimited" type="checkbox"> Unlimited</label>
-          </div>
-        </fieldset>
-        <button id="bandwidth-save">Save limits</button>
-      </div>
-      <h2>Direction and folders</h2>
-      <div class="card">
-        <strong id="current-mode"></strong>
-        <p id="mode-help"></p>
-        <button id="mode-toggle"></button>
-        <button id="choose-folders">Choose folders</button>
-      </div>
-      <div class="card" id="folder-editor" hidden>
-        <label><input id="whole" type="checkbox">Sync the entire root</label>
-        <ul id="choices"></ul>
-        <p>Unselected folders stay on disk. Selecting a parent includes its subfolders. Newly selected folders must finish downloading before uploads resume.</p>
-        <button id="folders-save">Save folders</button>
-      </div>
-      <h2>Exclusions</h2>
-      <div class="card">
-        <button id="ignore-open">Edit ignore patterns</button>
-        <div id="ignore-editor" hidden>
-          <p>Skip matching files and folders in both directions. Existing copies stay in place.</p>
-          <label class="block">One pattern per line
-            <textarea id="ignore-rules" rows="5" spellcheck="false" placeholder="*.tmp&#10;node_modules/&#10;/build/"></textarea>
+      <div id="settings-schedule-panel" hidden>
+        <div class="card">
+          <label>Sync interval
+            <select id="interval">
+              <option value="60">1 minute</option>
+              <option value="300">5 minutes</option>
+              <option value="900">15 minutes</option>
+              <option value="3600">1 hour</option>
+              <option value="">Custom seconds</option>
+            </select>
           </label>
-          <p>Use * for text, ? for one character and ** for multiple folders. Start with / for the sync root or end with / for folders only. Lines starting with # are comments.</p>
-          <button id="ignore-preview">Preview matches</button>
-          <p id="ignore-count" role="status"></p>
-          <ul id="ignore-paths"></ul>
-          <p>Removing rules checks local changes before uploads resume. While rules apply, review file deletions and restore missing folders.</p>
-          <button id="ignore-save" disabled>Save patterns</button>
+          <label>Seconds between scheduled syncs <input id="seconds" type="number" min="1" required></label>
+          <button id="interval-save">Save interval</button>
+          <div id="watch-settings" hidden>
+            <p>Watch for local changes to sync shortly after you edit a file. Scheduled syncs still check for changes on Drive and missed edits.</p>
+            <button id="watch-toggle"></button>
+          </div>
+          <p><button id="login-toggle"></button></p>
+        </div>
+      </div>
+      <div id="settings-bandwidth-panel" hidden>
+        <div class="card">
+          <fieldset aria-label="Bandwidth limits">
+            <p>Each limit applies across all files in that direction. Changes take effect during active transfers.</p>
+            <div class="row">
+              <label>Download (KiB/s) <input id="download-rate" type="number" min="1" max="1048576" step="1" required></label>
+              <label><input id="download-unlimited" type="checkbox"> Unlimited</label>
+            </div>
+            <div class="row">
+              <label>Upload (KiB/s) <input id="upload-rate" type="number" min="1" max="1048576" step="1" required></label>
+              <label><input id="upload-unlimited" type="checkbox"> Unlimited</label>
+            </div>
+          </fieldset>
+          <button id="bandwidth-save">Save limits</button>
+        </div>
+      </div>
+      <div id="settings-drive-panel" hidden>
+        <dl id="settings-drive-details"></dl>
+        <div class="card">
+          <strong id="current-mode"></strong>
+          <p id="mode-help"></p>
+          <button id="mode-toggle">Review direction change</button>
+          <div id="mode-review" hidden>
+            <dl id="mode-scope"></dl>
+            <p id="mode-effect"></p>
+            <button id="mode-cancel">Cancel</button>
+            <button id="mode-save"></button>
+          </div>
+          <button id="choose-folders">Choose folders</button>
+        </div>
+        <div class="card" id="folder-editor" hidden>
+          <p id="folder-warning" hidden></p>
+          <label><input id="whole" type="checkbox">Sync the entire root</label>
+          <ul id="choices"></ul>
+          <p>Unselected folders stay on disk. Selecting a parent includes its subfolders. Newly selected folders must finish downloading before uploads resume.</p>
+          <button id="folders-review">Review folders</button>
+          <div id="folder-review" hidden>
+            <dl id="folder-changes"></dl>
+            <p id="folder-effect"></p>
+            <button id="folders-save">Save folders</button>
+          </div>
+          <button id="folders-cancel">Cancel</button>
+        </div>
+      </div>
+      <div id="settings-activity-panel" hidden>
+        <div class="card">
+          <label><input id="show-unchanged" type="checkbox"> Show skipped files that haven’t changed</label>
+        </div>
+        <h2>Exclusions</h2>
+        <div class="card">
+          <button id="ignore-open">Edit ignore patterns</button>
+          <div id="ignore-editor" hidden>
+            <p>Skip matching files and folders in both directions. Existing copies stay in place.</p>
+            <label class="block">One pattern per line
+              <textarea id="ignore-rules" rows="5" spellcheck="false" placeholder="*.tmp&#10;node_modules/&#10;/build/"></textarea>
+            </label>
+            <p>Use * for text, ? for one character and ** for multiple folders. Start with / for the sync root or end with / for folders only. Lines starting with # are comments.</p>
+            <button id="ignore-preview">Preview matches</button>
+            <p id="ignore-count" role="status"></p>
+            <ul id="ignore-paths"></ul>
+            <p>Removing rules checks local changes before uploads resume. While rules apply, review file deletions and restore missing folders.</p>
+            <button id="ignore-save" disabled>Save patterns</button>
+          </div>
+        </div>
+      </div>
+      <div id="settings-help-panel" hidden>
+        <dl id="settings-help-details"></dl>
+        <div id="diagnostics-tools">
+          <button id="export-diagnostics">Save diagnostics locally</button>
+          <p class="muted">Saves service status, recovery flags and sync counts. No file names or account details. Nothing is sent.</p>
+          <p id="diagnostics-result" class="muted" role="status"></p>
         </div>
       </div>
     </section>

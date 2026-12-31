@@ -2,9 +2,7 @@ package desktop
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -22,10 +20,6 @@ type FileBadge struct {
 	CanSync bool   `json:"canSync"`
 }
 
-func connectionKey(saved record) string {
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(saved.ProfileDir+"\x00"+saved.Generation+"\x00"+saved.Request.Destination+"\x00"+saved.Request.RootID)))
-}
-
 func (s *Setup) FileBadges(paths []string, number int) map[string]FileBadge {
 	saved, err := s.savedRecord()
 	if err != nil || !saved.Complete || saved.Disconnecting {
@@ -41,17 +35,7 @@ func (s *Setup) FileBadges(paths []string, number int) map[string]FileBadge {
 	if len(selected) == 0 {
 		return nil
 	}
-	var pin struct{ RegistryDir string }
-	if privatefs.ReadJSON(filepath.Join(s.configRoot, "accounts.json"), &pin) != nil || pin.RegistryDir != saved.RegistryDir {
-		return nil
-	}
-	for _, dir := range []string{root, saved.RegistryDir, saved.ProfileDir} {
-		if filepath.Clean(dir) != dir || privatefs.NoSymlinks(dir) != nil {
-			return nil
-		}
-	}
-	info, err := os.Stat(root)
-	if err != nil || !info.IsDir() {
+	if !s.boundFolderPaths(saved) || !isFolder(root) {
 		return nil
 	}
 	idx := syncengine.ReadFileIndex(saved.ProfileDir, saved.RegistryDir, syncengine.Binding{LocalDir: root, TokenFile: s.token(saved), RemoteRoot: saved.Request.RootID})
@@ -74,6 +58,25 @@ func (s *Setup) FileBadges(paths []string, number int) map[string]FileBadge {
 		}
 	}
 	return result
+}
+
+func (s *Setup) boundFolderPaths(saved record) bool {
+	root := saved.Request.Destination
+	var pin struct{ RegistryDir string }
+	if privatefs.ReadJSON(filepath.Join(s.configRoot, "accounts.json"), &pin) != nil || pin.RegistryDir != saved.RegistryDir {
+		return false
+	}
+	for _, dir := range []string{root, saved.RegistryDir, saved.ProfileDir} {
+		if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || privatefs.NoSymlinks(dir) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func isFolder(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir()
 }
 
 func (s *Setup) RequestFileSync(ctx context.Context, key string) error {
