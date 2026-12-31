@@ -26,6 +26,7 @@ if (preview) {
 let change;
 const openRequests = [];
 let otherAccountRequests = 0;
+let identityRequests = 0;
 let signIn;
 let pendingSignIn = false;
 let delayed;
@@ -68,7 +69,9 @@ export const Call = {
         if (request.Action === "show-unchanged") view.ShowUnchanged = true;
         if (request.Action === "hide-unchanged") view.ShowUnchanged = false;
         return;
-      case "main.Desktop.Account": return {Email: "test@example.invalid", Destination: view.Destination};
+      case "main.Desktop.Account":
+        identityRequests++;
+        return {Email: "test@example.invalid", Destination: view.Destination};
       case "main.Desktop.Conflicts": return [{
         LocalAllowed: true,
         Detail: {id: "item", path: "test.txt", candidates: [{side: "local", size: 12, ordinal: 0}]},
@@ -88,6 +91,30 @@ async function click(id) {
   el(id).click();
   await settle();
   check(!el("error").textContent, el("error").textContent);
+}
+
+async function home() {
+  if (!el("section-back").hidden && !el("section-back").closest("[hidden]")) await click("section-back");
+  if (!el("settings-back").hidden && !el("settings-back").closest("[hidden]")) {
+    await click("settings-back");
+  } else if (!el("status-open").hidden && !el("status-open").closest("[hidden]")) {
+    await click("status-open");
+  } else {
+    window.dispatchEvent(new Event("grove-status"));
+    await settle();
+    check(!el("error").textContent, el("error").textContent);
+  }
+}
+
+async function openSettings(section) {
+  if (el("status").hidden) await home();
+  await click("settings-open");
+  if (section) await click(section);
+}
+
+async function openActivity() {
+  if (el("status").hidden) await home();
+  await click("recent-view-all");
 }
 
 async function checkHomeStatus() {
@@ -131,16 +158,28 @@ async function checkFolderAction() {
   check(openRequests.length === 1 && openRequests[0] === view.ConnectionKey, "Wrong folder connection");
   view.OtherConfigured = true;
   view.AccountNumber = 2;
-  await click("status-open");
+  await home();
   check(!el("account-label").hidden && el("account-label").textContent === "Account 2", "Missing header identity");
-  check(el("other-account").closest("section").id === "settings", "Other account action outside Settings");
-  await click("settings-open");
+  check(el("account-open").closest("section").id === "settings", "Other account action outside Settings");
+  await openSettings();
+  check(identityRequests === 0, "Settings summary loaded account identity");
+  await click("account-open");
+  check(identityRequests === 1, "Account row did not load identity");
+  check(document.activeElement === el("account").querySelector("h1"), "Account heading focus");
   check(el("other-account").textContent === "Open account 1", "Wrong account switch");
   await click("other-account");
   check(otherAccountRequests === 1, "Other account action did not dispatch");
+  await click("section-back");
+  check(document.activeElement === el("account-open"), "Account row did not regain focus");
+  view.AccountNumber = 1;
+  await home();
+  await openSettings("account-open");
+  check(el("other-account").textContent === "Open account 2", "Wrong account switch from account 1");
+  await click("other-account");
+  check(otherAccountRequests === 2, "Second account action did not dispatch");
   view.OtherConfigured = false;
   view.AccountNumber = 1;
-  await click("status-open");
+  await home();
 }
 
 async function checkRecentChanges() {
@@ -157,7 +196,7 @@ async function checkRecentChanges() {
   const recent = visibleActivity(rows, false).slice(0, 3);
   check(recent.length === 3 && recent[0].path === "metadata.txt", "Filter unchanged checks before limiting rows");
   activityResponse = () => rows;
-  await click("status-open");
+  await home();
   const list = el("recent-list");
   check(list.children.length === 3 && list.firstElementChild.textContent.includes("metadata.txt"), "Recent preview order");
   check(list.textContent.includes("2 min ago") && list.textContent.includes("<photo>.png") &&
@@ -175,7 +214,7 @@ async function checkRecentChanges() {
     "Focus moved to View all after the preview row was replaced");
   await click("recent-view-all");
   check(!el("activity").hidden, "View all opens Activity");
-  await click("status-open");
+  await home();
 
   activityResponse = () => [];
   poll();
@@ -196,14 +235,14 @@ async function checkRecentChanges() {
   poll();
   await settle();
   check(activityRequests.length === pendingRequests, "Only one in-flight preview");
-  await click("settings-open");
+  await openSettings("settings-schedule");
   const focusedControl = el("seconds");
   focusedControl.focus();
   release(rows);
   await settle();
   check(document.activeElement === focusedControl, "Delayed preview preserved Settings focus");
 
-  await click("status-open");
+  await home();
   const previousKey = view.ConnectionKey;
   view.ConnectionKey = "replacement";
   poll();
@@ -219,7 +258,20 @@ async function checkRecentChanges() {
   check(activityRequests.at(-1) === "replacement", "Use displayed connection for full Activity");
   view.ConnectionKey = previousKey;
   activityResponse = undefined;
-  await click("status-open");
+  await home();
+}
+
+async function checkSettingsAccess() {
+  const prior = change;
+  check(!el("preferences-open").hidden, "Missing read-only Settings");
+  await click("preferences-open");
+  await click("settings-schedule");
+  check(el("interval-save").disabled, "Stopped service allowed schedule edits");
+  check(change === prior, "Settings inspection called Change");
+  await click("section-back");
+  check(document.activeElement === el("settings-schedule"), "Settings row did not regain focus");
+  await click("settings-back");
+  check(document.activeElement === el("preferences-open"), "Read-only Settings did not regain focus");
 }
 
 export async function checkDesktop() {
@@ -228,7 +280,7 @@ export async function checkDesktop() {
   const now = Date.now();
   view.Sync.last_recorded.attempt_finished_at = new Date(now - 120000).toISOString();
   view.Sync.last_recorded.next_attempt_at = new Date(now + 180000).toISOString();
-  await click("status-open");
+  await home();
   check(el("headline").textContent.startsWith("Synced"), "Missing completed attempt");
   await checkFolderAction();
   await checkRecentChanges();
@@ -245,7 +297,7 @@ export async function checkDesktop() {
   let release;
   delayed = new Promise(resolve => { release = resolve; });
   poll();
-  await click("activity-open");
+  await openActivity();
   release(structuredClone(view));
   delayed = undefined;
   await settle();
@@ -254,49 +306,63 @@ export async function checkDesktop() {
   const files = () => Array.from(el("activity-list").querySelectorAll("strong"), item => item.textContent).join(",");
   check(files() === "new.txt,metadata.txt", "Only unchanged skips should be hidden");
   check(el("activity-info").textContent.includes("2 of 2"), "Hidden checks counted");
-  await click("settings-open");
+  await openSettings("settings-activity");
   check(!el("show-unchanged").checked, "Unchanged checks enabled by default");
   await click("show-unchanged");
   check(view.ShowUnchanged, "Missing saved preference");
-  await click("activity-open");
+  await openActivity();
   check(files() === "same.txt,new.txt,metadata.txt", "Retained unchanged checks missing");
   el("outcome-filter").value = "skipped";
   el("outcome-filter").onchange();
   check(files() === "same.txt,metadata.txt", "Skipped filter");
-  await click("settings-open");
+  await openSettings("settings-activity");
   check(el("show-unchanged").checked, "Lost saved preference");
   await click("show-unchanged");
-  await click("activity-open");
+  await openActivity();
   check(files() === "metadata.txt", "Unchanged checks still shown");
   el("outcome-filter").value = "";
-  await click("settings-open");
+  await openSettings("settings-bandwidth");
   check(el("upload-unlimited").checked && el("download-rate").value === "256", "Bandwidth settings");
+  check(document.activeElement === el("settings-title"), "Bandwidth heading focus");
+  check(document.documentElement.scrollWidth <= innerWidth, "Bandwidth overflow");
+  await click("download-unlimited");
+  check(el("download-rate").disabled && el("upload-unlimited").checked, "Unlimited limits are independent");
+  await click("upload-unlimited");
+  el("upload-rate").value = "64";
+  await click("bandwidth-save");
+  check(change.Action === "bandwidth" && change.Limits.DownloadKiB === 0 && change.Limits.UploadKiB === 64, "Bandwidth directions");
+  await openSettings("settings-schedule");
+  el("seconds").value = "317";
+  await click("interval-save");
+  check(change.Action === "interval" && change.Seconds === 317, "Custom interval seconds");
+  await openSettings("settings-schedule");
   check(!el("watch-settings").hidden, "Missing two-way watch settings");
   await click("watch-toggle");
   check(change.Action === "watch-on", "Enable watching");
   view.WatchLocal = true;
-  await click("settings-open");
+  await openSettings("settings-schedule");
   await click("watch-toggle");
   check(change.Action === "watch-off", "Disable watching");
   view.WatchLocal = false;
   view.TwoWay = false;
-  await click("settings-open");
+  await openSettings("settings-schedule");
   check(el("watch-settings").hidden, "Watching offered for download only");
   view.TwoWay = true;
-  await click("account-open");
+  await openSettings("account-open");
   await click("reauthorize");
   check(change.Action === "reauthorize" && el("reauthorize-result").textContent.includes("restored"), "Restore account access");
   await click("disconnect");
   check(document.activeElement === el("account-cancel"), "Disconnect confirmation");
   await click("account-cancel");
-  await click("status-open");
-  if (!el("sync-details").open) await click("details-toggle");
+  await home();
+  await openSettings("settings-help");
   await click("export-diagnostics");
   check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export");
+  await home();
   await click("now");
   check(change.Action === "sync", "Manual sync");
   view.Paused = true;
-  await click("status-open");
+  await home();
   check(el("now").disabled && el("headline").textContent === "Sync paused", "Paused");
   checkInViewport("pause");
   await click("pause");
@@ -304,7 +370,7 @@ export async function checkDesktop() {
   view.Paused = false;
   const last = view.Sync.last_recorded;
   last.outcome = "failed";
-  await click("status-open");
+  await home();
   check(!el("summary").textContent.includes("successful") && !el("attention").hidden, "Failed attempt");
   checkInViewport("now");
   for (const [reason, title] of [
@@ -312,7 +378,7 @@ export async function checkDesktop() {
     ["local_permission_denied", "Local access denied"], ["authentication_required", "Google sign-in needed"],
   ]) {
     last.reason = reason;
-    await click("status-open");
+    await home();
     check(el("headline").textContent === title && !el("status-message").textContent.includes("PRIVATE"), reason);
   }
   check(el("status-message").textContent.includes(el("reauthorize").textContent), "Sign-in recovery action");
@@ -320,27 +386,28 @@ export async function checkDesktop() {
   check(!el("account").hidden, "Check account without disconnecting");
   last.outcome = "cancelled";
   last.reason = "cancelled";
-  await click("status-open");
+  await home();
   check(el("headline").textContent === "Sync interrupted" && el("check-account").hidden, "Interrupted attempt");
   last.outcome = "failed";
   last.reason = "connection_failed";
   view.Sync.profile.recovery_pending = true;
   view.RecoveryPath = "reports/<pending>.txt";
-  await click("status-open");
+  await home();
   check(el("headline").textContent === "Recovery pending" && el("now").textContent === "Recover and sync", "Uncertain write");
   check(el("status-details").textContent.includes(view.RecoveryPath) && el("status-message").textContent.includes("network"), "Recovery path and cause");
   view.Sync.profile.recovery_pending = false;
-  await click("status-open");
+  await home();
   check(el("now").textContent === "Retry sync" && el("headline").textContent === "Connection failed", "Connection failure");
   check(change.Action === "resume", "Diagnostics triggered a change");
-  if (!el("sync-details").open) await click("details-toggle");
+  await openSettings("settings-help");
   await click("export-diagnostics");
   check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export");
+  await home();
   await click("now");
   check(change.Action === "sync", "Retry via scheduler");
   last.outcome = "completed";
   last.reason = "";
-  await click("status-open");
+  await home();
   check(el("attention").hidden && el("now").textContent === "Sync now", "Recovered");
   view.Sync.profile.conflict_count = 1;
   el("now").focus();
@@ -357,7 +424,7 @@ export async function checkDesktop() {
   check(change.Action === "sync", "Recovery through the existing scheduler");
   view.Sync.profile.recovery_pending = false;
   view.Sync.profile.conflict_count = 1;
-  await click("status-open");
+  await home();
   checkInViewport("conflicts-open");
   await click("conflicts-open");
   el("conflict-list").querySelector("button").click();
@@ -366,25 +433,25 @@ export async function checkDesktop() {
   await click("conflicts-back");
   check(change.Action === "sync", "Canceled choices must not change state");
   view.Sync.profile = {population_complete: false};
-  await click("status-open");
+  await home();
   check(!el("restore").hidden && el("now").disabled, "Restore action");
   view.Sync.profile = null;
   view.Sync.last_recorded = {phase: "syncing", updated_at: last.attempt_finished_at};
-  await click("status-open");
+  await home();
   check(el("summary").textContent === "Checking files and changes" && el("transfers").hidden, "Scanning before planning");
   view.Sync.last_recorded.pending = {downloads: 9, uploads: 7};
-  await click("status-open");
+  await home();
   check(el("counts").querySelector("dd").textContent === "9", "Pending transfers");
   view.Stage = "service";
-  await click("status-open");
+  await home();
   check(el("headline").textContent === "Setup incomplete", "Setup takes precedence over progress");
   check(!el("transfers").hidden && el("counts").querySelector("dd").textContent === "9", "Pending transfers during setup");
   view.Sync.last_recorded.pending = null;
-  await click("status-open");
+  await home();
   check(el("summary").textContent === "Checking files and changes" && el("transfers").hidden, "Scanning during setup");
   view.Stage = "ready";
   view.Sync.last_recorded.pending = {downloads: 9, uploads: 7};
-  await click("status-open");
+  await home();
   const mark = document.querySelector(".brand img");
   const arrows = document.querySelector(".sync-mark");
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -393,30 +460,35 @@ export async function checkDesktop() {
   check(arrows.getAnimations({subtree: true}).length === (reduced ? 0 : 2), "Arrow motion preference");
   check(arrows.getClientRects().length && !mark.getClientRects().length, "Sync arrows");
   view.Service = "";
-  await click("status-open");
+  await home();
   check(mark.getClientRects().length && !arrows.getClientRects().length, "Restore paired pines");
   check(el("controls").hidden && el("transfers").hidden, "Stale progress");
   check(el("settings-open").hidden && !el("retry").hidden, "Unavailable service");
   checkInViewport("retry");
+  await checkSettingsAccess();
   view.Sync.owner = "inactive";
   view.Service = "failed";
   view.WatchLocal = true;
-  await click("status-open");
+  await home();
   check(!el("watch-recover").hidden, "Missing watcher recovery");
   await click("watch-recover");
   check(change.Action === "watch-off", "Recover without watching");
   view.WatchLocal = false;
   for (const service of ["failed", "active"]) {
     view.Service = service;
-    await click("status-open");
+    await home();
     check(el("headline").textContent === "Service unavailable", "Service ownership warning");
     check(el("controls").hidden && el("settings-open").hidden, "Unsafe service controls");
     check(!el("retry").hidden, "Missing retry for " + service + " service without an owner");
   }
   await click("retry");
   check(el("retry").hidden && !el("controls").hidden && !el("settings-open").hidden, "Service recovery");
+  check(el("preferences-open").hidden, "Duplicate Settings entry after recovery");
+  await openSettings("settings-schedule");
+  check(!el("interval-save").disabled, "Settings remained disabled after restart");
+  await home();
   view.Stage = "setup";
-  await click("status-open");
+  await home();
   check(document.querySelector("nav").hidden && !el("signin").hidden, "Setup navigation");
   check(el("account-label").hidden, "Single account label visible during first run");
   checkInViewport("connect");

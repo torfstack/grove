@@ -20,10 +20,15 @@ async function exercisePackage() {
     await click("start");
     await click("confirm");
     await click("settings-open");
+    await click("settings-schedule");
     await wait(() => visible(el("seconds")));
     el("seconds").value = "5";
     await click("interval-save");
-    await click("status-open");
+    await wait(() => !el("status").hidden || visible(el("section-back")));
+    if (el("status").hidden) {
+      await click("section-back");
+      await click("settings-back");
+    }
     await click("conflicts-open");
     const cloud = () => [...el("conflict-list").querySelectorAll("button")].find(b => b.textContent.startsWith("Drive version"));
     await wait(() => visible(cloud()));
@@ -34,11 +39,13 @@ async function exercisePackage() {
       throw new Error("Conflict resolution did not complete");
     }
     await click("settings-open");
+    await click("settings-schedule");
     await wait(() => visible(el("seconds")));
     el("seconds").value = "15";
     await click("interval-save");
   } else {
     await click("settings-open");
+    await click("settings-schedule");
     await wait(() => visible(el("seconds")) && el("seconds").value === "15");
     el("seconds").value = "30";
     await click("interval-save");

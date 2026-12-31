@@ -2,6 +2,7 @@ import { Call } from "/wails/runtime.js";
 import {
   activityReasons, diagnosis, directions, homeStatus, isActive, needsRestore, renderRecent, visibleActivity,
 } from "./companion.js";
+import { settingsAccess, settingsSummary } from "./preferences.js";
 
 const call = (method, ...args) =>
   Call.ByName("main.Desktop." + method, ...args);
@@ -25,6 +26,10 @@ let revision = 0;
 let statusRequest = 0;
 
 const nav = document.querySelector("nav");
+let preferencesView;
+let preferencesSection = "";
+let accountFromSettings = false;
+
 function show(page) {
   if (!el(page).hidden) return;
   revision++;
@@ -32,10 +37,12 @@ function show(page) {
     section.hidden = section.id !== page;
   }
   nav.hidden = !["status", "activity", "settings", "account"].includes(page);
-  for (const button of nav.querySelectorAll("button")) {
-    if (button.dataset.page === page) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
-  }
+  el("status-open").hidden = page !== "activity" && (page !== "account" || accountFromSettings);
+  el("settings-back").hidden = page !== "settings" || Boolean(preferencesSection);
+  el("section-back").hidden = !(page === "settings" && preferencesSection) && !(page === "account" && accountFromSettings);
+  el("settings-open").hidden = page !== "status" || !preferencesView || !settingsAccess(preferencesView).edit;
+  el("preferences-open").hidden = page !== "status" || !preferencesView || !settingsAccess(preferencesView).inspect ||
+    settingsAccess(preferencesView).edit;
   window.scrollTo(0, 0);
   el(page).querySelector("h1").focus({preventScroll: true});
 }
@@ -189,11 +196,20 @@ function renderLocalFolder(view) {
   open.onclick = () => action("", () => call("OpenFolder", view.ConnectionKey));
 }
 
-async function status() {
+async function status(preserveSettings = false) {
   const request = ++statusRequest;
   const revisionAtRequest = revision;
   const view = await call("Status");
   if (request !== statusRequest || revisionAtRequest !== revision) return;
+  if (preserveSettings && (!el("settings").hidden || !el("account").hidden) &&
+    preferencesView?.ConnectionKey === view.ConnectionKey && settingsAccess(view).inspect) {
+    preferencesView = view;
+    updateSettingsAccess(view);
+    renderSettingsSummary(view);
+    renderAccountIdentity(view);
+    return;
+  }
+  preferencesView = view;
   updateActivityConnection(view.ConnectionKey);
   el("show-unchanged").checked = Boolean(view.ShowUnchanged);
   renderAccountIdentity(view);
@@ -220,15 +236,14 @@ async function status() {
     ["Background service", view.Service || "Unavailable"],
     ["Start at login preference", view.AtLogin ? "On" : "Off"],
   ];
-  el("account-open").hidden = view.Stage !== "ready";
   el("finish-disconnect").hidden = view.Stage !== "disconnect";
-  el("activity-open").hidden = !["ready", "service"].includes(view.Stage);
+  el("recent-view-all").hidden = !["ready", "service"].includes(view.Stage);
   const watchRecovery = view.Stage === "ready" && view.WatchLocal && ["inactive", "failed"].includes(view.Service);
   el("watch-recover").hidden = !watchRecovery;
   if (watchRecovery) messages.push("The service stopped with local file watching enabled. If watching failed, turn it off and restart the service.");
   if (view.TwoWay && view.IntervalSeconds) rows.push(["Local file watching", view.WatchLocal ? "On" : "Off"]);
   el("controls").hidden = view.Stage !== "ready" || !active || !view.IntervalSeconds;
-  el("settings-open").hidden = el("controls").hidden;
+  const access = settingsAccess(view);
   const now = el("now");
   now.disabled = restoring || view.Paused || view.Queued || (last?.manual && last.phase === "syncing");
   const recover = profile?.recovery_pending && !el("controls").hidden && !now.disabled && !running;
@@ -295,41 +310,123 @@ async function status() {
   el("status").dataset.tone = tone;
   el("status").dataset.syncing = String(running && view.Stage === "ready");
   show("status");
+  el("settings-open").hidden = !access.edit;
+  el("preferences-open").hidden = !access.inspect || access.edit;
   if (activityConnection) void refreshRecent(revision, activityConnection);
 }
 
-el("status-open").onclick = () => action("", status);
-el("settings-open").onclick = () => {
-  if (!el("settings").hidden) return;
-  return action("Loading settings…", async () => {
-    const view = await call("Status");
-    updateActivityConnection(view.ConnectionKey);
-    renderAccountIdentity(view);
-    if (view.Stage !== "ready" || view.Service !== "active" || view.Sync.owner !== "active" || !view.IntervalSeconds) {
-      await status();
-      throw new Error("Settings require an active sync service.");
-    }
-    show("settings");
-    el("error").textContent = "";
-    el("show-unchanged").checked = Boolean(view.ShowUnchanged);
-    el("seconds").value = view.IntervalSeconds;
-    el("watch-settings").hidden = !view.TwoWay;
-    el("watch-toggle").textContent = view.WatchLocal ? "Turn off local file watching" : "Turn on local file watching";
-    el("watch-toggle").onclick = () => change(view.WatchLocal ? "watch-off" : "watch-on");
-    setLimit("upload", view.Limits.UploadKiB);
-    setLimit("download", view.Limits.DownloadKiB);
-    el("login-toggle").textContent = view.AtLogin ? "Turn off start at login" : "Turn on start at login";
-    el("login-toggle").onclick = () => change(view.AtLogin ? "login-off" : "login-on");
-    el("current-mode").textContent = modeLabel(view.TwoWay);
-    el("mode-help").textContent = view.TwoWay
-      ? "With selected folders, review local deletions before moving items to Drive Trash. Switching to download only keeps your Google authorization."
-      : "Two-way sync can upload changes and move deleted files to trash. Download your chosen folders first. Google may ask for write access.";
-    el("mode-toggle").textContent = view.TwoWay ? "Switch to download only" : "Enable two-way sync";
-    el("mode-toggle").onclick = () => change(view.TwoWay ? "download" : "two-way");
+const settingsEditors = [
+  "seconds", "interval-save", "watch-toggle", "login-toggle", "upload-unlimited", "download-unlimited",
+  "bandwidth-save", "mode-toggle", "choose-folders", "show-unchanged", "ignore-open", "reauthorize", "disconnect", "switch",
+];
+
+function updateSettingsAccess(view) {
+  const {edit, reason} = settingsAccess(view);
+  for (const id of ["settings-access", "account-access"]) {
+    if (el(id).textContent !== reason) el(id).textContent = reason;
+    el(id).hidden = !reason;
+  }
+  for (const id of settingsEditors) el(id).disabled = !edit;
+  for (const direction of ["upload", "download"]) {
+    el(direction + "-rate").disabled = !edit || el(direction + "-unlimited").checked;
+  }
+  if (!edit) {
+    el("account-confirm").hidden = true;
     el("folder-editor").hidden = true;
     el("ignore-editor").hidden = true;
-  });
+  }
+}
+
+function renderSettingsSummary(view) {
+  for (const row of settingsSummary(view)) el("preference-" + row.id).textContent = row.value;
+  details("settings-drive-details", [["Local destination", view.Destination || "Unavailable"]]);
+  const last = view.Sync.last_recorded;
+  details("settings-help-details", [
+    ["Background service", view.Service || "Unavailable"],
+    ["Last check", formatActivityTime(last?.attempt_finished_at)],
+    ["Next scheduled check", formatActivityTime(last?.next_attempt_at)],
+  ]);
+}
+
+function formatActivityTime(value) {
+  const date = new Date(value);
+  return date.getTime() > 0 ? date.toLocaleString() : "Unavailable";
+}
+
+function showSettings(section, view) {
+  preferencesSection = section;
+  const rows = settingsSummary(view);
+  el("settings-title").textContent = rows.find(row => row.id === section)?.label ?? "Settings";
+  el("settings-summary").hidden = Boolean(section);
+  for (const {id} of rows.filter(row => row.id !== "account")) {
+    el("settings-" + id + "-panel").hidden = id !== section;
+  }
+  updateSettingsAccess(view);
+  renderSettingsSummary(view);
+  show("settings");
+  el("section-back").hidden = !section;
+  el("settings-back").hidden = Boolean(section);
+  window.scrollTo(0, 0);
+  el("settings-title").focus({preventScroll: true});
+}
+
+function loadSettingsValues(view) {
+  el("show-unchanged").checked = Boolean(view.ShowUnchanged);
+  el("seconds").value = view.IntervalSeconds || "";
+  el("watch-settings").hidden = !view.TwoWay;
+  el("watch-toggle").textContent = view.WatchLocal ? "Turn off local file watching" : "Turn on local file watching";
+  el("watch-toggle").onclick = () => change(view.WatchLocal ? "watch-off" : "watch-on");
+  for (const direction of ["upload", "download"]) {
+    const field = direction === "upload" ? "UploadKiB" : "DownloadKiB";
+    setLimit(direction, view.Limits?.[field]);
+  }
+  el("login-toggle").textContent = view.AtLogin ? "Turn off start at login" : "Turn on start at login";
+  el("login-toggle").onclick = () => change(view.AtLogin ? "login-off" : "login-on");
+  el("current-mode").textContent = modeLabel(view.TwoWay);
+  el("mode-help").textContent = view.TwoWay
+    ? "With selected folders, review local deletions before moving items to Drive Trash. Switching to download only keeps your Google authorization."
+    : "Two-way sync can upload changes and move deleted files to trash. Download your chosen folders first. Google may ask for write access.";
+  el("mode-toggle").textContent = view.TwoWay ? "Switch to download only" : "Enable two-way sync";
+  el("mode-toggle").onclick = () => change(view.TwoWay ? "download" : "two-way");
+  el("folder-editor").hidden = true;
+  el("ignore-editor").hidden = true;
+}
+
+el("status-open").onclick = () => action("", async () => {
+  const fromActivity = !el("activity").hidden;
+  await status();
+  if (fromActivity) el("recent-view-all").focus({preventScroll: true});
+  else if (!el("check-account").hidden) el("check-account").focus({preventScroll: true});
+});
+el("settings-open").onclick = el("preferences-open").onclick = () => action("Loading settings…", async () => {
+  const view = await call("Status");
+  if (!settingsAccess(view).inspect || preferencesView?.ConnectionKey !== view.ConnectionKey) {
+    await status();
+    return;
+  }
+  preferencesView = view;
+  renderAccountIdentity(view);
+  loadSettingsValues(view);
+  showSettings("", view);
+});
+el("settings-back").onclick = () => action("", async () => {
+  await status();
+  const entry = el("settings-open").hidden ? el("preferences-open") : el("settings-open");
+  if (!entry.hidden) entry.focus({preventScroll: true});
+});
+el("section-back").onclick = () => {
+  if (busy) return;
+  const origin = preferencesSection;
+  loadSettingsValues(preferencesView);
+  el("error").textContent = "";
+  showSettings("", preferencesView);
+  el(origin === "account" ? "account-open" : "settings-" + origin).focus({preventScroll: true});
 };
+for (const row of document.querySelectorAll("[data-preference]:not(#account-open)")) {
+  row.onclick = () => {
+    if (!busy) showSettings(row.dataset.preference, preferencesView);
+  };
+}
 
 function resetSetup() {
   tree = undefined;
@@ -368,8 +465,18 @@ function disconnect(account, switching) {
 }
 
 el("finish-disconnect").onclick = () => disconnect({}, false);
-el("check-account").onclick = el("account-open").onclick = () => action("Checking Google account…", async () => {
+el("check-account").onclick = el("account-open").onclick = event => action("Checking Google account…", async () => {
+  const fromSettings = event.currentTarget === el("account-open");
   const account = await call("Account");
+  const view = await call("Status");
+  if (preferencesView?.ConnectionKey !== view.ConnectionKey || !settingsAccess(view).inspect) {
+    await status();
+    return;
+  }
+  preferencesView = view;
+  accountFromSettings = fromSettings;
+  if (fromSettings) preferencesSection = "account";
+  updateSettingsAccess(view);
   details("account-details", [
     ["Connected account", account.Email || "Google account unavailable. Verify the local folder before disconnecting."],
     ["Local destination", account.Destination],
@@ -538,6 +645,7 @@ el("show-unchanged").onchange = async event => {
       box.checked = !show;
       throw error;
     } finally {
+      if (preferencesView) preferencesView.ShowUnchanged = box.checked;
       box.disabled = false;
     }
   });
@@ -604,10 +712,10 @@ el("choose-folders").onclick = () => action("Loading folders…", async () => {
   el("folder-editor").hidden = false;
   if (ids.size) throw new Error("Some selected folders are unavailable. Saving replaces the previous selection.");
 });
-window.addEventListener("grove-status", () => { if (!busy) void action("Refreshing status…", status); });
+window.addEventListener("grove-status", () => { if (!busy) void action("Refreshing status…", () => status(true)); });
 void action("Loading Grove…", status);
 setInterval(() => {
-  if (!busy && !el("status").hidden) void status().catch(() => {});
+  if (!busy && ["status", "settings", "account"].some(page => !el(page).hidden)) void status(true).catch(() => {});
   if (!busy && !el("activity").hidden) void refreshActivity();
 }, 4000);
 
@@ -742,7 +850,7 @@ function renderActivity() {
   const matches = visible.filter(row =>
     (!outcome || row.outcome === outcome) && (!direction || row.direction === direction));
   el("activity-info").textContent = !activityRows.length ? "No recorded file activity yet."
-    : !visible.length ? "Only unchanged files were checked. Show them in Settings → Activity."
+    : !visible.length ? "Only unchanged files were checked. Show them in Settings → Activity and exclusions."
     : !matches.length ? "No matching activity."
     : "Showing " + matches.length + " of " + visible.length + " recent entries, newest first.";
   const list = el("activity-list");
@@ -787,7 +895,7 @@ async function refreshActivity() {
   }
 }
 el("outcome-filter").onchange = el("direction-filter").onchange = renderActivity;
-el("recent-view-all").onclick = el("activity-open").onclick = () => {
+el("recent-view-all").onclick = () => {
   if (busy) return;
   show("activity");
   el("error").textContent = "";

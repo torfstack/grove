@@ -46,7 +46,7 @@ def main():
         root = Path(work) / "public"
         assets = Path("cmd/grove-desktop/assets")
         (root / assets).mkdir(parents=True)
-        for name in ("app.js", "companion.js", "index.html", "style.css"):
+        for name in ("app.js", "companion.js", "preferences.js", "index.html", "style.css"):
             shutil.copyfile(assets / name, root / assets / name)
         for name in ("grove.svg", "pines.svg", "pines-dark.svg"):
             shutil.copyfile(assets / name, root / name)
