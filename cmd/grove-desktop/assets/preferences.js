@@ -3,7 +3,7 @@ import { isActive } from "./companion.js";
 export function settingsAccess(view) {
   const inspect = Boolean(view.ConnectionKey && ["ready", "error"].includes(view.Stage));
   const edit = inspect && view.Stage === "ready" && isActive(view) && Boolean(view.IntervalSeconds) && !view.SettingsUnavailable;
-  return {inspect, edit, reason: inspect && !edit ? "Editing requires an active Grove sync service." : ""};
+  return {inspect, edit, reason: inspect && !edit ? "Editing sync settings requires an active Grove sync service." : ""};
 }
 
 export function observedPreferences(view, previous) {

@@ -14,6 +14,8 @@ const view = {
   },
 };
 const preview = new window.URLSearchParams(window.location.search).get("preview");
+const restoreTheme = !preview && innerWidth === 460;
+if (restoreTheme) window.localStorage.setItem("grove.theme", "dark");
 if (preview) {
   view.Destination = "/home/alex/Drive";
   Date.now = () => Date.parse("2026-01-02T12:02:00Z");
@@ -278,6 +280,9 @@ async function checkSettingsAccess() {
   const prior = change;
   check(!el("preferences-open").hidden, "Missing read-only Settings");
   await click("preferences-open");
+  await click("theme-dark");
+  check(el("theme-dark").checked, "Local theme unavailable while sync is stopped");
+  await click("theme-system");
   await click("settings-schedule");
   check(el("interval-save").disabled, "Stopped service allowed schedule edits");
   check(change === prior, "Settings inspection called Change");
@@ -417,6 +422,33 @@ async function checkCompanionJourney() {
 async function checkThemeChange() {
   const background = () => window.getComputedStyle(document.body).backgroundColor;
   const initial = background();
+  const prior = changes.length;
+  await openSettings();
+  check(el("theme-system")?.checked, "Missing default System theme");
+  checkInViewport("theme-dark");
+  await click("theme-light");
+  const light = background();
+  const mark = document.querySelector(".brand img");
+  check(mark.currentSrc.endsWith("/pines.svg"), "Light theme logo");
+  dark = true;
+  themeChanged();
+  await settle();
+  check(background() === light, "Native dark mode overrode Light");
+  await click("theme-dark");
+  const night = background();
+  check(night !== light && mark.currentSrc.endsWith("/pines-dark.svg"), "Dark theme and logo");
+  dark = false;
+  themeChanged();
+  await settle();
+  check(background() === night && window.localStorage.getItem("grove.theme") === "dark", "Keep Dark preference");
+  await click("settings-drive");
+  check(!el("theme-dark").getClientRects().length, "Theme appears inside sync settings");
+  await click("section-back");
+  check(el("theme-dark").checked && background() === night, "Settings reset the theme");
+  await click("theme-system");
+  await home();
+  check(background() === initial, "Return to System");
+  check(changes.length === prior, "Theme changed sync settings");
   dark = true;
   themeChanged();
   await settle();
@@ -429,6 +461,12 @@ async function checkThemeChange() {
 
 export async function checkDesktop() {
   await settle();
+  if (restoreTheme) {
+    check(el("theme-dark").checked && document.documentElement.dataset.theme === "dark", "Restore saved theme");
+    window.localStorage.removeItem("grove.theme");
+    window.dispatchEvent(new window.StorageEvent("storage", {key: "grove.theme"}));
+    check(el("theme-system").checked, "Reset from another window");
+  }
   await checkHomeStatus();
   const now = Date.now();
   view.Sync.last_recorded.attempt_finished_at = new Date(now - 120000).toISOString();

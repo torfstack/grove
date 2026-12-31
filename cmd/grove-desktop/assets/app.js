@@ -375,6 +375,7 @@ function showSettings(section, view) {
   const rows = settingsSummary(view);
   el("settings-title").textContent = rows.find(row => row.id === section)?.label ?? "Settings";
   el("settings-summary").hidden = Boolean(section);
+  el("appearance").hidden = Boolean(section);
   for (const {id} of rows.filter(row => row.id !== "account")) {
     el("settings-" + id + "-panel").hidden = id !== section;
   }
@@ -1051,14 +1052,51 @@ el("export-diagnostics").onclick = () => action("Saving diagnostics…", async (
   el("diagnostics-result").textContent = "Saved locally to " + path;
 });
 
+const themeKey = "grove.theme";
+const darkScheme = window.matchMedia("(prefers-color-scheme: dark)");
+let nativeDark = false;
+let theme = "system";
+function applyTheme() {
+  const dark = theme === "dark" || (theme === "system" && (nativeDark || darkScheme.matches));
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector(".brand img").src = dark ? "/pines-dark.svg" : "/pines.svg";
+}
+
+function loadTheme() {
+  try {
+    const saved = window.localStorage.getItem(themeKey);
+    theme = saved === "light" || saved === "dark" ? saved : "system";
+  } catch {
+    theme = "system";
+  }
+  el("theme-" + theme).checked = true;
+  applyTheme();
+}
+
+el("appearance").onchange = event => {
+  theme = event.target.value;
+  applyTheme();
+  try {
+    window.localStorage.setItem(themeKey, theme);
+    el("theme-notice").textContent = "";
+  } catch {
+    el("theme-notice").textContent = "Couldn’t save the theme. It will apply until you close this window.";
+  }
+};
+window.addEventListener("storage", event => {
+  if (event.key === themeKey || event.key === null) loadTheme();
+});
+darkScheme.addEventListener("change", applyTheme);
+loadTheme();
+
 // Some WebKitGTK sessions expose the desktop preference only through the portal.
 let themeRequest = 0;
 async function refreshTheme() {
   const request = ++themeRequest;
   const dark = await System.IsDarkMode().catch(() => false);
   if (request !== themeRequest) return;
-  document.documentElement.classList.toggle("native-dark", dark);
-  document.querySelector(".brand img").src = dark ? "/pines-dark.svg" : "/pines.svg";
+  nativeDark = dark;
+  applyTheme();
 }
 Events.On("grove-theme-changed", refreshTheme);
 refreshTheme();
