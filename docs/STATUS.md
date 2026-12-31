@@ -2,6 +2,11 @@
 
 ## Linux Companion
 
+[Issue #181](https://github.com/torfstack/grove/issues/181) lets Home
+expand to the same 800 px content limit as Settings. The banner, header
+and bottom controls extend through the 20 px side padding. Browser tests
+cover the compact layout, an 829 px window and a wider centered layout.
+
 [Issue #179](https://github.com/torfstack/grove/issues/179) shows account
 checks inline and routine loading beside Grove. Slower preference saves
 show a spinner and **Saving…** after 300 ms. Successful saves briefly show
