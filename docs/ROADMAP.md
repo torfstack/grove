@@ -1,6 +1,6 @@
 # Roadmap
 
-The [Companion direction](decisions/0062-companion.md) starts with
+The first [Companion](decisions/0062-companion.md) phase delivers
 [the everyday window and settings](implementation-plans/000058-companion-plan.md).
 [Proposed later phases](spec/000058-companion-design.md#proposed-delivery-order-and-acceptance)
 cover review and tray controls, onboarding and disk limits, file explanations

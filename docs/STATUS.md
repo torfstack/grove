@@ -1,13 +1,27 @@
 # Project status
 
-## Companion design and planning
+## Linux Companion
 
-The [Companion direction](decisions/0062-companion.md) is approved.
-The [Phase 1 plan](implementation-plans/000058-companion-plan.md) covers
-the everyday window and settings. Implementation has not started.
-The existing `mise run test-ui` baseline passed at 420 and 760 pixels,
-including dark mode with reduced motion at 760. Browser studies used
-simulated data. Native Companion behavior remains untested.
+[Issue #163](https://github.com/torfstack/grove/issues/163) implements
+[Phase 1](implementation-plans/000058-companion-plan.md) of the
+[Companion design](spec/000058-companion-design.md). The compact window
+shows verified status, the local folder and three recent changes.
+Settings groups account, sync and diagnostic controls. Review folder and
+direction changes separately. The [README](../README.md) shows the refreshed
+sign-in and Companion screens. Shared downloads and storage limits remain
+future work.
+
+Chromium passed all five viewport and theme cases. In isolated Xvfb sessions,
+the native build displayed first run and reused the account window. With
+synthetic status, activity and tray observations, keyboard navigation,
+separate account windows, tray reopening and live dark/light changes passed.
+The packaged Debian guest passed selection, upload, conflict resolution and
+restart checks using simulated Drive data. No live Google account was used.
+
+Formatting, both lints, offline tests, race tests, desktop tests and both
+metrics checks passed. Three tray service tests failed on the first offline
+run and passed on isolated repeats and full reruns. The cause was not
+reproduced.
 
 ## Automatic restart after development builds
 
