@@ -165,3 +165,10 @@ p:empty { display: none; }
   #signin .card { margin-block: .7rem; padding: .65rem .85rem; }
   #signin .card p { margin-block: .4rem 0; }
 }
+
+#account-label { border-left: 1px solid var(--line); padding-left: .6rem; color: var(--muted); font-size: .85rem; font-weight: 550; letter-spacing: normal; }
+#drive-folder:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; }
+#drive-folder { margin-top: .55rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+#folder-direction { margin-inline-start: .4rem; font-size: .85rem; }
+#folder-path { margin: .15rem 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
+#open-folder { white-space: nowrap; }

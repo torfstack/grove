@@ -1,5 +1,6 @@
 const el = id => document.getElementById(id);
 const view = {
+  AccountNumber: 1, OtherConfigured: false, ConnectionKey: "fixture-connection",
   Stage: "ready", Service: "active", TwoWay: true, AtLogin: true,
   Destination: "/home/test/" + "folder".repeat(36),
   IntervalSeconds: 300, Limits: {UploadKiB: 0, DownloadKiB: 256},
@@ -23,6 +24,8 @@ if (preview) {
   }
 }
 let change;
+const openRequests = [];
+let otherAccountRequests = 0;
 let signIn;
 let pendingSignIn = false;
 let delayed;
@@ -40,6 +43,8 @@ export const Call = {
         return attempt;
       }
       case "main.Desktop.Status": return delayed || structuredClone(view);
+      case "main.Desktop.OpenFolder": openRequests.push(request); return;
+      case "main.Desktop.OpenOtherAccount": otherAccountRequests++; return;
       case "main.Desktop.ExportDiagnostics": return "/private/grove-diagnostics.json";
       case "main.Desktop.Activity": return [
         {time: "2026-01-02T12:00:00Z", direction: "sync", outcome: "skipped", reason: "unchanged", path: "same.txt"},
@@ -109,6 +114,27 @@ function checkInViewport(id) {
   check(top >= 0 && bottom > top && bottom <= window.innerHeight, id + " outside initial viewport");
 }
 
+async function checkFolderAction() {
+  check(el("account-label").hidden, "Single account label visible");
+  check(el("folder-path").title === view.Destination, "Missing full folder path");
+  check(el("folder-direction").textContent === "Two-way", "Missing sync direction");
+  checkInViewport("open-folder");
+  await click("open-folder");
+  check(openRequests.length === 1 && openRequests[0] === view.ConnectionKey, "Wrong folder connection");
+  view.OtherConfigured = true;
+  view.AccountNumber = 2;
+  await click("status-open");
+  check(!el("account-label").hidden && el("account-label").textContent === "Account 2", "Missing header identity");
+  check(el("other-account").closest("section").id === "settings", "Other account action outside Settings");
+  await click("settings-open");
+  check(el("other-account").textContent === "Open account 1", "Wrong account switch");
+  await click("other-account");
+  check(otherAccountRequests === 1, "Other account action did not dispatch");
+  view.OtherConfigured = false;
+  view.AccountNumber = 1;
+  await click("status-open");
+}
+
 export async function checkDesktop() {
   await settle();
   await checkHomeStatus();
@@ -117,6 +143,7 @@ export async function checkDesktop() {
   view.Sync.last_recorded.next_attempt_at = new Date(now + 180000).toISOString();
   await click("status-open");
   check(el("headline").textContent.startsWith("Synced"), "Missing completed attempt");
+  await checkFolderAction();
   checkInViewport("now");
   check(el("status").dataset.tone === "healthy", "Healthy landscape");
   check(!el("sync-details").open, "Details expanded by default");
@@ -303,6 +330,7 @@ export async function checkDesktop() {
   view.Stage = "setup";
   await click("status-open");
   check(document.querySelector("nav").hidden && !el("signin").hidden, "Setup navigation");
+  check(el("account-label").hidden, "Single account label visible during first run");
   checkInViewport("connect");
   await click("connect");
   check(!el("client-help").hidden && el("access-help").textContent.includes("read access"), "Manual client and read-only guidance");

@@ -118,6 +118,17 @@ func (d *Desktop) Conflicts(ctx context.Context) ([]desktop.ConflictReview, erro
 
 func (d *Desktop) Activity() ([]syncengine.Activity, error) { return d.setup.Activity() }
 
+func (d *Desktop) OpenFolder(ctx context.Context, key string) error {
+	return d.setup.OpenFolder(ctx, key, launchFolder)
+}
+
+func launchFolder(ctx context.Context, path string) error {
+	if err := exec.CommandContext(ctx, "xdg-open", path).Run(); err != nil {
+		return errors.New("cannot open the local sync folder")
+	}
+	return nil
+}
+
 func (d *Desktop) OpenOtherAccount(ctx context.Context) error {
 	binary, err := os.Executable()
 	if err != nil {

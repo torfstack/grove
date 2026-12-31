@@ -164,18 +164,34 @@ function configureSignIn(configured) {
   el("client-options").hidden = !configured;
 }
 
+function renderAccountIdentity(view) {
+  const identity = el("account-label");
+  identity.hidden = !view.AccountNumber || !view.OtherConfigured;
+  identity.textContent = view.AccountNumber ? "Account " + view.AccountNumber : "";
+  const other = el("other-account");
+  other.hidden = !view.AccountNumber;
+  other.textContent = (view.OtherConfigured ? "Open account " : "Set up account ") + (3 - view.AccountNumber);
+  other.onclick = () => action("Opening account…", () => call("OpenOtherAccount"));
+}
+
+function renderLocalFolder(view) {
+  const path = el("folder-path");
+  path.title = view.Destination || "";
+  path.textContent = view.Destination || "";
+  el("folder-direction").textContent = modeLabel(view.TwoWay);
+  el("drive-folder").hidden = !view.Destination;
+  const open = el("open-folder");
+  open.hidden = view.Stage !== "ready" || !view.ConnectionKey || !view.Destination;
+  open.onclick = () => action("", () => call("OpenFolder", view.ConnectionKey));
+}
+
 async function status() {
   const request = ++revision;
   const view = await call("Status");
   if (request !== revision) return;
   el("show-unchanged").checked = Boolean(view.ShowUnchanged);
-  if (view.AccountNumber) {
-    el("account-label").textContent = "Account " + view.AccountNumber;
-    const other = el("other-account");
-    other.hidden = false;
-    other.textContent = "Open account " + (3 - view.AccountNumber);
-    other.onclick = () => action("Opening account…", () => call("OpenOtherAccount"));
-  }
+  renderAccountIdentity(view);
+  renderLocalFolder(view);
   if (view.Stage === "setup" || view.CanEdit) configureSignIn(view.HasGoogleClient);
   if (view.Stage === "setup") {
     setDirection(view.TwoWay);
@@ -280,6 +296,7 @@ el("settings-open").onclick = () => {
   if (!el("settings").hidden) return;
   return action("Loading settings…", async () => {
     const view = await call("Status");
+    renderAccountIdentity(view);
     if (view.Stage !== "ready" || view.Service !== "active" || view.Sync.owner !== "active" || !view.IntervalSeconds) {
       await status();
       throw new Error("Settings require an active sync service.");

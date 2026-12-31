@@ -26,6 +26,7 @@
           </g>
         </svg>
         Grove
+        <span id="account-label" hidden></span>
       </strong>
       <nav aria-label="Grove" hidden>
         <button id="status-open" data-page="status">
@@ -48,7 +49,6 @@
     </div>
   </header>
   <main>
-    <div class="row"><strong id="account-label"></strong><button id="other-account" hidden></button></div>
     <p id="progress" role="status"></p>
     <p id="error" role="alert"></p>
     <section id="signin" hidden>
@@ -123,6 +123,14 @@
           <button id="edit" hidden>Edit setup choices</button>
         </div>
         <p id="status-message" role="status"></p>
+      </div>
+      <div id="drive-folder" hidden>
+        <div>
+          <strong>My Drive</strong>
+          <span id="folder-direction" class="muted"></span>
+          <p id="folder-path" class="muted"></p>
+        </div>
+        <button id="open-folder" aria-describedby="folder-path" hidden>Open folder</button>
       </div>
       <div class="row" id="controls" hidden>
         <button id="now" class="primary">Sync now</button>
@@ -206,6 +214,7 @@
     </section>
     <section id="settings" hidden>
       <h1 tabindex="-1">Sync settings</h1>
+      <button id="other-account" hidden></button>
       <h2>Schedule and startup</h2>
       <div class="card">
         <label>Seconds between scheduled syncs <input id="seconds" type="number" min="1" required></label>
