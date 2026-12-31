@@ -37,16 +37,19 @@ function relativeDuration(ms, round) {
 export function homeStatus(view, nowMs) {
   const {last_recorded: last, profile, profile_state: profileState} = view.Sync;
   const state = (headline, tone, summary = "", running = false) => ({headline, summary, tone, running});
-  if (view.Stage === "disconnect") return state("Finish disconnecting", "warning");
-  if (view.Stage === "error") return state("Status unavailable", "warning");
-  if (view.Stage !== "ready") return state("Setup incomplete", "warning");
-  if (!isActive(view)) return state(view.Service === "inactive" ? "Service stopped" : "Service unavailable", "warning");
-  if (last?.phase === "syncing") {
-    const summary = last.pending
+  const active = isActive(view);
+  const running = active && last?.phase === "syncing";
+  let progress = "";
+  if (running) {
+    progress = last.pending
       ? last.pending.downloads + " downloads · " + last.pending.uploads + " uploads pending"
       : "Checking files and changes";
-    return state(view.Paused ? "Pausing after this sync" : "Syncing files", "active", summary, true);
   }
+  if (view.Stage === "disconnect") return state("Finish disconnecting", "warning", progress, running);
+  if (view.Stage === "error") return state("Status unavailable", "warning", progress, running);
+  if (view.Stage !== "ready") return state("Setup incomplete", "warning", progress, running);
+  if (!active) return state(view.Service === "inactive" ? "Service stopped" : "Service unavailable", "warning");
+  if (running) return state(view.Paused ? "Pausing after this sync" : "Syncing files", "active", progress, running);
   if (view.Paused) return state("Sync paused", "quiet");
   if (needsRestore(view) || profile?.recovery_pending) return state("Recovery pending", "warning");
   if (profile?.conflict_count) return state("Conflicts need review", "warning");

@@ -106,7 +106,7 @@ async function checkHomeStatus() {
 
 function checkInViewport(id) {
   const {top, bottom} = el(id).getBoundingClientRect();
-  check(top >= 0 && bottom > top && bottom <= innerHeight, id + " outside initial viewport");
+  check(top >= 0 && bottom > top && bottom <= window.innerHeight, id + " outside initial viewport");
 }
 
 export async function checkDesktop() {
@@ -228,6 +228,20 @@ export async function checkDesktop() {
   await click("status-open");
   check(el("attention").hidden && el("now").textContent === "Sync now", "Recovered");
   view.Sync.profile.conflict_count = 1;
+  el("now").focus();
+  view.Sync.profile.recovery_pending = true;
+  poll();
+  await settle();
+  check(document.activeElement === el("now"), "Recovery refresh preserves action focus");
+  const firstAction = el("status").querySelector("button:not([hidden])");
+  check(el("headline").textContent === "Recovery pending", "Recovery takes precedence over conflicts");
+  check(firstAction.textContent === "Recover and sync" && !firstAction.disabled, "Recovery must be the first action");
+  checkInViewport(firstAction.id);
+  check(!el("conflicts-open").hidden, "Conflict review remains accessible");
+  await click(firstAction.id);
+  check(change.Action === "sync", "Recovery through the existing scheduler");
+  view.Sync.profile.recovery_pending = false;
+  view.Sync.profile.conflict_count = 1;
   await click("status-open");
   checkInViewport("conflicts-open");
   await click("conflicts-open");
@@ -246,6 +260,16 @@ export async function checkDesktop() {
   view.Sync.last_recorded.pending = {downloads: 9, uploads: 7};
   await click("status-open");
   check(el("counts").querySelector("dd").textContent === "9", "Pending transfers");
+  view.Stage = "service";
+  await click("status-open");
+  check(el("headline").textContent === "Setup incomplete", "Setup takes precedence over progress");
+  check(!el("transfers").hidden && el("counts").querySelector("dd").textContent === "9", "Pending transfers during setup");
+  view.Sync.last_recorded.pending = null;
+  await click("status-open");
+  check(el("summary").textContent === "Checking files and changes" && el("transfers").hidden, "Scanning during setup");
+  view.Stage = "ready";
+  view.Sync.last_recorded.pending = {downloads: 9, uploads: 7};
+  await click("status-open");
   const mark = document.querySelector(".brand img");
   const arrows = document.querySelector(".sync-mark");
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;

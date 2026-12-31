@@ -207,12 +207,16 @@ async function status() {
   if (view.TwoWay && view.IntervalSeconds) rows.push(["Local file watching", view.WatchLocal ? "On" : "Off"]);
   el("controls").hidden = view.Stage !== "ready" || !active || !view.IntervalSeconds;
   el("settings-open").hidden = el("controls").hidden;
-  el("now").disabled = restoring || view.Paused || view.Queued || (last?.manual && last.phase === "syncing");
+  const now = el("now");
+  now.disabled = restoring || view.Paused || view.Queued || (last?.manual && last.phase === "syncing");
+  const recover = profile?.recovery_pending && !el("controls").hidden && !now.disabled && !running;
+  const actions = el(recover ? "attention-actions" : "controls");
+  const restoreFocus = now.parentElement !== actions && document.activeElement === now;
+  if (now.parentElement !== actions) actions.prepend(now);
   let actionLabel = "Sync now";
-  if (problem && profile && !restoring && !profile.conflict_count) {
-    actionLabel = profile.recovery_pending ? "Recover and sync" : "Retry sync";
-  }
-  el("now").textContent = view.Queued && !view.Paused ? "Sync queued" : actionLabel;
+  if (recover) actionLabel = "Recover and sync";
+  else if (problem && profile && !restoring && !profile.conflict_count) actionLabel = "Retry sync";
+  now.textContent = view.Queued && !view.Paused ? "Sync queued" : actionLabel;
   el("check-account").hidden = view.Stage !== "ready" || !problem || last.reason !== "authentication_required";
   el("pause").textContent = view.Paused ? "Resume sync" : "Pause sync";
   el("pause").onclick = () => change(view.Paused ? "resume" : "pause");
@@ -262,7 +266,8 @@ async function status() {
   el("edit").hidden = !view.CanEdit;
   el("retry").hidden = view.Stage === "disconnect" || view.Stage === "error" || (view.Stage === "ready" && active);
   el("retry").textContent = view.Stage === "ready" ? "Retry service setup" : "Retry setup";
-  el("attention").hidden = !message && !el("attention").querySelector("button:not([hidden])");
+  el("attention").hidden = !message && !el("attention-actions").querySelector("button:not([hidden])");
+  if (restoreFocus && !now.closest("[hidden]")) now.focus({preventScroll: true});
   if (el("headline").textContent !== headline) el("headline").textContent = headline;
   if (el("summary").textContent !== summary) el("summary").textContent = summary;
   el("status").dataset.tone = tone;
