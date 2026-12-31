@@ -2,6 +2,12 @@
 
 ## Linux Companion
 
+[Issue #165](https://github.com/torfstack/grove/issues/165) adds a
+**System / Light / Dark** theme switch at the top of Settings. It applies
+immediately and stays available when sync is stopped. An isolated Linux
+session with a simulated dark desktop verified keyboard selection and
+restoring a saved Light override after relaunch.
+
 [Issue #163](https://github.com/torfstack/grove/issues/163) implements
 [Phase 1](implementation-plans/000058-companion-plan.md) of the
 [Companion design](spec/000058-companion-design.md). The compact window

@@ -12,10 +12,7 @@
   <header>
     <div class="bar">
       <strong class="brand">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="/pines-dark.svg">
-          <img width="34" height="34" src="/pines.svg" alt="">
-        </picture>
+        <img width="34" height="34" src="/pines.svg" alt="">
         <svg class="sync-mark" width="34" height="34" viewBox="0 0 100 100" aria-hidden="true">
           <g transform="translate(4 4) scale(0.91)">
             <path fill="currentColor" d="M27 12 Q31 6 35 12 L50 34 Q52 38 49 41 L41 45 L45 71 Q47 78 40 78 H38 V89 Q38 93 34 93 H25 Q21 93 21 89 V78 H9 C5 78 3.5 75 6 71 L21 45 H13 Q7 45 10 40 Z"/>
@@ -211,6 +208,17 @@
     </section>
     <section id="settings" hidden>
       <h1 tabindex="-1" id="settings-title">Settings</h1>
+      <div id="appearance">
+        <div class="theme-row" role="radiogroup" aria-labelledby="theme-label">
+          <strong id="theme-label">Theme</strong>
+          <div class="theme-options">
+            <label><input id="theme-system" type="radio" name="theme" value="system" checked>System</label>
+            <label><input id="theme-light" type="radio" name="theme" value="light">Light</label>
+            <label><input id="theme-dark" type="radio" name="theme" value="dark">Dark</label>
+          </div>
+        </div>
+        <p id="theme-notice" role="status"></p>
+      </div>
       <p class="muted" id="settings-access" role="status" hidden></p>
       <div id="settings-summary" class="preferences-list">
         <button id="account-open" class="preferences-row" data-preference="account">

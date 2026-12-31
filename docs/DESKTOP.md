@@ -94,6 +94,10 @@ sync** can also apply other pending changes. Resume two-way sync before
 confirming. If a cloud restore is interrupted, use **Resume download** to
 finish restoring files before uploads continue.
 
+Under **Settings → Theme**, choose **System** (the default) to follow
+your desktop, or select **Light** or **Dark**. Grove remembers your choice
+on this computer. You can change it even when the sync service is stopped.
+
 Open **Settings** to see the current values. With the service running,
 use **My Drive** to review folder or direction changes. Cancel a review
 to keep the previous selection. **Schedule and startup** offers preset
