@@ -16,8 +16,7 @@ const view = {
 const preview = new window.URLSearchParams(window.location.search).get("preview");
 if (preview) {
   view.Destination = "/home/alex/Drive";
-  view.Sync.last_recorded.attempt_finished_at = new Date(Date.now() - 120000).toISOString();
-  view.Sync.last_recorded.next_attempt_at = new Date(Date.now() + 180000).toISOString();
+  Date.now = () => Date.parse("2026-01-02T12:02:00Z");
   if (preview === "signin") {
     view.Stage = "setup";
     view.HasGoogleClient = true;
@@ -33,11 +32,12 @@ let identityRequests = 0;
 let signIn;
 let pendingSignIn = false;
 let delayed;
-let activityResponse = preview ? () => [
+const sampleTransfers = () => [
   {direction: "upload", path: "Proposal.pdf"},
   {direction: "download", path: "Budget.ods"},
   {direction: "download", path: "Coast.jpg"},
-].map((row, i) => ({...row, outcome: "completed", time: new Date(Date.now() - (i + 2) * 60000).toISOString()})) : undefined;
+].map((row, i) => ({...row, outcome: "completed", time: new Date(Date.now() - (i + 2) * 60000).toISOString()}));
+let activityResponse = preview ? sampleTransfers : undefined;
 const activityRequests = [];
 let poll;
 window.setInterval = callback => { poll = callback; };
@@ -342,6 +342,70 @@ async function checkDiagnosticsAccess() {
   await home();
 }
 
+let dark = false;
+let themeChanged;
+export const System = {IsDarkMode: async () => dark};
+export const Events = {
+  On(name, callback) {
+    if (name === "grove-theme-changed") themeChanged = callback;
+  },
+};
+
+async function checkCompanionJourney() {
+  const fits = label => check(document.documentElement.scrollWidth <= innerWidth, label + " overflow");
+  const step = async id => {
+    await click(id);
+    fits(id);
+  };
+  const root = document.documentElement;
+  const opened = openRequests.length;
+  const saved = changes.length;
+  const recent = el("recent-list");
+  activityResponse = sampleTransfers;
+  await home();
+  fits("Home");
+  check(recent.children.length === 3 && recent.firstElementChild.textContent.includes("Proposal.pdf") &&
+    recent.firstElementChild.textContent.includes("Uploaded"), "Recent upload");
+  root.style.fontSize = "150%";
+  fits("Scaled home");
+  checkInViewport("open-folder");
+  checkInViewport("pause");
+  check(el("open-folder").getBoundingClientRect().bottom <= el("controls").getBoundingClientRect().top,
+    "Footer obscures Open folder at large text sizes");
+  root.style.fontSize = "";
+  if (innerWidth === 460) {
+    check(el("now").getBoundingClientRect().top >= recent.getBoundingClientRect().bottom, "Controls obscure transfers");
+    checkInViewport("pause");
+  }
+  await step("open-folder");
+  check(openRequests.length === opened + 1, "Expected one folder request");
+  await step("details-toggle");
+  for (const time of [view.Sync.last_recorded.attempt_finished_at, view.Sync.last_recorded.next_attempt_at]) {
+    check(el("status-details").textContent.includes(new Date(time).toLocaleString()), "Missing exact time");
+  }
+  await step("details-toggle");
+  root.style.fontSize = "150%";
+  for (const id of ["settings-open", "settings-drive", "choose-folders", "whole", "folders-review",
+    "folders-cancel", "section-back", "settings-back"]) await step(id);
+  check(!el("status").hidden && changes.length === saved, "Scope cancellation");
+  root.style.fontSize = "";
+  activityResponse = undefined;
+  await home();
+}
+
+async function checkThemeChange() {
+  const background = () => window.getComputedStyle(document.body).backgroundColor;
+  const initial = background();
+  dark = true;
+  themeChanged();
+  await settle();
+  if (!window.matchMedia("(prefers-color-scheme: dark)").matches) check(background() !== initial, "Native dark mode");
+  dark = false;
+  themeChanged();
+  await settle();
+  check(background() === initial, "Restore system theme");
+}
+
 export async function checkDesktop() {
   await settle();
   await checkHomeStatus();
@@ -355,6 +419,8 @@ export async function checkDesktop() {
   await checkDiagnosticsAccess();
   await checkFolderAction();
   await checkRecentChanges();
+  await checkCompanionJourney();
+  await checkThemeChange();
   checkInViewport("now");
   check(el("status").dataset.tone === "healthy", "Healthy landscape");
   check(!el("sync-details").open, "Details expanded by default");

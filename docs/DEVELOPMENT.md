@@ -110,6 +110,8 @@ required flags. Cleanup refuses unrecorded descendants or changed ownership.
 ## Refresh the README screenshots
 
 Run `mise run screenshots` on Linux with Chromium. The desktop fixture first
-checks both viewport widths, then renders the production HTML, CSS and JavaScript
-with synthetic status and sign-in data. Inspect `docs/signin.png` and
-`docs/status.png` before committing. Fonts and date formatting can vary by host.
+runs the [browser checks](TESTBED.md#desktop-navigation), then renders
+the production assets with synthetic sign-in and transfer data. Previews
+use a fixed clock in UTC and a 460 × 560 iframe to avoid Chromium’s minimum
+window width. Inspect `docs/signin.png` and `docs/status.png` before committing.
+Fonts can vary by host.

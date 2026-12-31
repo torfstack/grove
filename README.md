@@ -13,7 +13,7 @@ just the folders you need, then work with your files offline.
 **Grove is in pre-alpha.** Linux packages are unsigned and built locally.
 On macOS, you can run the CLI and the foreground sync daemon.
 
-[<img src="docs/signin.png" width="58%" alt="Google sign-in with download only selected">](docs/signin.png) [<img src="docs/status.png" width="38%" alt="Sync status and next check">](docs/status.png)
+[<img src="docs/signin.png" width="48%" alt="Google sign-in with download only selected">](docs/signin.png) [<img src="docs/status.png" width="48%" alt="Grove Companion showing the last sync, local folder and three recent transfers">](docs/status.png)
 
 ## How sync works
 
@@ -34,8 +34,10 @@ On macOS, you can run the CLI and the foreground sync daemon.
 3. Pick a small Drive folder and an empty local folder. Keep Grove open
    until the first download finishes.
 
-After setup, sync runs in the background. Check **Activity** to see which
-files changed, or [add sync icons to Nautilus or Dolphin](contrib/filemanagers/README.md).
+Sync continues in the background when you close the window. Reopen Grove
+to check the last sync, see recent uploads and downloads, or choose
+**Open folder** to work on local files. Choose **View all** for the full
+activity list. You can also [add sync icons to Nautilus or Dolphin](contrib/filemanagers/README.md).
 
 ## Contributing
 

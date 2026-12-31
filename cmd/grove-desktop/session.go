@@ -62,6 +62,9 @@ func (s *desktopSession) attach(app *application.App) {
 			})
 		}
 	})
+	app.Event.OnApplicationEvent(events.Linux.SystemThemeChanged, func(*application.ApplicationEvent) {
+		app.Event.Emit("grove-theme-changed")
+	})
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		s.ensureTray()
 	})

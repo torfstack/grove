@@ -27,13 +27,17 @@ def check(port, width, height, profile, *flags):
 
 
 def capture(port, work):
-    for page, height in (("signin", 580), ("status", 890)):
+    for page in ("signin", "status"):
         output = Path(work) / f"{page}.png"
+        (Path(work) / "public" / f"{page}.html").write_text(f"""
+            <style>body {{ margin: 0 }} iframe {{ display: block; border: 0 }}</style>
+            <iframe width="460" height="560" src="/tests/desktop/?preview={page}&width=460&height=560"></iframe>
+        """)
         subprocess.run([
             "chromium", "--headless", "--no-first-run", "--disable-background-networking",
-            f"--user-data-dir={work}/{page}", f"--window-size=760,{height}",
+            f"--user-data-dir={work}/{page}", "--window-size=460,560",
             "--hide-scrollbars", "--virtual-time-budget=3000", f"--screenshot={output}",
-            f"http://127.0.0.1:{port}/tests/desktop/?preview={page}",
+            f"http://127.0.0.1:{port}/{page}.html",
         ], check=True, timeout=45, env=dict(os.environ, TZ="UTC", LANG="en_US.UTF-8"))
         shutil.copyfile(output, f"docs/{page}.png")
 

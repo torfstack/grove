@@ -1,4 +1,4 @@
-import { Call } from "/wails/runtime.js";
+import { Call, Events, System } from "/wails/runtime.js";
 import {
   activityReasons, diagnosis, directions, homeStatus, isActive, needsRestore, renderRecent, visibleActivity,
 } from "./companion.js";
@@ -258,9 +258,10 @@ async function status(preserveSettings = false) {
   let actionLabel = "Sync now";
   if (recover) actionLabel = "Recover and sync";
   else if (problem && profile && !restoring && !profile.conflict_count) actionLabel = "Retry sync";
-  now.textContent = view.Queued && !view.Paused ? "Sync queued" : actionLabel;
+  el("now-label").textContent = view.Queued && !view.Paused ? "Sync queued" : actionLabel;
   el("check-account").hidden = view.Stage !== "ready" || !problem || last.reason !== "authentication_required";
-  el("pause").textContent = view.Paused ? "Resume sync" : "Pause sync";
+  el("pause-label").textContent = view.Paused ? "Resume sync" : "Pause sync";
+  el("pause").classList.toggle("resume", Boolean(view.Paused));
   el("pause").onclick = () => control(view, view.Paused ? "resume" : "pause");
   el("watch-recover").onclick = () => control(view, "watch-off");
   el("now").onclick = () => control(view, "sync");
@@ -312,7 +313,7 @@ async function status(preserveSettings = false) {
   el("retry").hidden = view.Stage === "disconnect" || view.Stage === "error" || (view.Stage === "ready" && active);
   el("retry").textContent = view.Stage === "ready" ? "Retry service setup" : "Retry setup";
   el("attention").hidden = !message && !el("attention-actions").querySelector("button:not([hidden])");
-  if (restoreFocus && !now.closest("[hidden]")) now.focus({preventScroll: true});
+  if (restoreFocus && !now.closest("[hidden]")) now.focus({preventScroll: !recover});
   if (el("headline").textContent !== headline) el("headline").textContent = headline;
   if (el("summary").textContent !== summary) el("summary").textContent = summary;
   el("status").dataset.tone = tone;
@@ -1043,3 +1044,15 @@ el("export-diagnostics").onclick = () => action("Saving diagnostics…", async (
   const path = await call("ExportDiagnostics");
   el("diagnostics-result").textContent = "Saved locally to " + path;
 });
+
+// Some WebKitGTK sessions expose the desktop preference only through the portal.
+let themeRequest = 0;
+async function refreshTheme() {
+  const request = ++themeRequest;
+  const dark = await System.IsDarkMode().catch(() => false);
+  if (request !== themeRequest) return;
+  document.documentElement.classList.toggle("native-dark", dark);
+  document.querySelector(".brand img").src = dark ? "/pines-dark.svg" : "/pines.svg";
+}
+Events.On("grove-theme-changed", refreshTheme);
+refreshTheme();
