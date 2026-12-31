@@ -37,7 +37,7 @@ Run `mise install` and use the pinned tasks from the repository root. CI skips t
 
 - `mise run fmt` applies gofmt. CI rejects a formatting diff.
 - `mise run lint` runs the [Go allowlist](../.golangci.yml) including tests. It checks errors, assignments, unused code, suspicious conditions, built-in shadowing and suppressions. The engine cannot directly import the desktop, tray, CLI, daemon, Cobra or Wails. Both metrics tasks also check indirect production dependencies.
-- The same task checks Actions workflow syntax and expressions with actionlint and runs ShellCheck at warning severity or higher on `.sh` files under `contrib` and `tests`. ESLint checks the app, browser fixture and the packaged test appended to the app as in the actual build. Node is pinned in mise. ESLint and its recommended rules are locked in `.github/js`. Inline workflow scripts still need review.
+- The same task checks Actions workflow syntax and expressions with actionlint and runs ShellCheck at warning severity or higher on `.sh` files under `contrib` and `tests`. ESLint checks the Svelte and TypeScript sources, browser fixture and packaged test driver. Svelte Check rejects warnings and type errors. Bun is pinned in mise and dependencies are locked in `frontend/bun.lock`. Inline workflow scripts still need review.
 - On Linux with GTK 4 and WebKitGTK 6 development packages, run `mise run lint-desktop` and `mise run test-desktop`. The regular Go build omits the Wails entry point and session code.
 - Run `mise run test` and, for concurrency, `mise run test-race`. Use `mise run test-ci` for workflow changes.
 

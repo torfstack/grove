@@ -33,3 +33,5 @@ Thumbs.db
 /mise.local.toml
 /google_client_secret.json
 /.github/js/node_modules/
+/frontend/node_modules/
+/frontend/packaged/

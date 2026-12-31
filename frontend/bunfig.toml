@@ -1,0 +1,3 @@
+[install]
+# Keep transitive dependencies with Go sources outside the Go package tree.
+linker = "isolated"
