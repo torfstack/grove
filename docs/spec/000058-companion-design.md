@@ -87,7 +87,10 @@ navigation when the service stops. Disable unsafe edits with a reason.
 | Help and diagnostics | Show service status, last result, next check and local redacted diagnostics. |
 
 Retain the existing one-change-at-a-time contract. An immediate control shows
-pending state until acknowledged. On failure restore the verified value and
+pending state until acknowledged. Keep controls in place during preference
+saves. Announce saving immediately and show a small header label after
+300 ms. Keep sign-in guidance visible when enabling two-way sync.
+On failure restore the verified value and
 show the reason. Cancel discards drafts. Recheck account, scope and service
 before applying changes. A stopped service still allows inspection and repair.
 
