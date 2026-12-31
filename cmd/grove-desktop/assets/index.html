@@ -111,31 +111,33 @@
         <div class="eyebrow"><span class="dot"></span>Sync status</div>
         <h1 tabindex="-1" id="headline" aria-live="polite"></h1>
         <p id="summary"></p>
-        <div class="row" id="controls" hidden>
-          <button id="now" class="primary">Sync now</button>
-          <button id="pause">Pause sync</button>
-        </div>
       </div>
       <div class="notice" id="attention" hidden>
-        <p id="status-message" role="status"></p>
         <div class="row">
           <button id="finish-disconnect" hidden>Finish disconnecting</button>
-          <button id="check-account" hidden>Check account</button>
-          <button id="conflicts-open" hidden>Review conflicts</button>
           <button id="restore" hidden>Resume download</button>
-          <button id="watch-recover" hidden>Turn off local file watching</button>
           <button id="retry" hidden>Retry setup</button>
+          <button id="conflicts-open" hidden>Review conflicts</button>
+          <button id="check-account" hidden>Check account</button>
+          <button id="watch-recover" hidden>Turn off local file watching</button>
           <button id="edit" hidden>Edit setup choices</button>
         </div>
+        <p id="status-message" role="status"></p>
       </div>
-      <div id="transfers" hidden>
-        <h2 id="transfer-heading"></h2>
-        <dl id="counts"></dl>
+      <div class="row" id="controls" hidden>
+        <button id="now" class="primary">Sync now</button>
+        <button id="pause">Pause sync</button>
       </div>
-      <h2>Sync details</h2>
-      <dl id="status-details"></dl>
-      <button id="export-diagnostics">Save diagnostics locally</button>
-      <p class="muted" id="diagnostics-result" role="status">Saves service status, recovery flags and sync counts. No file names or account details. Nothing is sent.</p>
+      <details id="sync-details">
+        <summary id="details-toggle">Sync details</summary>
+        <div id="transfers" hidden>
+          <h2 id="transfer-heading"></h2>
+          <dl id="counts"></dl>
+        </div>
+        <dl id="status-details"></dl>
+        <button id="export-diagnostics">Save diagnostics locally</button>
+        <p class="muted" id="diagnostics-result" role="status">Saves service status, recovery flags and sync counts. No file names or account details. Nothing is sent.</p>
+      </details>
     </section>
     <section id="account" hidden>
       <h1 tabindex="-1">Google account</h1>

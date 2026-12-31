@@ -138,3 +138,30 @@ p:empty { display: none; }
 }
 #client-options { margin-top: 1.25rem; }
 #client-options summary { color: var(--muted); cursor: pointer; }
+
+#status { max-width: 520px; margin-inline: auto; }
+#status .overview { padding: 1.15rem; min-height: 98px; background: var(--surface); border: 1px solid var(--line); }
+#status .overview > * { max-width: none; }
+#status .overview::before { display: none; }
+#status[data-tone="healthy"] .overview { background: var(--sky); min-height: 128px; }
+#status[data-tone="healthy"] .overview > * { max-width: 70%; }
+#status[data-tone="healthy"] .overview::before {
+  display: block;
+  width: 43%;
+  background-size: auto 96%;
+  mask-image: linear-gradient(90deg, transparent, black 50%);
+}
+#status[data-tone="warning"] .overview { background: var(--warn-bg); border-color: transparent; }
+#status .notice { margin-top: .55rem; padding: .8rem 1rem; }
+#status .notice button { margin: 0; }
+#status .notice .row:has(button:not([hidden])) + p { margin-top: .65rem; }
+#status #controls { margin-top: .65rem; }
+#sync-details { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+#sync-details > summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+#status .notice button:not([hidden]):not(button:not([hidden]) ~ button) { font-weight: 650; }
+@media (max-height: 500px) {
+  #signin .overview > * { max-width: 85%; }
+  #signin .overview { padding: .8rem 1rem; }
+  #signin .card { margin-block: .7rem; padding: .65rem .85rem; }
+  #signin .card p { margin-block: .4rem 0; }
+}

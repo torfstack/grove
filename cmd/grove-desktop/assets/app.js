@@ -1,4 +1,5 @@
 import { Call } from "/wails/runtime.js";
+import { diagnosis, homeStatus, isActive, needsRestore } from "./companion.js";
 
 const call = (method, ...args) =>
   Call.ByName("main.Desktop." + method, ...args);
@@ -163,25 +164,6 @@ function configureSignIn(configured) {
   el("client-options").hidden = !configured;
 }
 
-function diagnosis(last) {
-  if (last?.outcome === "cancelled") return ["Sync interrupted", "The last sync stopped before it finished. Check Activity for transfers with an unknown result."];
-  if (last?.outcome !== "failed") return null;
-  switch (last.reason) {
-    case "authentication_required":
-      return ["Google sign-in needed", "Unlock your login keyring and retry sync. If Google still needs permission, open Account and choose Sign in again with the same account. Keep your local folder and saved profile in place."];
-    case "sync_timeout":
-      return ["Sync timed out", "Check your connection and any bandwidth limits before trying again."];
-    case "connection_failed":
-      return ["Connection failed", "Check your network and wait for Drive to become reachable."];
-    case "drive_permission_denied":
-      return ["Drive access denied", "Check Activity for the affected item. Ask its owner for access or check the permissions granted to Grove."];
-    case "local_permission_denied":
-      return ["Local access denied", "Check Activity and verify that Grove can read and write the local folder and profile."];
-    default:
-      return ["Sync failed", "Grove could not identify the cause. Check Activity and available disk space before trying again."];
-  }
-}
-
 async function status() {
   const request = ++revision;
   const view = await call("Status");
@@ -204,9 +186,9 @@ async function status() {
   }
   const last = view.Sync.last_recorded;
   const profile = view.Sync.profile;
-  const active = view.Service === "active" && view.Sync.owner === "active";
-  const running = active && last?.phase === "syncing";
-  const restoring = view.Stage === "ready" && view.TwoWay && profile?.population_complete === false;
+  const {headline, summary, tone, running} = homeStatus(view, Date.now());
+  const active = isActive(view);
+  const restoring = needsRestore(view);
   const problem = !running && last?.attempt_finished_at ? diagnosis(last) : null;
   const messages = [view.Message];
   if (running && view.Queued && !view.Paused) messages.push("Another sync is queued.");
@@ -238,19 +220,15 @@ async function status() {
     const seconds = view.IntervalSeconds;
     rows.push(["Sync interval", seconds % 60 === 0 ? seconds / 60 + " min" : seconds + " sec"]);
   }
-  let summary = "";
   let counts = [];
   if (running) {
-    summary = last.pending ? "Last update · " + new Date(last.updated_at).toLocaleTimeString() : "Checking files and changes";
     if (last.pending) counts = [["Downloads", last.pending.downloads], ["Uploads", last.pending.uploads]];
     rows.push(["Last update", new Date(last.updated_at).toLocaleString()]);
   } else if (last?.attempt_finished_at) {
-    const finished = new Date(last.attempt_finished_at).toLocaleString();
-    const completed = last.outcome === "completed" && !restoring && !profile?.conflict_count && !profile?.recovery_pending;
-    summary = (completed ? "Last successful sync" : "Last attempt") + " · " + finished;
+    rows.push(["Last attempt finished", new Date(last.attempt_finished_at).toLocaleString()]);
     rows.push(["Last result", last.outcome]);
-    if (active && !view.Paused && !view.Queued && last.next_attempt_at) {
-      rows.push(["Next check", new Date(last.next_attempt_at).toLocaleString()]);
+    if (last.next_attempt_at) {
+      rows.push(["Last recorded next check", new Date(last.next_attempt_at).toLocaleString()]);
     }
     counts = [["Downloaded", last.counts.downloaded], ["Uploaded", last.counts.uploaded], ["Updated", last.counts.updated]];
     if (problem) messages.push(problem[1]);
@@ -285,31 +263,11 @@ async function status() {
   el("retry").hidden = view.Stage === "disconnect" || view.Stage === "error" || (view.Stage === "ready" && active);
   el("retry").textContent = view.Stage === "ready" ? "Retry service setup" : "Retry setup";
   el("attention").hidden = !message && !el("attention").querySelector("button:not([hidden])");
-  const [headline, tone] = syncState(view, active, running, restoring, problem);
   if (el("headline").textContent !== headline) el("headline").textContent = headline;
-  el("summary").textContent = summary;
+  if (el("summary").textContent !== summary) el("summary").textContent = summary;
   el("status").dataset.tone = tone;
   el("status").dataset.syncing = String(running && view.Stage === "ready");
   show("status");
-}
-
-function syncState(view, active, running, restoring, problem) {
-  const last = view.Sync.last_recorded;
-  if (view.Stage === "disconnect") return ["Finish disconnecting", "warning"];
-  if (view.Stage === "error") return ["Status unavailable", "warning"];
-  if (view.Stage !== "ready") return ["Setup incomplete", "warning"];
-  if (!active) return [view.Service === "inactive" ? "Service stopped" : "Service unavailable", "warning"];
-  if (running) return [view.Paused ? "Pausing after this sync" : "Syncing files", "active"];
-  if (view.Paused) return ["Sync paused", "quiet"];
-  if (restoring || view.Sync.profile?.recovery_pending) return ["Recovery pending", "warning"];
-  if (view.Sync.profile?.conflict_count) return ["Conflicts need review", "warning"];
-  if (view.Message) return ["Status unavailable", "warning"];
-  if (view.Queued) return ["Sync queued", "active"];
-  if (problem) return [problem[0], "warning"];
-  if (last?.outcome === "busy") return ["Profile busy", "warning"];
-  if (last?.phase === "starting") return ["Starting sync", "active"];
-  if (last?.phase === "waiting") return ["Waiting for next sync", "idle"];
-  return ["Waiting for status", "quiet"];
 }
 
 el("status-open").onclick = () => action("", status);

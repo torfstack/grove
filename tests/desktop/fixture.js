@@ -4,9 +4,10 @@ const view = {
   Destination: "/home/test/" + "folder".repeat(36),
   IntervalSeconds: 300, Limits: {UploadKiB: 0, DownloadKiB: 256},
   Sync: {
-    owner: "active", profile: {population_complete: true},
+    owner: "active", profile_state: "available", profile: {population_complete: true},
     last_recorded: {
       phase: "waiting", outcome: "completed", attempt_finished_at: "2026-01-02T12:00:00Z",
+      next_attempt_at: "2026-01-02T12:05:00Z",
       counts: {downloaded: 4, uploaded: 2, updated: 3},
     },
   },
@@ -14,7 +15,8 @@ const view = {
 const preview = new window.URLSearchParams(window.location.search).get("preview");
 if (preview) {
   view.Destination = "/home/alex/Drive";
-  view.Sync.last_recorded.next_attempt_at = "2026-01-02T12:05:00Z";
+  view.Sync.last_recorded.attempt_finished_at = new Date(Date.now() - 120000).toISOString();
+  view.Sync.last_recorded.next_attempt_at = new Date(Date.now() + 180000).toISOString();
   if (preview === "signin") {
     view.Stage = "setup";
     view.HasGoogleClient = true;
@@ -75,9 +77,55 @@ async function click(id) {
   check(!el("error").textContent, el("error").textContent);
 }
 
+async function checkHomeStatus() {
+  const {homeStatus} = await import("/cmd/grove-desktop/assets/companion.js");
+  const now = Date.parse("2026-01-02T12:02:00Z");
+  const healthy = structuredClone(view);
+  const stopped = {...healthy, Service: "inactive"};
+  const unverified = {...healthy, Sync: {...healthy.Sync, owner: "unknown"}};
+  const recovering = structuredClone(healthy);
+  Object.assign(recovering.Sync.profile, {recovery_pending: true, conflict_count: 1});
+  check(homeStatus(healthy, now).headline === "Synced 2 min ago", "completed attempt");
+  check(homeStatus(stopped, now).headline === "Service stopped", "old success");
+  check(!homeStatus(unverified, now).headline.startsWith("Synced"), "unknown owner");
+  check(homeStatus(recovering, now).headline === "Recovery pending", "conflict also present");
+  check(homeStatus(healthy, now).summary === "Next check in 3 min", "next check");
+  check(!homeStatus(healthy, now + 180001).headline.startsWith("Synced"), "overdue next check");
+  check(!homeStatus(healthy, now - 180000).headline.startsWith("Synced"), "future attempt");
+  check(!homeStatus({...healthy, Queued: true}, now).headline.startsWith("Synced"), "queued attempt");
+  check(!homeStatus({...healthy, Message: "Unavailable"}, now).headline.startsWith("Synced"), "status error");
+  healthy.Sync.profile_state = "busy";
+  check(!homeStatus(healthy, now).headline.startsWith("Synced"), "unverified profile");
+  healthy.Sync.profile_state = "available";
+  healthy.Sync.last_recorded.remote_outcome = "failed";
+  check(homeStatus(healthy, now).headline === "Drive check failed", "failed remote check");
+  healthy.Sync.last_recorded.remote_outcome = "completed";
+  healthy.Sync.last_recorded.attempt_finished_at = "invalid";
+  check(!homeStatus(healthy, now).headline.startsWith("Synced"), "invalid attempt");
+}
+
+function checkInViewport(id) {
+  const {top, bottom} = el(id).getBoundingClientRect();
+  check(top >= 0 && bottom > top && bottom <= innerHeight, id + " outside initial viewport");
+}
+
 export async function checkDesktop() {
   await settle();
-  check(el("summary").textContent.includes("Last successful sync"), "Missing completed attempt");
+  await checkHomeStatus();
+  const now = Date.now();
+  view.Sync.last_recorded.attempt_finished_at = new Date(now - 120000).toISOString();
+  view.Sync.last_recorded.next_attempt_at = new Date(now + 180000).toISOString();
+  await click("status-open");
+  check(el("headline").textContent.startsWith("Synced"), "Missing completed attempt");
+  checkInViewport("now");
+  check(el("status").dataset.tone === "healthy", "Healthy landscape");
+  check(!el("sync-details").open, "Details expanded by default");
+  await click("details-toggle");
+  check(el("status-details").textContent.includes(view.Destination), "Missing destination in details");
+  el("details-toggle").focus();
+  poll();
+  await settle();
+  check(document.activeElement === el("details-toggle") && el("sync-details").open, "Details focus on refresh");
   check(document.documentElement.scrollWidth <= innerWidth, "Destination overflow");
   let release;
   delayed = new Promise(resolve => { release = resolve; });
@@ -127,6 +175,7 @@ export async function checkDesktop() {
   check(document.activeElement === el("account-cancel"), "Disconnect confirmation");
   await click("account-cancel");
   await click("status-open");
+  if (!el("sync-details").open) await click("details-toggle");
   await click("export-diagnostics");
   check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export");
   await click("now");
@@ -134,6 +183,7 @@ export async function checkDesktop() {
   view.Paused = true;
   await click("status-open");
   check(el("now").disabled && el("headline").textContent === "Sync paused", "Paused");
+  checkInViewport("pause");
   await click("pause");
   check(change.Action === "resume", "Resume");
   view.Paused = false;
@@ -141,6 +191,7 @@ export async function checkDesktop() {
   last.outcome = "failed";
   await click("status-open");
   check(!el("summary").textContent.includes("successful") && !el("attention").hidden, "Failed attempt");
+  checkInViewport("now");
   for (const [reason, title] of [
     ["PRIVATE", "Sync failed"], ["sync_timeout", "Sync timed out"], ["drive_permission_denied", "Drive access denied"],
     ["local_permission_denied", "Local access denied"], ["authentication_required", "Google sign-in needed"],
@@ -167,6 +218,7 @@ export async function checkDesktop() {
   await click("status-open");
   check(el("now").textContent === "Retry sync" && el("headline").textContent === "Connection failed", "Connection failure");
   check(change.Action === "resume", "Diagnostics triggered a change");
+  if (!el("sync-details").open) await click("details-toggle");
   await click("export-diagnostics");
   check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export");
   await click("now");
@@ -177,6 +229,7 @@ export async function checkDesktop() {
   check(el("attention").hidden && el("now").textContent === "Sync now", "Recovered");
   view.Sync.profile.conflict_count = 1;
   await click("status-open");
+  checkInViewport("conflicts-open");
   await click("conflicts-open");
   el("conflict-list").querySelector("button").click();
   check(document.activeElement === el("resolution-cancel"), "Conflict confirmation");
@@ -187,7 +240,10 @@ export async function checkDesktop() {
   await click("status-open");
   check(!el("restore").hidden && el("now").disabled, "Restore action");
   view.Sync.profile = null;
-  view.Sync.last_recorded = {phase: "syncing", updated_at: last.attempt_finished_at, pending: {downloads: 9, uploads: 7}};
+  view.Sync.last_recorded = {phase: "syncing", updated_at: last.attempt_finished_at};
+  await click("status-open");
+  check(el("summary").textContent === "Checking files and changes" && el("transfers").hidden, "Scanning before planning");
+  view.Sync.last_recorded.pending = {downloads: 9, uploads: 7};
   await click("status-open");
   check(el("counts").querySelector("dd").textContent === "9", "Pending transfers");
   const mark = document.querySelector(".brand img");
@@ -202,6 +258,7 @@ export async function checkDesktop() {
   check(mark.getClientRects().length && !arrows.getClientRects().length, "Restore paired pines");
   check(el("controls").hidden && el("transfers").hidden, "Stale progress");
   check(el("settings-open").hidden && !el("retry").hidden, "Unavailable service");
+  checkInViewport("retry");
   view.Sync.owner = "inactive";
   view.Service = "failed";
   view.WatchLocal = true;
@@ -222,6 +279,7 @@ export async function checkDesktop() {
   view.Stage = "setup";
   await click("status-open");
   check(document.querySelector("nav").hidden && !el("signin").hidden, "Setup navigation");
+  checkInViewport("connect");
   await click("connect");
   check(!el("client-help").hidden && el("access-help").textContent.includes("read access"), "Manual client and read-only guidance");
   check(signIn.chooseFile && el("client-options").hidden, "Unconfigured build requires a client file");

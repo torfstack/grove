@@ -1,4 +1,4 @@
-"""Run the synthetic Wails fixture in a fresh Chromium profile per width."""
+"""Run the synthetic Wails fixture in a fresh Chromium profile per viewport."""
 
 import argparse
 import os
@@ -11,19 +11,19 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
-def check(port, width, profile, *flags):
+def check(port, width, height, profile, *flags):
     result = subprocess.run(
         [
             "chromium", "--headless", "--no-first-run", "--disable-background-networking",
             f"--user-data-dir={profile}", "--window-size=1024,1100",
             "--virtual-time-budget=10000", "--dump-dom", *flags,
-            f"http://127.0.0.1:{port}/{width}.html",
+            f"http://127.0.0.1:{port}/{profile.name}.html",
         ],
         capture_output=True, text=True, timeout=45,
     )
     if result.returncode or "<title>PASS</title>" not in result.stdout:
-        raise SystemExit(f"Desktop fixture failed at {width}px\n{result.stderr[-1500:]}\n{result.stdout[-1500:]}")
-    print(f"PASS at {width}px", *flags)
+        raise SystemExit(f"Desktop fixture failed at {width} × {height}\n{result.stderr[-1500:]}\n{result.stdout[-1500:]}")
+    print(f"PASS at {width} × {height}", *flags)
 
 
 def capture(port, work):
@@ -46,7 +46,7 @@ def main():
         root = Path(work) / "public"
         assets = Path("cmd/grove-desktop/assets")
         (root / assets).mkdir(parents=True)
-        for name in ("app.js", "index.html", "style.css"):
+        for name in ("app.js", "companion.js", "index.html", "style.css"):
             shutil.copyfile(assets / name, root / assets / name)
         for name in ("grove.svg", "pines.svg", "pines-dark.svg"):
             shutil.copyfile(assets / name, root / name)
@@ -60,11 +60,18 @@ def main():
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             try:
-                for width in (420, 760):
+                cases = (
+                    (420, 900, "420x900"),
+                    (760, 900, "760x900"),
+                    (420, 440, "420x440"),
+                    (460, 560, "460x560"),
+                    (760, 900, "760x900-dark", "--force-dark-mode", "--force-prefers-reduced-motion"),
+                )
+                for width, height, name, *flags in cases:
                     # Chromium clamps top-level windows to a minimum width.
-                    (root / f"{width}.html").write_text(f"""
+                    (root / f"{name}.html").write_text(f"""
                         <link rel="icon" href="data:,">
-                        <iframe width="{width}" height="900" src="/tests/desktop/?width={width}"></iframe>
+                        <iframe width="{width}" height="{height}" src="/tests/desktop/?width={width}&height={height}&case={name}"></iframe>
                         <script>
                           const frame = document.querySelector("iframe");
                           const poll = setInterval(() => {{
@@ -76,9 +83,7 @@ def main():
                           }}, 50);
                         </script>
                     """)
-                    check(server.server_port, width, Path(work) / str(width))
-                check(server.server_port, 760, Path(work) / "dark",
-                      "--force-dark-mode", "--force-prefers-reduced-motion")
+                    check(server.server_port, width, height, Path(work) / name, *flags)
                 if args.screenshots:
                     capture(server.server_port, work)
             finally:
