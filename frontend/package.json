@@ -1,0 +1,21 @@
+{
+  "name": "grove-companion",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "eslint-plugin-svelte": "3.25.0",
+    "svelte": "5.64.0",
+    "svelte-check": "4.8.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.79.0",
+    "vite": "8.4.6"
+  }
+}

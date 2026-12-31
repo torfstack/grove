@@ -1,5 +1,7 @@
 # Grove Companion for Linux
 
+The Wails shell embeds the [Svelte and TypeScript frontend](../decisions/0064-companion-frontend.md).
+
 Design direction approved on 2026-12-31. The compact Companion prioritizes
 one account. See [the decision](../decisions/0062-companion.md) and
 [Phase 1 plan](../implementation-plans/000058-companion-plan.md).

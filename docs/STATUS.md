@@ -2,6 +2,13 @@
 
 ## Linux Companion
 
+[Issue #177](https://github.com/torfstack/grove/issues/177) moves the
+[Companion frontend](decisions/0064-companion-frontend.md) to Svelte 5,
+strict TypeScript and Vite. Bun runs the frontend build and checks.
+The clean build without Node or npm reproduced the embedded bundle.
+All five browser cases passed, including selected-folder setup, and both
+README screenshots matched byte for byte.
+
 [Issue #175](https://github.com/torfstack/grove/issues/175) shows **Watch for
 local file changes** and **Start at login** as checkboxes in Schedule and
 startup. Each saves independently and shows the verified value after a

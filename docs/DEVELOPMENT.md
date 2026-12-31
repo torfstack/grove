@@ -21,11 +21,20 @@ mise run metrics
 mise run coverage
 ```
 
+Edit the Companion components and TypeScript in `frontend/src`. Run
+`mise run build-frontend` and commit the regenerated
+`cmd/grove-desktop/assets/app.js` with the source changes. CI checks the
+bundle against a fresh build. Run `mise run lint` for ESLint and strict
+Svelte checks and `mise run test-ui` for browser coverage. These tasks
+install locked dependencies with Bun. Node and npm are unnecessary.
+The frontend build leaves running sync services alone. The full
+`mise run build-desktop` task can restart a development daemon.
+
 Formatting uses `mise run fmt` (gofmt). The pinned golangci-lint checks formatting,
 unchecked errors, suspicious code, unused code, and ineffective assignments.
 Its explicit rule set in `.golangci.yml` includes tests and protects engine import boundaries.
 Lint also runs actionlint, ShellCheck and ESLint. The first run installs locked
-JavaScript tools with npm. The metrics tasks check production limits and indirect engine imports. They also report file sizes, method counts and package dependencies.
+frontend tools with the pinned Bun version. The metrics tasks check production limits and indirect engine imports. They also report file sizes, method counts and package dependencies.
 Coverage reports statement totals by package and changes in CI. For Linux with native
 Wails dependencies, see the [desktop checks and coverage commands](CODING.md#coverage-and-maintainability).
 

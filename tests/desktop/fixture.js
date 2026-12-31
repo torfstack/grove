@@ -1,7 +1,7 @@
 const el = id => document.getElementById(id);
 const view = {
   AccountNumber: 1, OtherConfigured: false, ConnectionKey: "fixture-connection",
-  Stage: "ready", Service: "active", TwoWay: true, AtLogin: true, WatchLocal: false,
+  Stage: "ready", Service: "active", TwoWay: true, AtLogin: true, WatchLocal: false, ShowUnchanged: false,
   Destination: "/home/test/" + "folder".repeat(36),
   IntervalSeconds: 300, Limits: {UploadKiB: 0, DownloadKiB: 256},
   Sync: {
@@ -74,6 +74,9 @@ export const Call = {
         view.Service = "active";
         view.Sync.owner = "active";
         return;
+      case "main.Desktop.Browse":
+        return {RootID: "root", Folders: [{ID: "first", Path: "Projects"}, {ID: "child", Path: "Projects/Subfolder"}]};
+      case "main.Desktop.Destination": return "/fixture/Drive";
       case "main.Desktop.Folders": return structuredClone(folderView);
       case "main.Desktop.Ignore": return {Rules: request ?? "", Revision: 1, Paths: ["example"]};
       case "main.Desktop.Change":
@@ -147,7 +150,7 @@ async function openActivity() {
 }
 
 async function checkHomeStatus() {
-  const {homeStatus} = await import("/cmd/grove-desktop/assets/companion.js");
+  const {homeStatus} = await import("/cmd/grove-desktop/assets/app.js");
   const now = Date.parse("2026-01-02T12:02:00Z");
   const healthy = structuredClone(view);
   const stopped = {...healthy, Service: "inactive"};
@@ -220,7 +223,7 @@ function checkConflictHighlight(conflict, other) {
 }
 
 async function checkRecentChanges() {
-  const {visibleActivity} = await import("/cmd/grove-desktop/assets/companion.js");
+  const {visibleActivity} = await import("/cmd/grove-desktop/assets/app.js");
   const time = new Date(Date.now() - 120000).toISOString();
   const rows = [
     {direction: "sync", outcome: "skipped", reason: "unchanged", path: "same.txt"},
@@ -837,6 +840,22 @@ export async function checkDesktop() {
   el("client-options").open = true;
   await click("choose-client");
   check(signIn.chooseFile, "Explicit developer client");
+  view.SignedIn = true;
+  await home();
+  check(!el("setup").hidden, "Signed-in setup");
+  document.querySelector('input[value="selected"]').click();
+  await settle();
+  el("folders").querySelector("input").click();
+  await settle();
+  el("folders").querySelector("button").click();
+  await settle();
+  const nested = el("folders").querySelector("input");
+  check(nested.checked && nested.disabled, "Child inherits the selected parent");
+  await click("destination");
+  await click("start");
+  const review = el("review-details").textContent;
+  check(!el("review").hidden && review.includes("Projects") && !review.includes("Subfolder") &&
+    review.includes("/fixture/Drive"), "Review the selected parent and destination");
 }
 
 async function checkReset() {

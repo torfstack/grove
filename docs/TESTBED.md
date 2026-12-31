@@ -659,8 +659,9 @@ settings or the host notification panel.
 ## Packaged two-way desktop
 
 Run `mise run test-packaged-ui` with the [guest prerequisites](#graphical-login-and-reboot).
-The runner builds committed HEAD in Docker, adding a loopback Drive endpoint
-and a scripted UI driver to the temporary copy. It extracts the Debian
+Bun compiles a separate Vite entry point from committed HEAD with the
+scripted UI driver. The Docker build uses this bundle and a loopback
+Drive endpoint in a temporary copy of the same commit. It extracts the Debian
 package into a disposable guest with no external network. The virtual X11
 session uses fixture credentials and a fixed destination, skipping OAuth
 and the native chooser. The actual Wails bridge starts the user service.
@@ -716,8 +717,8 @@ a full logout, a live Drive account or interactive menus on every distro.
 
 ## Desktop navigation
 
-Run `mise run test-ui` with Python 3 and `chromium` on PATH. The runner
-serves a temporary copy of the fixture and required assets on an ephemeral
+Run `mise run test-ui` with Python 3 and `chromium` on PATH. The task rebuilds
+the frontend with Bun, then serves a temporary copy of the fixture and required assets on an ephemeral
 loopback port. Each case uses a fresh browser profile. Expect PASS at
 420 × 440, 460 × 560, 420 × 900 and 760 × 900, plus a second 760 × 900
 run with dark mode and reduced motion. The fixture checks the actual

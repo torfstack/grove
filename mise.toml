@@ -1,5 +1,5 @@
 [tools]
-node = "26.15.1"
+bun = "1.5.0"
 actionlint = "1.7.9"
 shellcheck = "0.11.0"
 go = "1.27.2"
@@ -19,14 +19,19 @@ run = "gofmt -w cmd internal tests .github/metrics"
 description = "Check Go code with vet"
 run = "go vet ./..."
 
-[tasks.install-js-lint]
-description = "Install the locked ESLint tools"
-sources = [".github/js/package.json", ".github/js/package-lock.json"]
-outputs = [".github/js/node_modules/.bin/eslint"]
-run = "npm ci --prefix .github/js --ignore-scripts --no-audit --no-fund"
+[tasks.install-frontend]
+description = "Install locked frontend dependencies with Bun"
+dir = "frontend"
+run = "bun install --frozen-lockfile --ignore-scripts"
+
+[tasks.build-frontend]
+description = "Compile the embedded Svelte Companion"
+depends = ["install-frontend"]
+dir = "frontend"
+run = "bun --bun run build"
 
 [tasks.lint]
-depends = ["install-js-lint"]
+depends = ["install-frontend"]
 description = "Check Go, shell scripts and GitHub workflows"
 run = [
   "golangci-lint run --config .golangci.yml ./... ./.github/metrics",
@@ -106,6 +111,7 @@ go test -count=1 -v ./tests/live
 """
 
 [tasks.build-desktop]
+depends = ["build-frontend"]
 description = "Build the Linux desktop and restart active development daemons"
 run = "sh contrib/linux/build-daemon.sh desktop"
 
@@ -118,6 +124,7 @@ description = "Test the Linux desktop with native Wails dependencies"
 run = "go test -count=1 -tags grove_desktop ./cmd/grove-desktop ./internal/desktop"
 
 [tasks.test-ui]
+depends = ["build-frontend"]
 description = "Check the desktop fixture at 420 and 760 pixels in headless Chromium"
 run = "python3 tests/desktop/check.py"
 
@@ -191,6 +198,7 @@ description = "Install and upgrade a package with a synthetic Google desktop cli
 run = "bash contrib/linux/check-configured.sh"
 
 [tasks.screenshots]
+depends = ["build-frontend"]
 description = "Capture the sign-in and status screens with synthetic data"
 run = "python3 tests/desktop/check.py --screenshots"
 
