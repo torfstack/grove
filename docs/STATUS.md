@@ -2,6 +2,15 @@
 
 ## Linux Companion
 
+[Issue #167](https://github.com/torfstack/grove/issues/167) adds
+[Reset Grove](DESKTOP.md#reset-grove) under **Settings → Account**.
+The [reset procedure](decisions/0063-desktop-reset.md) releases only
+the current connection’s folder reservation and preserves local and
+Drive files. Ordinary disconnect keeps the reservation and history.
+Browser checks cover cancellation, interruption and first-run defaults.
+Tests with an isolated keyring and a packaged Debian guest verified
+credential cleanup and retained files using synthetic data.
+
 [Issue #165](https://github.com/torfstack/grove/issues/165) adds a
 **System / Light / Dark** theme switch at the top of Settings. It applies
 immediately and stays available when sync is stopped. An isolated Linux
