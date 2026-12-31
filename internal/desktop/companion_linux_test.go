@@ -202,6 +202,9 @@ func TestReviewedSelectionRevision(t *testing.T) {
 	if err := s.ChangeForConnection(ctx, connectionKey(saved), change); err != nil {
 		t.Fatal(err)
 	}
+	if status := s.Status(ctx); !status.NeedsDownload || !status.Sync.Profile.PopulationComplete {
+		t.Fatal("pending folder download missing from completed profile")
+	}
 	change.FolderIDs = nil
 	if err := s.ChangeForConnection(ctx, connectionKey(saved), change); err == nil {
 		t.Fatal("obsolete review widened selection")

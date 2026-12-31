@@ -11,6 +11,7 @@ import (
 )
 
 type ProfileView struct {
+	NeedsDownload      bool     `json:"-"`
 	RecoveryPath       string   `json:"-"`
 	ConflictPaths      []string `json:"-"`
 	PopulationComplete bool     `json:"population_complete"`
@@ -97,7 +98,7 @@ func Inspect(ctx context.Context, profileDir string, service syncengine.Service)
 		faults = append(faults, failed("profile_unavailable", err))
 	} else {
 		r.ProfileState = "available"
-		r.Profile = &ProfileView{RecoveryPath: summary.RecoveryPath, ConflictPaths: summary.ConflictPaths, PopulationComplete: summary.PopulationComplete, ConflictCount: summary.ConflictCount, RecoveryPending: summary.RecoveryPending}
+		r.Profile = &ProfileView{NeedsDownload: summary.Selection.NeedsDownload(), RecoveryPath: summary.RecoveryPath, ConflictPaths: summary.ConflictPaths, PopulationComplete: summary.PopulationComplete, ConflictCount: summary.ConflictCount, RecoveryPending: summary.RecoveryPending}
 	}
 	return r, errors.Join(faults...)
 }

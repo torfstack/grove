@@ -19,7 +19,14 @@
     const height = params.get("height");
     if (height && innerHeight !== Number(height)) throw new Error(`Expected ${height}px, got ${innerHeight}px`);
     await import("/cmd/grove-desktop/assets/app.js");
-    if (!params.get("preview")) await checkDesktop();
+    const preview = params.get("preview");
+    if (preview) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (!document.getElementById(preview)?.getClientRects().length || document.getElementById("error").textContent ||
+          (preview === "status" && document.querySelectorAll("#recent-list li").length !== 3)) {
+        throw new Error("Incomplete " + preview + " preview");
+      }
+    } else await checkDesktop();
     document.title = "PASS";
   } catch (error) {
     document.title = "FAIL";

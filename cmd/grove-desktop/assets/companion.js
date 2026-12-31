@@ -63,6 +63,7 @@ export function homeStatus(view, nowMs) {
   if (last?.phase !== "waiting") return state("Waiting for status", "quiet");
   const next = Date.parse(last.next_attempt_at);
   if (next < nowMs) return state("Next check overdue", "warning");
+  if (view.NeedsDownload) return state("Download pending", "idle");
   const finish = Date.parse(last.attempt_finished_at);
   if (profileState !== "available" || profile?.population_complete !== true ||
       last.outcome !== "completed" || last.reason || !Number.isFinite(finish) ||

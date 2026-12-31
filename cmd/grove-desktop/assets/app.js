@@ -2,13 +2,12 @@ import { Call, Events, System } from "/wails/runtime.js";
 import {
   activityReasons, diagnosis, directions, homeStatus, isActive, needsRestore, renderRecent, visibleActivity,
 } from "./companion.js";
-import { observedPreferences, reviewFolders, sameSettings, settingsAccess, settingsSummary } from "./preferences.js";
+import { modeLabel, observedPreferences, reviewFolders, sameSettings, settingsAccess, settingsSummary } from "./preferences.js";
 
 const call = (method, ...args) =>
   Call.ByName("main.Desktop." + method, ...args);
 const el = (id) => document.getElementById(id);
 let twoWay = false;
-const modeLabel = (enabled) => enabled ? "Two-way" : "Download only";
 function setDirection(enabled) {
   twoWay = enabled;
   el("direction").textContent = modeLabel(enabled);
@@ -414,6 +413,7 @@ function loadSettingsValues(view) {
     view.AtLogin ? "Turn off start at login" : "Turn on start at login";
   el("login-toggle").onclick = () => saveSetting(view, view.AtLogin ? "login-off" : "login-on");
   el("current-mode").textContent = modeLabel(view.TwoWay);
+  el("mode-help").hidden = view.TwoWay === undefined;
   el("mode-help").textContent = view.TwoWay
     ? "With selected folders, review local deletions before moving items to Drive Trash. Switching to download only keeps your Google authorization."
     : "Two-way sync can upload changes and move deleted files to trash. Download your chosen folders first. Google may ask for write access.";
@@ -696,7 +696,8 @@ async function refreshSettings(view) {
   try {
     await status(true);
   } catch {
-    preferencesView = {...view, SettingsUnavailable: true};
+    preferencesView = {...view, SettingsUnavailable: true, TwoWay: undefined};
+    renderSettingsSummary(preferencesView);
     throw new Error("Could not verify settings. Check the service and try again.");
   }
 }
@@ -799,7 +800,6 @@ const editFolders = view => action("Loading folders…", async () => {
   el("folder-editor").hidden = true;
   const initial = await readSettingsDraft(view, "Folders");
   const {Folders, Selected, All} = initial;
-  reviewFolders(initial, initial, All ? null : Selected ?? []);
   const choices = el("choices");
   choices.replaceChildren();
   const ids = new Set(Selected ?? []);
@@ -815,6 +815,12 @@ const editFolders = view => action("Loading folders…", async () => {
     choices.append(item);
     return box;
   });
+  const warning = el("folder-warning");
+  warning.hidden = !ids.size;
+  warning.textContent = ids.size
+    ? "Some saved folders are unavailable (" + ids.size + "). Replacing this selection keeps local copies. Choose the folders to sync."
+    : "";
+  el("folders-save").textContent = ids.size ? "Replace selection" : "Save folders";
   const whole = el("whole");
   whole.checked = All;
   const selection = () => whole.checked ? null : boxes.filter(box => box.checked).map(box => box.value);

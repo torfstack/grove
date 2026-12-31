@@ -68,6 +68,7 @@ type settingsReader interface {
 	settings(context.Context, record) (daemon.Config, bool, error)
 }
 type Status struct {
+	NeedsDownload   bool
 	ConnectionKey   string
 	OtherConfigured bool
 	ShowUnchanged   bool
@@ -489,7 +490,6 @@ func (s *Setup) Status(ctx context.Context) Status {
 		if err != nil {
 			view.Stage = "error"
 			view.Destination = saved.Request.Destination
-			view.TwoWay = saved.Request.TwoWay
 			view.Sync, _ = daemon.Inspect(ctx, saved.ProfileDir, s.engine)
 			view.Message = err.Error()
 			return view
@@ -528,6 +528,7 @@ func (s *Setup) readServiceStatus(ctx context.Context, saved record, view *Statu
 		view.Message = "Profile status unavailable. Check the user service and Grove recovery status."
 	}
 	if profile := view.Sync.Profile; profile != nil {
+		view.NeedsDownload = profile.NeedsDownload
 		view.RecoveryPath = profile.RecoveryPath
 		view.ConflictPaths = profile.ConflictPaths
 	}

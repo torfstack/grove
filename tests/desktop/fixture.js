@@ -25,6 +25,7 @@ if (preview) {
 let change;
 const changes = [];
 let rejectChange = false;
+let failAfterUpgrade = false;
 let folderView = {Revision: "1", All: false, Selected: ["a"], Folders: [{ID: "a", Path: "First"}, {ID: "b", Path: "Second"}]};
 const openRequests = [];
 let otherAccountRequests = 0;
@@ -52,7 +53,9 @@ export const Call = {
         attempt.cancel = () => cancel(new Error("Canceled"));
         return attempt;
       }
-      case "main.Desktop.Status": return delayed || structuredClone(view);
+      case "main.Desktop.Status":
+        if (failAfterUpgrade && view.TwoWay) throw new Error("Status unavailable");
+        return delayed || structuredClone(view);
       case "main.Desktop.OpenFolder": openRequests.push(request); return;
       case "main.Desktop.OpenOtherAccount": otherAccountRequests++; return;
       case "main.Desktop.ExportDiagnostics": return "/private/grove-diagnostics.json";
@@ -74,6 +77,7 @@ export const Call = {
         check(request && request === view.ConnectionKey, "Wrong change connection");
         if (rejectChange) throw new Error("Cannot save");
         change = chooseFile;
+        if (change.Action === "two-way") view.TwoWay = true;
         if (change.Action === "login-off") view.AtLogin = false;
         if (change.Action === "show-unchanged") view.ShowUnchanged = true;
         if (change.Action === "hide-unchanged") view.ShowUnchanged = false;
@@ -284,15 +288,29 @@ async function checkSettingsAccess() {
 }
 
 async function checkOutagePreferences() {
+  view.TwoWay = false;
+  await openSettings("settings-drive");
+  await click("mode-toggle");
+  failAfterUpgrade = true;
+  el("mode-save").click();
+  await settle();
+  check(view.TwoWay && el("error").textContent && el("current-mode").textContent === "Direction unavailable" &&
+    el("mode-review").hidden, "Unverified direction after enabling uploads");
+  failAfterUpgrade = false;
+  await home();
   const prior = change;
   const healthy = structuredClone(view);
   await openSettings("settings-schedule");
   el("seconds").value = "317";
-  Object.assign(view, {Stage: "error", Service: "", IntervalSeconds: 0, AtLogin: false,
+  Object.assign(view, {Stage: "error", Service: "", IntervalSeconds: 0, AtLogin: false, TwoWay: false,
     Limits: {UploadKiB: 0, DownloadKiB: 0}});
   poll();
   await settle();
   check(el("interval-save").disabled && !el("settings-schedule-panel").hidden, "Outage edit access and navigation");
+  await click("section-back");
+  check(el("preference-drive").textContent === "Direction unavailable", "Outage displayed setup direction");
+  await click("settings-drive");
+  check(el("current-mode").textContent === "Direction unavailable", "Displayed incorrect mode");
   await click("section-back");
   check(el("preference-schedule").textContent.includes("5 min · Start at login on"), "Outage lost verified schedule");
   check(el("preference-bandwidth").textContent.includes("256 KiB/s"), "Outage lost verified bandwidth");
@@ -300,9 +318,12 @@ async function checkOutagePreferences() {
   check(el("seconds").value === "300" && el("login-toggle").textContent === "Turn off start at login",
     "Outage editor did not show verified values");
   await home();
+  check(el("folder-direction").textContent === "Direction unavailable" &&
+    el("status-details").textContent.includes("Direction unavailable"), "Outage displayed stale direction");
   view.ConnectionKey = "unknown-settings";
   await home();
   await click("preferences-open");
+  check(el("preference-drive").textContent === "Direction unavailable", "Wrong account direction");
   check(el("preference-schedule").textContent.includes("Start at login unavailable"), "Unknown startup shown as Off");
   check(!el("preference-bandwidth").textContent.includes("Unlimited"), "Unknown bandwidth shown as Unlimited");
   await click("settings-bandwidth");
@@ -422,6 +443,11 @@ export async function checkDesktop() {
   await checkCompanionJourney();
   await checkThemeChange();
   checkInViewport("now");
+  view.NeedsDownload = true;
+  await home();
+  check(!el("headline").textContent.startsWith("Synced") && el("status").dataset.tone !== "healthy", "Pending download appeared synced");
+  view.NeedsDownload = false;
+  await home();
   check(el("status").dataset.tone === "healthy", "Healthy landscape");
   check(!el("sync-details").open, "Details expanded by default");
   await click("details-toggle");
@@ -690,10 +716,36 @@ async function checkNestedScope() {
   folderView = previous;
 }
 
+async function checkUnavailableSelection() {
+  const prior = structuredClone(folderView);
+  folderView.Selected = ["missing"];
+  await click("choose-folders");
+  check(el("folders-review").disabled && !el("whole").checked && el("folder-warning").textContent.includes("unavailable"),
+    "Missing selection implicitly broadened or warning absent");
+  el("choices").querySelector("input").click();
+  await click("folders-review");
+  check(el("folder-changes").textContent.includes("Keep local") && el("folders-save").textContent.includes("Replace"),
+    "Unavailable selection replacement missing confirmation");
+  folderView.Folders.push({ID: "missing", Path: "Back again"});
+  el("folders-save").click();
+  await settle();
+  check(el("error").textContent && changes.length === 0, "Applied repair after folder reappeared");
+  folderView.Folders.pop();
+  await click("choose-folders");
+  el("choices").querySelector("input").click();
+  await click("folders-review");
+  await click("folders-save");
+  check(changes.length === 1 && change.FolderIDs?.join() === "a" && change.SelectionRevision === "1",
+    "Did not save explicit replacement");
+  changes.length = 0;
+  folderView = prior;
+}
+
 async function checkSettingsDrafts() {
   changes.length = 0;
   await openSettings("settings-drive");
   await checkNestedScope();
+  await checkUnavailableSelection();
   await click("mode-toggle");
   check(changes.length === 0, "Direction changed before confirmation");
   await click("mode-cancel");

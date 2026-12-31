@@ -9,8 +9,15 @@ export function settingsAccess(view) {
 export function observedPreferences(view, previous) {
   if (view.Stage === "ready" && view.IntervalSeconds) return view;
   const verified = view.ConnectionKey && view.ConnectionKey === previous?.ConnectionKey ? previous : undefined;
-  return {...view, SettingsUnavailable: true, IntervalSeconds: verified?.IntervalSeconds, AtLogin: verified?.AtLogin,
+  return {...view, SettingsUnavailable: true,
+    TwoWay: ["ready", "error"].includes(view.Stage) ? undefined : view.TwoWay,
+    IntervalSeconds: verified?.IntervalSeconds, AtLogin: verified?.AtLogin,
     Limits: verified?.Limits, WatchLocal: verified?.WatchLocal};
+}
+
+export function modeLabel(enabled) {
+  if (enabled === undefined) return "Direction unavailable";
+  return enabled ? "Two-way" : "Download only";
 }
 
 function intervalLabel(seconds) {
@@ -28,7 +35,7 @@ export function settingsSummary(view) {
     view.AtLogin ? "Start at login on" : "Start at login off";
   return [
     {id: "account", label: "Account", value: view.AccountNumber ? "Account " + view.AccountNumber : "Google Drive"},
-    {id: "drive", label: "My Drive", value: view.TwoWay ? "Two-way sync" : "Download only"},
+    {id: "drive", label: "My Drive", value: view.TwoWay ? "Two-way sync" : modeLabel(view.TwoWay)},
     {id: "schedule", label: "Schedule and startup", value: intervalLabel(view.IntervalSeconds) + " · " + login},
     {id: "bandwidth", label: "Bandwidth", value: "↓ " + limitLabel(view.Limits?.DownloadKiB) + " · ↑ " + limitLabel(view.Limits?.UploadKiB)},
     {id: "activity", label: "Activity and exclusions", value: view.ShowUnchanged ? "Showing unchanged checks" : "Hiding unchanged checks"},
@@ -50,12 +57,16 @@ export function reviewFolders(initial, current, ids) {
   if (ids !== null && !ids.length) throw new Error("Choose at least one folder or the entire root.");
   if (initial.Revision !== current.Revision || initial.All !== current.All || before.length !== selected.size || before.some(id => !selected.has(id)) ||
       paths.size !== folders.length || folders.some(({ID, Path}) => paths.get(ID) !== Path) ||
-      [...before, ...(ids ?? [])].some(id => !paths.has(id))) {
+      (ids ?? []).some(id => !paths.has(id))) {
     throw new Error("Folders changed or became unavailable. Choose folders again.");
   }
-  const previous = folderScope(paths, initial.All ? null : before);
+  const available = before.filter(id => paths.has(id));
+  const previous = folderScope(paths, initial.All ? null : available);
   const next = folderScope(paths, ids);
   const rows = [["Sync", ids === null ? "Entire root" : ids.map(id => paths.get(id)).join(", ")]];
+  if (available.length < before.length) {
+    rows.push(["Keep local copies", "Remove unavailable folders from the saved selection."]);
+  }
   for (const {Path} of folders) {
     const from = previous(Path);
     const to = next(Path);
