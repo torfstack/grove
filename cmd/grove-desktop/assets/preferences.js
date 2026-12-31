@@ -53,25 +53,32 @@ export function reviewFolders(initial, current, ids) {
       [...before, ...(ids ?? [])].some(id => !paths.has(id))) {
     throw new Error("Folders changed or became unavailable. Choose folders again.");
   }
-  const included = selection => {
-    if (selection === null) return () => true;
-    const roots = new Set(selection.map(id => paths.get(id)));
-    return path => {
-      while (path) {
-        if (roots.has(path)) return true;
-        const split = path.lastIndexOf("/");
-        if (split < 0) break;
-        path = path.slice(0, split);
-      }
-      return false;
-    };
-  };
-  const wasIncluded = included(initial.All ? null : before);
-  const willInclude = included(ids);
+  const previous = folderScope(paths, initial.All ? null : before);
+  const next = folderScope(paths, ids);
   const rows = [["Sync", ids === null ? "Entire root" : ids.map(id => paths.get(id)).join(", ")]];
   for (const {Path} of folders) {
-    if (wasIncluded(Path) === willInclude(Path)) continue;
-    rows.push([willInclude(Path) ? "Newly included" : "Keep local copy only", Path]);
+    const from = previous(Path);
+    const to = next(Path);
+    if (from === to) continue;
+    if (to === "partial") rows.push(["Partially synced", Path]);
+    else if (to === "excluded") rows.push(["Keep local copy only", Path]);
+    else rows.push([from === "partial" ? "Sync all contents" : "Newly included", Path]);
   }
   return rows;
+}
+
+function folderScope(paths, selection) {
+  if (selection === null) return () => "full";
+  const roots = new Set(selection.map(id => paths.get(id)));
+  const ancestors = new Set();
+  const parent = path => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+  for (const root of roots) {
+    for (let path = parent(root); path; path = parent(path)) ancestors.add(path);
+  }
+  return path => {
+    for (let current = path; current; current = parent(current)) {
+      if (roots.has(current)) return "full";
+    }
+    return ancestors.has(path) ? "partial" : "excluded";
+  };
 }

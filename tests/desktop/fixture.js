@@ -598,9 +598,36 @@ export async function checkDesktop() {
   check(signIn.chooseFile, "Explicit developer client");
 }
 
+async function checkNestedScope() {
+  const previous = folderView;
+  folderView = {Revision: "2", All: true, Selected: [], Folders: [
+    {ID: "parent", Path: "Projects"}, {ID: "child", Path: "Projects/Active"},
+    {ID: "other", Path: "Projects/Archive"},
+  ]};
+  const effects = () => new Map([...el("folder-changes").querySelectorAll("dt")]
+    .map(label => [label.nextElementSibling.textContent, label.textContent]));
+  await click("choose-folders");
+  await click("whole");
+  el("choices").querySelectorAll("input")[1].click();
+  await click("folders-review");
+  check(effects().get("Projects") === "Partially synced" && effects().get("Projects/Archive") === "Keep local copy only",
+    "Nested selection excluded its parent");
+  await click("folders-cancel");
+  folderView.All = false;
+  folderView.Selected = ["child"];
+  await click("choose-folders");
+  await click("whole");
+  await click("folders-review");
+  check(effects().get("Projects") === "Sync all contents" && effects().get("Projects/Archive") === "Newly included",
+    "Expanding nested selection treated the parent as new");
+  await click("folders-cancel");
+  folderView = previous;
+}
+
 async function checkSettingsDrafts() {
   changes.length = 0;
   await openSettings("settings-drive");
+  await checkNestedScope();
   await click("mode-toggle");
   check(changes.length === 0, "Direction changed before confirmation");
   await click("mode-cancel");
@@ -655,10 +682,16 @@ async function checkSettingsDrafts() {
   await click("whole");
   await click("folders-review");
   check(el("folder-changes").textContent.includes("Entire root"), "Whole root not explicit");
+  el("folders-save").focus();
   el("folders-save").click();
   el("folders-save").click();
   await settle();
   check(changes.length === 1 && change.Action === "folders" && change.FolderIDs === null && change.SelectionRevision === "1", "Duplicate or invalid folder save");
+  check(document.activeElement === el("choose-folders"), "Folder save lost keyboard focus");
+  await click("mode-toggle");
+  el("mode-save").focus();
+  await click("mode-save");
+  check(document.activeElement === el("mode-toggle"), "Direction save lost keyboard focus");
   changes.length = 0;
   await openSettings("settings-activity");
   await click("ignore-open");
@@ -685,6 +718,11 @@ async function checkSettingsDrafts() {
   await settle();
   rejectChange = false;
   check(!el("show-unchanged").checked && el("error").textContent, "Rejected preference stayed enabled");
+  await click("ignore-open");
+  await click("ignore-preview");
+  el("ignore-save").focus();
+  await click("ignore-save");
+  check(document.activeElement === el("ignore-open"), "Ignore save lost keyboard focus");
   changes.length = 0;
   await openSettings("settings-schedule");
   el("interval").value = "900";

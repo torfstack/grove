@@ -704,6 +704,7 @@ function saveSetting(view, Action, fields = {}, validate) {
   const progress = Action === "two-way" ? "Checking access… Complete any Google sign-in prompt." : "Applying change…";
   return action(progress, async () => {
     const focused = document.activeElement;
+    const section = preferencesSection;
     const controls = el("settings").querySelectorAll("button:enabled, input:enabled, select:enabled, textarea:enabled");
     for (const control of controls) control.disabled = true;
     try {
@@ -718,12 +719,23 @@ function saveSetting(view, Action, fields = {}, validate) {
         if (!el("settings").hidden) {
           loadSettingsValues(preferencesView);
           updateSettingsAccess(preferencesView);
-          if (focused && focused.getClientRects().length && !focused.disabled) focused.focus({preventScroll: true});
+          if (preferencesSection === section) restoreSettingFocus(focused);
         }
       }
     }
   });
 }
+
+function restoreSettingFocus(focused) {
+  if (!focused) return;
+  if (focused.getClientRects().length && !focused.disabled) {
+    focused.focus({preventScroll: true});
+    return;
+  }
+  const opener = {"folders-save": "choose-folders", "mode-save": "mode-toggle", "ignore-save": "ignore-open"};
+  if (opener[focused.id]) el(opener[focused.id]).focus();
+}
+
 function setLimit(direction, value) {
   const rate = el(direction + "-rate");
   const unlimited = el(direction + "-unlimited");
