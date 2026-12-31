@@ -245,7 +245,9 @@ async function status(preserveSettings = false) {
   if (view.TwoWay && view.IntervalSeconds) rows.push(["Local file watching", view.WatchLocal ? "On" : "Off"]);
   const access = settingsAccess(view);
   el("controls").hidden = !access.edit;
-  el(access.inspect ? "settings-help-panel" : "sync-details").append(el("diagnostics-tools"));
+  const diagnostics = el("diagnostics-tools");
+  const diagnosticsTarget = el(access.inspect ? "settings-help-panel" : "sync-details");
+  if (diagnostics.parentElement !== diagnosticsTarget) diagnosticsTarget.append(diagnostics);
   const now = el("now");
   now.disabled = restoring || view.Paused || view.Queued || (last?.manual && last.phase === "syncing");
   const recover = profile?.recovery_pending && !el("controls").hidden && !now.disabled && !running;

@@ -320,6 +320,11 @@ async function checkDiagnosticsAccess() {
     await home();
     check(el("settings-open").hidden && el("preferences-open").hidden, "Unexpected Settings for " + stage);
     if (!el("sync-details").open) await click("details-toggle");
+    const exportButton = el("export-diagnostics");
+    exportButton.focus();
+    poll();
+    await settle();
+    check(document.activeElement === exportButton, "Diagnostic export lost focus during " + stage + " refresh");
     await click("export-diagnostics");
     check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export unavailable for " + stage);
   }
