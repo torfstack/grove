@@ -182,7 +182,19 @@ function checkInViewport(id) {
   check(top >= 0 && bottom > top && bottom <= window.innerHeight, id + " outside initial viewport");
 }
 
+function checkHomeWidth() {
+  const width = document.documentElement.clientWidth;
+  const content = Math.min(width - 40, 800);
+  for (const selector of [".bar", "#status .overview", "#controls", "#drive-folder", "#recent-changes"]) {
+    const rect = document.querySelector(selector).getBoundingClientRect();
+    const inset = selector === "#drive-folder" || selector === "#recent-changes";
+    check(rect.width === content + (inset ? 0 : 40) && rect.left + rect.right === width,
+      selector + " is not centered at the responsive Home width");
+  }
+}
+
 async function checkFolderAction() {
+  checkHomeWidth();
   check(el("account-label").hidden, "Single account label visible");
   check(el("folder-path").title === view.Destination, "Missing full folder path");
   check(el("folder-direction").textContent === "Two-way", "Missing sync direction");

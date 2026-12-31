@@ -23,7 +23,9 @@ optional file manager packages. Add it as a route into the Companion.
 Use the existing Wails window and paired pines, a small landscape when
 healthy, system typography and a single column. Aim for 460 × 560 logical
 pixels. Keep the primary action visible at 420 × 440 and allow vertical
-scrolling and a wider window for reviews. Preserve dark mode, keyboard
+scrolling and a wider window for reviews. Let Home and Settings expand
+to 800 logical pixels of content. Keep the Home banner and controls
+aligned with the outer edges of its header. Preserve dark mode, keyboard
 operation, reduced motion, readable long paths and focus during refresh.
 
 | Area | Healthy example | Interaction |

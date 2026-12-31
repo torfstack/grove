@@ -1,4 +1,5 @@
 :root {
+  --content-width: 800px;
   color-scheme: light dark;
   font: 93.75% system-ui, sans-serif;
   --surface: light-dark(#fff, #202823);
@@ -66,7 +67,7 @@ li[data-reason="conflict"]::before {
 #ignore-rules { display: block; width: 100%; margin: .5rem 0; padding: .6rem; font: 1rem monospace; resize: vertical; }
 #ignore-paths { max-height: 14rem; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
 header { position: sticky; top: 0; z-index: 1; background: var(--surface); border-bottom: 1px solid var(--line); }
-.bar, main { width: min(100% - 48px, 800px); margin: auto; }
+.bar, main { width: min(100% - 48px, var(--content-width)); margin: auto; }
 .bar, .brand, nav, nav button, .eyebrow { display: flex; align-items: center; }
 .bar { justify-content: space-between; padding: 14px 0; }
 .brand { gap: .6rem; font-size: 1.2rem; letter-spacing: -.03em; }
@@ -209,7 +210,7 @@ p:empty { display: none; }
 #client-options summary { color: var(--muted); cursor: pointer; }
 
 body:has(#status:not([hidden])) { background: var(--surface); }
-body:has(#status:not([hidden])) :is(main, .bar) { width: min(100%, 560px); padding: 0; }
+body:has(#status:not([hidden])) :is(main, .bar) { width: min(100%, var(--content-width) + 40px); padding: 0; }
 body:has(#status:not([hidden])) .bar { padding: 12px 20px; }
 body:has(#status:not([hidden])) nav button { border-color: transparent; color: var(--ink); }
 body:has(#status:not([hidden])) header { border: 0; }
@@ -230,6 +231,10 @@ body:has(#status:not([hidden])) header { border: 0; }
   height: 100%;
   background-size: auto 113%;
   mask-image: linear-gradient(90deg, transparent, black 44%);
+}
+@media (min-width: 631px) {
+  /* Keep the fade on the landscape as the banner grows wider. */
+  #status[data-tone="healthy"] .overview::before { width: auto; aspect-ratio: 310 / 182; }
 }
 #status[data-tone="warning"] .overview { background: var(--warn-bg); }
 #status .notice { margin-top: .55rem; padding: .8rem 1rem; }

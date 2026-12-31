@@ -720,7 +720,8 @@ a full logout, a live Drive account or interactive menus on every distro.
 Run `mise run test-ui` with Python 3 and `chromium` on PATH. The task rebuilds
 the frontend with Bun, then serves a temporary copy of the fixture and required assets on an ephemeral
 loopback port. Each case uses a fresh browser profile. Expect PASS at
-420 × 440, 460 × 560, 420 × 900 and 760 × 900, plus a second 760 × 900
+420 × 440, 460 × 560, 420 × 900, 760 × 900, 829 × 812 and 1000 × 900,
+plus a second 760 × 900
 run with dark mode and reduced motion. The fixture checks the actual
 viewport and simulates a change in the native theme preference.
 
