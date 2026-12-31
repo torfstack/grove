@@ -115,7 +115,9 @@ remain on disk. **Download pending** means Grove still needs to download
 newly included content. If you see **Direction unavailable**, check the
 service before relying on uploads.
 
-For two-way sync, choose **Settings → Schedule and startup → Turn on local file watching** for each account where you want faster uploads. Watching starts off. Enabling it starts a scan. After that, Grove normally starts a sync within a second or two of the last edit. Large batches, active transfers and failed attempts can delay that sync. Scheduled scans continue to check Drive and catch missed events.
+In **Settings → Schedule and startup**, the **Start at login** and **Watch for local file changes** checkboxes save immediately. **Save interval** applies only to the scheduled interval.
+
+For two-way sync, select **Watch for local file changes** for each account where you want faster uploads. Watching starts off. Enabling it starts a scan. After that, Grove normally starts a sync within a second or two of the last edit. Large batches, active transfers and failed attempts can delay that sync. Scheduled scans continue to check Drive and catch missed events.
 
 Pausing suspends watching. Resuming starts a scan. Switching to download only turns watching off. If the service stops because Linux cannot watch the folder, choose **Turn off local file watching** on Status, then **Retry service setup**.
 

@@ -102,6 +102,8 @@ h2 + .card, h2 + dl { margin-top: 0; }
 #settings .row + .row, #settings .row + button { margin-top: .75rem; }
 #settings .card > p:last-child { margin-bottom: 0; }
 #settings button { margin-block: .2rem; }
+.schedule-options { display: grid; gap: 1rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+#watch-help { margin: .25rem 0 0 1.8rem; font-size: .9rem; }
 label { margin-block: .25rem; }
 #settings label, #activity label { flex-wrap: wrap; }
 #reset-section { border-top: 1px solid var(--line); margin-top: 1.4rem; }

@@ -327,7 +327,7 @@ async function status(preserveSettings = false) {
 }
 
 const settingsEditors = [
-  "interval", "seconds", "interval-save", "watch-toggle", "login-toggle", "upload-unlimited", "download-unlimited",
+  "interval", "seconds", "interval-save", "upload-unlimited", "download-unlimited",
   "bandwidth-save", "mode-toggle", "choose-folders", "show-unchanged", "ignore-open", "reauthorize",
 ];
 
@@ -338,6 +338,8 @@ function updateSettingsAccess(view) {
     el(id).hidden = !reason;
   }
   for (const id of settingsEditors) el(id).disabled = !edit;
+  el("watch-toggle").disabled = !edit || !view.TwoWay || view.WatchLocal === undefined;
+  el("login-toggle").disabled = !edit || view.AtLogin === undefined;
   for (const direction of ["upload", "download"]) {
     el(direction + "-rate").disabled = !edit || el(direction + "-unlimited").checked;
   }
@@ -391,6 +393,16 @@ function showSettings(section, view) {
   el("settings-title").focus({preventScroll: true});
 }
 
+function scheduleCheckbox(view, name, value) {
+  const input = el(name + "-toggle");
+  input.indeterminate = value === undefined;
+  input.checked = Boolean(value);
+  input.onchange = () => {
+    if (busy) input.checked = Boolean(value);
+    else saveSetting(view, name + (input.checked ? "-on" : "-off"));
+  };
+}
+
 function loadSettingsValues(view) {
   el("show-unchanged").checked = Boolean(view.ShowUnchanged);
   el("seconds").value = view.IntervalSeconds || "";
@@ -406,16 +418,13 @@ function loadSettingsValues(view) {
     if (!interval.value) el("seconds").focus();
   };
   el("watch-settings").hidden = !view.TwoWay;
-  el("watch-toggle").textContent = view.WatchLocal === undefined ? "Local file watching unavailable" :
-    view.WatchLocal ? "Turn off local file watching" : "Turn on local file watching";
-  el("watch-toggle").onclick = () => saveSetting(view, view.WatchLocal ? "watch-off" : "watch-on");
+  scheduleCheckbox(view, "watch", view.WatchLocal);
+  scheduleCheckbox(view, "login", view.AtLogin);
+  el("login-unavailable").hidden = view.AtLogin !== undefined;
   for (const direction of ["upload", "download"]) {
     const field = direction === "upload" ? "UploadKiB" : "DownloadKiB";
     setLimit(direction, view.Limits?.[field]);
   }
-  el("login-toggle").textContent = view.AtLogin === undefined ? "Start at login unavailable" :
-    view.AtLogin ? "Turn off start at login" : "Turn on start at login";
-  el("login-toggle").onclick = () => saveSetting(view, view.AtLogin ? "login-off" : "login-on");
   el("current-mode").textContent = modeLabel(view.TwoWay);
   el("mode-help").hidden = view.TwoWay === undefined;
   el("mode-help").textContent = view.TwoWay
