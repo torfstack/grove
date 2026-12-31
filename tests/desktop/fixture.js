@@ -259,6 +259,27 @@ async function checkRecentChanges() {
     "Focus moved to View all after the preview row was replaced");
   await click("recent-view-all");
   check(!el("activity").hidden, "View all opens Activity");
+  const activity = el("activity-list");
+  const original = Array.from(activity.children);
+  activityResponse = () => structuredClone(rows.slice(3));
+  poll();
+  await settle();
+  check(original.length === 3 && original.every((item, i) => activity.children[i] === item),
+    "Unchanged Activity poll replaced rows");
+  activityResponse = () => [{...rows[3], outcome: "completed", reason: ""}, rows[4]];
+  poll();
+  await settle();
+  check(activity.children.length === 2 && activity.firstElementChild.textContent.includes("completed") &&
+    !activity.textContent.includes("Permission denied") && activity.children[1] === original[1],
+    "Activity poll missed a changed result, removed row or stable neighbor");
+  activityResponse = () => Promise.reject(new Error("offline"));
+  poll();
+  await settle();
+  check(!activity.children.length && el("activity-info").textContent.includes("Could not"), "Stale activity on error");
+  activityResponse = () => rows.slice(3);
+  poll();
+  await settle();
+  check(activity.children.length === 3 && el("activity-info").textContent.includes("3 of 3"), "Activity recovery");
   await home();
 
   activityResponse = () => rows.slice(0, 2);

@@ -51,7 +51,12 @@ func (s *desktopSession) attach(app *application.App) {
 	})
 	var ready sync.Once
 	s.window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
-		ready.Do(func() { close(s.windowReady) })
+		ready.Do(func() {
+			application.InvokeAsync(func() {
+				configureScrolling(s.window)
+				close(s.windowReady)
+			})
+		})
 	})
 	s.window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		if s.host.Load() {
