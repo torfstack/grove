@@ -44,7 +44,7 @@ Git when the sandbox mounts `/tmp/.git`.
 
 ## Desktop activity filters
 
-[Issue #159](https://github.com/torfstack/grove/issues/159) hides unchanged skips by default. The account’s **Settings → Activity** checkbox includes them in the list and counts without changing history retention or sync behavior.
+[Issue #169](https://github.com/torfstack/grove/issues/169) extends [#159](https://github.com/torfstack/grove/issues/159) to hide metadata-only skips alongside unchanged files before selecting recent changes or counting activity. **Settings → Activity and exclusions → Show routine file checks** restores both for the account. Both lists highlight conflict skips with a label and a subtle red background. History retention and sync behavior stay the same.
 
 ## Desktop local file watching
 

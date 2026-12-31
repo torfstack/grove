@@ -336,7 +336,8 @@
       </div>
       <div id="settings-activity-panel" hidden>
         <div class="card">
-          <label><input id="show-unchanged" type="checkbox"> Show skipped files that haven’t changed</label>
+          <label><input id="show-unchanged" type="checkbox" aria-describedby="routine-checks"> Show routine file checks</label>
+          <p id="routine-checks" class="muted">Include skipped files that stayed the same or had only metadata changes.</p>
         </div>
         <h2>Exclusions</h2>
         <div class="card">

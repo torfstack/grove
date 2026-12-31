@@ -68,6 +68,7 @@ export const Call = {
         {time: "2026-01-02T12:00:00Z", direction: "sync", outcome: "skipped", reason: "unchanged", path: "same.txt"},
         {time: "2026-01-02T11:59:00Z", direction: "upload", outcome: "completed", path: "new.txt"},
         {time: "2026-01-02T11:58:00Z", direction: "sync", outcome: "skipped", reason: "metadata", path: "metadata.txt"},
+        {time: "2026-01-02T11:57:00Z", direction: "sync", outcome: "skipped", reason: "conflict", path: "conflict.txt"},
       ];
       case "main.Desktop.Retry":
         view.Service = "active";
@@ -207,23 +208,40 @@ async function checkFolderAction() {
   await home();
 }
 
+function checkConflictHighlight(conflict, other) {
+  const tint = window.getComputedStyle(conflict, "::before");
+  check(tint.backgroundColor !== window.getComputedStyle(other, "::before").backgroundColor,
+    "Conflict row should stand out from other activity");
+  check(parseFloat(tint.top) > 0 && parseFloat(tint.bottom) > 0 && parseFloat(tint.borderRadius) > 0,
+    "Conflict highlight should have rounded corners and clear both dividers");
+}
+
 async function checkRecentChanges() {
   const {visibleActivity} = await import("/cmd/grove-desktop/assets/companion.js");
   const time = new Date(Date.now() - 120000).toISOString();
   const rows = [
     {direction: "sync", outcome: "skipped", reason: "unchanged", path: "same.txt"},
     {direction: "sync", outcome: "skipped", reason: "metadata", path: "metadata.txt"},
+    {direction: "sync", outcome: "skipped", reason: "conflict", path: "conflict.txt"},
     {direction: "upload", outcome: "failed", reason: "permission", path: "report.pdf"},
     {direction: "download", outcome: "completed", path: "images/<photo>.png"},
     {direction: "upload", outcome: "completed", path: "extra.docx"},
   ].map(row => ({...row, time}));
   check(typeof visibleActivity === "function", "Missing activity filtering helper");
   const recent = visibleActivity(rows, false).slice(0, 3);
-  check(recent.length === 3 && recent[0].path === "metadata.txt", "Filter unchanged checks before limiting rows");
+  check(recent.map(row => row.path).join(",") === "conflict.txt,report.pdf,images/<photo>.png",
+    "Filter routine checks before limiting rows");
+  const important = [
+    {outcome: "pending", reason: "metadata"}, {outcome: "interrupted", reason: "metadata"},
+    {outcome: "failed", reason: "metadata"}, {outcome: "skipped", reason: "unknown"},
+  ];
+  check(visibleActivity(important, false).length === important.length, "Hid an unresolved operation or unfamiliar skip");
   activityResponse = () => rows;
   await home();
   const list = el("recent-list");
-  check(list.children.length === 3 && list.firstElementChild.textContent.includes("metadata.txt"), "Recent preview order");
+  check(list.children.length === 3 && list.firstElementChild.textContent.includes("conflict.txt") &&
+    list.querySelector("summary").textContent.includes("Skipped · Conflict"), "Missing conflict reason in preview");
+  checkConflictHighlight(list.firstElementChild, list.lastElementChild);
   check(list.textContent.includes("2 min ago") && list.textContent.includes("<photo>.png") &&
     !list.querySelector("photo"), "Preview uses relative time and literal paths");
   const disclosure = list.querySelector("summary");
@@ -232,13 +250,24 @@ async function checkRecentChanges() {
   poll();
   await settle();
   check(document.activeElement === disclosure && disclosure.parentElement.open, "Preview focus and disclosure on refresh");
-  activityResponse = () => rows.slice(2);
+  check(list.firstElementChild.getBoundingClientRect().bottom === list.children[1].getBoundingClientRect().top,
+    "Expanded conflict details pushed the highlight away from the divider");
+  activityResponse = () => rows.slice(3);
   poll();
   await settle();
   check(!list.contains(disclosure) && document.activeElement === el("recent-view-all"),
     "Focus moved to View all after the preview row was replaced");
   await click("recent-view-all");
   check(!el("activity").hidden, "View all opens Activity");
+  await home();
+
+  activityResponse = () => rows.slice(0, 2);
+  poll();
+  await settle();
+  check(!list.children.length && el("recent-info").textContent.includes("hidden"), "Routine checks in preview");
+  await click("recent-view-all");
+  check(!el("activity-list").children.length && el("activity-info").textContent.includes("Activity and exclusions"),
+    "No guidance for hidden activity");
   await home();
 
   activityResponse = () => [];
@@ -515,22 +544,29 @@ export async function checkDesktop() {
   check(!el("activity").hidden, "Late status reply interrupted navigation");
   check(document.activeElement === el("activity").querySelector("h1"), "Activity heading focus");
   const files = () => Array.from(el("activity-list").querySelectorAll("strong"), item => item.textContent).join(",");
-  check(files() === "new.txt,metadata.txt", "Only unchanged skips should be hidden");
+  check(files() === "new.txt,conflict.txt", "Default activity must retain uploads and conflict skips");
+  checkConflictHighlight(el("activity-list").lastElementChild, el("activity-list").firstElementChild);
   check(el("activity-info").textContent.includes("2 of 2"), "Hidden checks counted");
   await openSettings("settings-activity");
-  check(!el("show-unchanged").checked, "Unchanged checks enabled by default");
+  check(!el("show-unchanged").checked, "Routine checks enabled by default");
   await click("show-unchanged");
   check(view.ShowUnchanged, "Missing saved preference");
+  await home();
+  check(el("recent-list").textContent.includes("metadata.txt") &&
+    el("recent-list").textContent.includes("same.txt"), "Opted-in checks missing from preview");
   await openActivity();
-  check(files() === "same.txt,new.txt,metadata.txt", "Retained unchanged checks missing");
+  check(files() === "same.txt,new.txt,metadata.txt,conflict.txt", "Retained checks missing");
+  check(el("activity-info").textContent.includes("4 of 4"), "Opted-in activity count");
   el("outcome-filter").value = "skipped";
   el("outcome-filter").onchange();
-  check(files() === "same.txt,metadata.txt", "Skipped filter");
+  check(files() === "same.txt,metadata.txt,conflict.txt", "Skipped filter");
+  checkConflictHighlight(el("activity-list").lastElementChild, el("activity-list").children[1]);
   await openSettings("settings-activity");
   check(el("show-unchanged").checked, "Lost saved preference");
   await click("show-unchanged");
   await openActivity();
-  check(files() === "metadata.txt", "Unchanged checks still shown");
+  check(files() === "conflict.txt" && el("activity-info").textContent.includes("1 of 2"),
+    "Skipped filter should keep conflict skips and omit routine checks");
   el("outcome-filter").value = "";
   await openSettings("settings-bandwidth");
   check(el("upload-unlimited").checked && el("download-rate").value === "256", "Bandwidth settings");
