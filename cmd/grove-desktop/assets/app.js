@@ -2,7 +2,7 @@ import { Call } from "/wails/runtime.js";
 import {
   activityReasons, diagnosis, directions, homeStatus, isActive, needsRestore, renderRecent, visibleActivity,
 } from "./companion.js";
-import { settingsAccess, settingsSummary } from "./preferences.js";
+import { observedPreferences, settingsAccess, settingsSummary } from "./preferences.js";
 
 const call = (method, ...args) =>
   Call.ByName("main.Desktop." + method, ...args);
@@ -199,8 +199,9 @@ function renderLocalFolder(view) {
 async function status(preserveSettings = false) {
   const request = ++statusRequest;
   const revisionAtRequest = revision;
-  const view = await call("Status");
+  const observation = await call("Status");
   if (request !== statusRequest || revisionAtRequest !== revision) return;
+  const view = observedPreferences(observation, preferencesView);
   if (preserveSettings && (!el("settings").hidden || !el("account").hidden) &&
     preferencesView?.ConnectionKey === view.ConnectionKey && settingsAccess(view).inspect) {
     preferencesView = view;
@@ -234,7 +235,7 @@ async function status(preserveSettings = false) {
     ["Local destination", view.Destination || "Unavailable"],
     ["Sync direction", modeLabel(view.TwoWay)],
     ["Background service", view.Service || "Unavailable"],
-    ["Start at login preference", view.AtLogin ? "On" : "Off"],
+    ["Start at login preference", view.AtLogin === undefined ? "Unavailable" : view.AtLogin ? "On" : "Off"],
   ];
   el("finish-disconnect").hidden = view.Stage !== "disconnect";
   el("recent-view-all").hidden = !["ready", "service"].includes(view.Stage);
@@ -242,8 +243,9 @@ async function status(preserveSettings = false) {
   el("watch-recover").hidden = !watchRecovery;
   if (watchRecovery) messages.push("The service stopped with local file watching enabled. If watching failed, turn it off and restart the service.");
   if (view.TwoWay && view.IntervalSeconds) rows.push(["Local file watching", view.WatchLocal ? "On" : "Off"]);
-  el("controls").hidden = view.Stage !== "ready" || !active || !view.IntervalSeconds;
   const access = settingsAccess(view);
+  el("controls").hidden = !access.edit;
+  el(access.inspect ? "settings-help-panel" : "sync-details").append(el("diagnostics-tools"));
   const now = el("now");
   now.disabled = restoring || view.Paused || view.Queued || (last?.manual && last.phase === "syncing");
   const recover = profile?.recovery_pending && !el("controls").hidden && !now.disabled && !running;
@@ -317,7 +319,7 @@ async function status(preserveSettings = false) {
 
 const settingsEditors = [
   "seconds", "interval-save", "watch-toggle", "login-toggle", "upload-unlimited", "download-unlimited",
-  "bandwidth-save", "mode-toggle", "choose-folders", "show-unchanged", "ignore-open", "reauthorize", "disconnect", "switch",
+  "bandwidth-save", "mode-toggle", "choose-folders", "show-unchanged", "ignore-open", "reauthorize",
 ];
 
 function updateSettingsAccess(view) {
@@ -330,8 +332,10 @@ function updateSettingsAccess(view) {
   for (const direction of ["upload", "download"]) {
     el(direction + "-rate").disabled = !edit || el(direction + "-unlimited").checked;
   }
+  const canDisconnect = view.Stage === "ready" && Boolean(view.ConnectionKey);
+  el("disconnect").disabled = el("switch").disabled = !canDisconnect;
+  if (!canDisconnect) el("account-confirm").hidden = true;
   if (!edit) {
-    el("account-confirm").hidden = true;
     el("folder-editor").hidden = true;
     el("ignore-editor").hidden = true;
   }
@@ -344,8 +348,15 @@ function renderSettingsSummary(view) {
   details("settings-help-details", [
     ["Background service", view.Service || "Unavailable"],
     ["Last check", formatActivityTime(last?.attempt_finished_at)],
+    ["Last result", lastResult(last)],
     ["Next scheduled check", formatActivityTime(last?.next_attempt_at)],
   ]);
+}
+
+function lastResult(last) {
+  if (!last?.attempt_finished_at) return "Unavailable";
+  if (last.remote_outcome === "failed") return "Drive check failed";
+  return diagnosis(last)?.[0] ?? ({completed: "Completed", busy: "Profile busy"}[last.outcome] || "Unavailable");
 }
 
 function formatActivityTime(value) {
@@ -374,13 +385,15 @@ function loadSettingsValues(view) {
   el("show-unchanged").checked = Boolean(view.ShowUnchanged);
   el("seconds").value = view.IntervalSeconds || "";
   el("watch-settings").hidden = !view.TwoWay;
-  el("watch-toggle").textContent = view.WatchLocal ? "Turn off local file watching" : "Turn on local file watching";
+  el("watch-toggle").textContent = view.WatchLocal === undefined ? "Local file watching unavailable" :
+    view.WatchLocal ? "Turn off local file watching" : "Turn on local file watching";
   el("watch-toggle").onclick = () => change(view.WatchLocal ? "watch-off" : "watch-on");
   for (const direction of ["upload", "download"]) {
     const field = direction === "upload" ? "UploadKiB" : "DownloadKiB";
     setLimit(direction, view.Limits?.[field]);
   }
-  el("login-toggle").textContent = view.AtLogin ? "Turn off start at login" : "Turn on start at login";
+  el("login-toggle").textContent = view.AtLogin === undefined ? "Start at login unavailable" :
+    view.AtLogin ? "Turn off start at login" : "Turn on start at login";
   el("login-toggle").onclick = () => change(view.AtLogin ? "login-off" : "login-on");
   el("current-mode").textContent = modeLabel(view.TwoWay);
   el("mode-help").textContent = view.TwoWay
@@ -399,7 +412,7 @@ el("status-open").onclick = () => action("", async () => {
   else if (!el("check-account").hidden) el("check-account").focus({preventScroll: true});
 });
 el("settings-open").onclick = el("preferences-open").onclick = () => action("Loading settings…", async () => {
-  const view = await call("Status");
+  const view = observedPreferences(await call("Status"), preferencesView);
   if (!settingsAccess(view).inspect || preferencesView?.ConnectionKey !== view.ConnectionKey) {
     await status();
     return;
@@ -468,7 +481,7 @@ el("finish-disconnect").onclick = () => disconnect({}, false);
 el("check-account").onclick = el("account-open").onclick = event => action("Checking Google account…", async () => {
   const fromSettings = event.currentTarget === el("account-open");
   const account = await call("Account");
-  const view = await call("Status");
+  const view = observedPreferences(await call("Status"), preferencesView);
   if (preferencesView?.ConnectionKey !== view.ConnectionKey || !settingsAccess(view).inspect) {
     await status();
     return;
@@ -809,6 +822,7 @@ let recentPending = false;
 function updateActivityConnection(key = "") {
   if (key === activityConnection) return;
   activityConnection = key;
+  el("diagnostics-result").textContent = "";
   activityRequest++;
   activityRows = [];
   el("activity-list").replaceChildren();

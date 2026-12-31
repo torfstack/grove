@@ -309,8 +309,11 @@
       </div>
       <div id="settings-help-panel" hidden>
         <dl id="settings-help-details"></dl>
-        <button id="export-diagnostics">Save diagnostics locally</button>
-        <p class="muted" id="diagnostics-result" role="status">Saves service status, recovery flags and sync counts. No file names or account details. Nothing is sent.</p>
+        <div id="diagnostics-tools">
+          <button id="export-diagnostics">Save diagnostics locally</button>
+          <p class="muted">Saves service status, recovery flags and sync counts. No file names or account details. Nothing is sent.</p>
+          <p id="diagnostics-result" class="muted" role="status"></p>
+        </div>
       </div>
     </section>
   </main>

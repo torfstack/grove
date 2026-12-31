@@ -274,6 +274,60 @@ async function checkSettingsAccess() {
   check(document.activeElement === el("preferences-open"), "Read-only Settings did not regain focus");
 }
 
+async function checkOutagePreferences() {
+  const prior = change;
+  const healthy = structuredClone(view);
+  await openSettings("settings-schedule");
+  el("seconds").value = "317";
+  Object.assign(view, {Stage: "error", Service: "", IntervalSeconds: 0, AtLogin: false,
+    Limits: {UploadKiB: 0, DownloadKiB: 0}});
+  poll();
+  await settle();
+  check(el("interval-save").disabled && !el("settings-schedule-panel").hidden, "Outage edit access and navigation");
+  await click("section-back");
+  check(el("preference-schedule").textContent.includes("5 min · Start at login on"), "Outage lost verified schedule");
+  check(el("preference-bandwidth").textContent.includes("256 KiB/s"), "Outage lost verified bandwidth");
+  await click("settings-schedule");
+  check(el("seconds").value === "300" && el("login-toggle").textContent === "Turn off start at login",
+    "Outage editor did not show verified values");
+  await home();
+  view.ConnectionKey = "unknown-settings";
+  await home();
+  await click("preferences-open");
+  check(el("preference-schedule").textContent.includes("Start at login unavailable"), "Unknown startup shown as Off");
+  check(!el("preference-bandwidth").textContent.includes("Unlimited"), "Unknown bandwidth shown as Unlimited");
+  await click("settings-bandwidth");
+  check(!el("download-unlimited").checked && !el("upload-unlimited").checked, "Unknown limits selected Unlimited");
+  await home();
+  Object.assign(view, healthy);
+  await home();
+  check(change === prior, "Outage inspection called Change");
+}
+
+async function checkDiagnosticsAccess() {
+  const healthy = structuredClone(view);
+  await openSettings("settings-help");
+  await click("export-diagnostics");
+  check(el("settings-help-details").textContent.includes("Last resultCompleted"), "Missing last sync result");
+  await home();
+  view.ConnectionKey = "replacement-diagnostics";
+  await home();
+  await openSettings("settings-help");
+  check(!el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Previous connection diagnostic path visible");
+  await home();
+  for (const stage of ["service", "pending", "error"]) {
+    Object.assign(view, {Stage: stage, ConnectionKey: stage === "error" ? "" : "replacement-diagnostics"});
+    await home();
+    check(el("settings-open").hidden && el("preferences-open").hidden, "Unexpected Settings for " + stage);
+    if (!el("sync-details").open) await click("details-toggle");
+    await click("export-diagnostics");
+    check(el("diagnostics-result").textContent.includes("grove-diagnostics.json"), "Diagnostic export unavailable for " + stage);
+  }
+  await click("details-toggle");
+  Object.assign(view, healthy);
+  await home();
+}
+
 export async function checkDesktop() {
   await settle();
   await checkHomeStatus();
@@ -282,6 +336,8 @@ export async function checkDesktop() {
   view.Sync.last_recorded.next_attempt_at = new Date(now + 180000).toISOString();
   await home();
   check(el("headline").textContent.startsWith("Synced"), "Missing completed attempt");
+  await checkOutagePreferences();
+  await checkDiagnosticsAccess();
   await checkFolderAction();
   await checkRecentChanges();
   checkInViewport("now");
@@ -466,6 +522,18 @@ export async function checkDesktop() {
   check(el("settings-open").hidden && !el("retry").hidden, "Unavailable service");
   checkInViewport("retry");
   await checkSettingsAccess();
+  await click("preferences-open");
+  await click("account-open");
+  check(el("reauthorize").disabled, "Stopped service allowed authorization changes");
+  await click("disconnect");
+  check(!el("account-confirm").hidden && el("account-apply").textContent === "Confirm disconnect",
+    "Stopped service lost confirmed disconnect");
+  await click("account-cancel");
+  await click("switch");
+  check(!el("account-confirm").hidden && el("account-apply").textContent === "Disconnect and continue",
+    "Stopped service lost confirmed account switch");
+  await click("account-cancel");
+  await home();
   view.Sync.owner = "inactive";
   view.Service = "failed";
   view.WatchLocal = true;
