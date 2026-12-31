@@ -94,7 +94,9 @@ Retain the existing one-change-at-a-time contract. An immediate control shows
 pending state until acknowledged. Keep controls in place during preference
 saves. Announce saving immediately. After 300 ms, show a spinner and
 **Saving…** beside Grove. Confirm success with a checkmark and **Saved**
-for 1.6 seconds, including for quick saves. Keep sign-in guidance visible
+for 1.6 seconds, including for quick saves. Fade the entire bubble in and
+out within that time unless reduced motion is enabled. Restart the
+confirmation on each successful save. Keep sign-in guidance visible
 when enabling two-way sync.
 
 Show routine loading in the header and account checks beside the Account

@@ -177,6 +177,26 @@ async function checkHomeStatus() {
   check(!homeStatus(healthy, now).headline.startsWith("Synced"), "invalid attempt");
 }
 
+function checkSavedFade(saved) {
+  const pill = saved.querySelector(".pill");
+  check(pill, "Missing Saved bubble");
+  const animations = pill.getAnimations();
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    check(!animations.length && window.getComputedStyle(pill).opacity === "1", "Saved should skip motion");
+    return;
+  }
+  check(animations.length === 1, "Missing Saved fade");
+  const fade = animations[0];
+  const duration = fade.effect.getTiming().duration;
+  function opacityAt(fraction) {
+    fade.currentTime = duration * fraction;
+    return Number(window.getComputedStyle(pill).opacity);
+  }
+  check(opacityAt(0) === 0 && opacityAt(.05) > 0 && opacityAt(.05) < 1 &&
+    opacityAt(.5) === 1 && opacityAt(.93) < 1 && opacityAt(.93) > 0 &&
+    opacityAt(1) === 0, "Saved should fade in, hold and fade out");
+}
+
 function checkInViewport(id) {
   const {top, bottom} = el(id).getBoundingClientRect();
   check(top >= 0 && bottom > top && bottom <= window.innerHeight, id + " outside initial viewport");
@@ -529,6 +549,7 @@ async function checkThemeChange() {
   check(el("theme-system")?.checked, "Missing default System theme");
   checkInViewport("theme-dark");
   await click("theme-light");
+  const firstConfirmation = el("saved-status").querySelector(".pill");
   const light = background();
   const mark = document.querySelector(".brand img");
   check(mark.currentSrc.endsWith("/pines.svg"), "Light theme logo");
@@ -537,6 +558,9 @@ async function checkThemeChange() {
   await settle();
   check(background() === light, "Native dark mode overrode Light");
   await click("theme-dark");
+  const secondConfirmation = el("saved-status").querySelector(".pill");
+  check(firstConfirmation && secondConfirmation && firstConfirmation !== secondConfirmation,
+    "A second save should restart the confirmation");
   const night = background();
   check(night !== light && mark.currentSrc.endsWith("/pines-dark.svg"), "Dark theme and logo");
   dark = false;
@@ -637,6 +661,7 @@ export async function checkDesktop() {
   const saved = el("saved-status");
   check(saved.textContent.includes("Saved") && !saving.querySelector(".spinner"), "Save confirmation missing");
   checkInViewport("saved-status");
+  checkSavedFade(saved);
   check(view.ShowUnchanged, "Missing saved preference");
   view.OtherConfigured = false;
   await home();

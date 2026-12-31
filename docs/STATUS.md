@@ -2,6 +2,10 @@
 
 ## Linux Companion
 
+[Issue #183](https://github.com/torfstack/grove/issues/183) fades the
+**✓ Saved** bubble in and out within its existing 1.6 seconds. Another
+save restarts the confirmation. Reduced motion keeps it static.
+
 [Issue #181](https://github.com/torfstack/grove/issues/181) lets Home
 expand to the same 800 px content limit as Settings. The banner, header
 and bottom controls extend through the 20 px side padding. Browser tests

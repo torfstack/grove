@@ -31,8 +31,12 @@
       <span id="save-status" role="status" class={{ pill: true, visible: ui.showSaving }}>
         {#if ui.saving}<Spinner /><span class="caption">Saving…</span>{/if}
       </span>
-      <span id="saved-status" role="status" class="pill">
-        {#if ui.saved}<span aria-hidden="true">✓</span><span class="caption">Saved</span>{/if}
+      <span id="saved-status" role="status" style:--saved-duration={ui.savedDuration + "ms"}>
+        {#key ui.savedTimer}
+          {#if ui.savedTimer !== undefined}
+            <span class="pill"><span aria-hidden="true">✓</span><span class="caption">Saved</span></span>
+          {/if}
+        {/key}
       </span>
     </div>
     <nav aria-label="Grove" hidden={!["status", "activity", "settings", "account"].includes(ui.page ?? "")}>

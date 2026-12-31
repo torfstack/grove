@@ -97,6 +97,11 @@ nav { gap: .25rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .spinner { animation: rotate .8s linear infinite; }
+  #saved-status .pill { animation: saved-fade var(--saved-duration) ease-in-out both; }
+}
+@keyframes saved-fade {
+  0%, 100% { opacity: 0; }
+  10%, 83% { opacity: 1; }
 }
 @keyframes rotate { to { transform: rotate(1turn); } }
 .feedback { flex: 1; container-type: inline-size; display: flex; align-items: center; }
