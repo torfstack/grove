@@ -81,7 +81,7 @@ navigation when the service stops. Disable unsafe edits with a reason.
 | Account | Show identity and destination. Keep renewal, add account, switch and confirmed disconnect distinct. |
 | My Drive | Preview folder changes, retained local copies and pending downloads. Review direction separately and renew consent if needed. |
 | Storage and shared files | Show disk reserve, default limits for new shares and per-folder overrides. Never silently change existing shares. |
-| Schedule and startup | Show common intervals plus custom seconds. Apply startup and eligible watching changes individually. Explain when watching triggers a scan. |
+| Schedule and startup | Show common intervals plus custom seconds. Use separate, immediately saved checkboxes for start at login and two-way file watching. Explain when watching triggers a scan. |
 | Bandwidth | Keep separate upload and download limits with explicit Unlimited and a single Save. |
 | Activity and exclusions | Toggle routine checks for unchanged files and metadata-only changes. Preview affected paths before saving ignore rules. |
 | Help and diagnostics | Show service status, last result, next check and local redacted diagnostics. |

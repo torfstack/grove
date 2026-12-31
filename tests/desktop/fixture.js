@@ -1,7 +1,7 @@
 const el = id => document.getElementById(id);
 const view = {
   AccountNumber: 1, OtherConfigured: false, ConnectionKey: "fixture-connection",
-  Stage: "ready", Service: "active", TwoWay: true, AtLogin: true,
+  Stage: "ready", Service: "active", TwoWay: true, AtLogin: true, WatchLocal: false,
   Destination: "/home/test/" + "folder".repeat(36),
   IntervalSeconds: 300, Limits: {UploadKiB: 0, DownloadKiB: 256},
   Sync: {
@@ -83,6 +83,9 @@ export const Call = {
         change = chooseFile;
         if (change.Action === "two-way") view.TwoWay = true;
         if (change.Action === "login-off") view.AtLogin = false;
+        if (change.Action === "login-on") view.AtLogin = true;
+        if (change.Action === "watch-on") view.WatchLocal = true;
+        if (change.Action === "watch-off") view.WatchLocal = false;
         if (change.Action === "show-unchanged") view.ShowUnchanged = true;
         if (change.Action === "hide-unchanged") view.ShowUnchanged = false;
         return;
@@ -380,7 +383,7 @@ async function checkOutagePreferences() {
   check(el("preference-schedule").textContent.includes("5 min · Start at login on"), "Outage lost verified schedule");
   check(el("preference-bandwidth").textContent.includes("256 KiB/s"), "Outage lost verified bandwidth");
   await click("settings-schedule");
-  check(el("seconds").value === "300" && el("login-toggle").textContent === "Turn off start at login",
+  check(el("seconds").value === "300" && el("login-toggle").checked && el("login-toggle").disabled,
     "Outage editor did not show verified values");
   await home();
   check(el("folder-direction").textContent === "Direction unavailable" &&
@@ -390,6 +393,9 @@ async function checkOutagePreferences() {
   await click("preferences-open");
   check(el("preference-drive").textContent === "Direction unavailable", "Wrong account direction");
   check(el("preference-schedule").textContent.includes("Start at login unavailable"), "Unknown startup shown as Off");
+  await click("settings-schedule");
+  check(el("login-toggle").indeterminate && el("login-toggle").disabled, "Unknown login appeared unchecked");
+  await click("section-back");
   check(!el("preference-bandwidth").textContent.includes("Unlimited"), "Unknown bandwidth shown as Unlimited");
   await click("settings-bandwidth");
   check(!el("download-unlimited").checked && !el("upload-unlimited").checked, "Unknown limits selected Unlimited");
@@ -626,20 +632,29 @@ export async function checkDesktop() {
   check(change.Action === "interval" && change.Seconds === 317, "Custom interval seconds");
   await openSettings("settings-schedule");
   check(!el("watch-settings").hidden, "Missing two-way watch settings");
+  const watch = el("watch-toggle");
+  check(watch.type === "checkbox" && !watch.checked && watch.labels.length, "Missing labeled watch checkbox");
+  rejectChange = true;
+  watch.click();
+  check(watch.disabled && el("login-toggle").disabled, "Allowed concurrent schedule edits");
+  await settle();
+  check(!watch.checked && el("error").textContent, "Rejected watch edit lost verified value");
+  rejectChange = false;
+  await openSettings("settings-schedule");
   el("watch-toggle").scrollIntoView({block: "center"});
   const watchTop = el("watch-toggle").getBoundingClientRect().top;
   const scroll = window.scrollY;
   await click("watch-toggle");
-  check(change.Action === "watch-on", "Enable watching");
+  check(change.Action === "watch-on" && watch.checked && view.WatchLocal, "Enable watching");
   check(window.scrollY === scroll && el("watch-toggle").getBoundingClientRect().top === watchTop,
     "Quick save shifted the schedule page");
   await new Promise(resolve => setTimeout(resolve, 350));
   check(!visible() && !saving.textContent, "Quick save left a delayed indicator");
-  view.WatchLocal = true;
   await openSettings("settings-schedule");
-  await click("watch-toggle");
-  check(change.Action === "watch-off", "Disable watching");
-  view.WatchLocal = false;
+  check(watch.checked, "Watch setting did not persist");
+  watch.labels[0].click();
+  await settle();
+  check(change.Action === "watch-off" && !watch.checked && !view.WatchLocal, "Disable watching by label");
   view.TwoWay = false;
   await openSettings("settings-schedule");
   check(el("watch-settings").hidden, "Watching offered for download only");
@@ -1015,15 +1030,18 @@ async function checkSettingsDrafts() {
   poll();
   await settle();
   rejectChange = true;
-  el("login-toggle").click();
+  const login = el("login-toggle");
+  check(login.type === "checkbox" && login.labels.length && login.checked, "Missing labeled login checkbox");
+  login.click();
   await settle();
   check(el("error").textContent.includes("Cannot save") && view.AtLogin &&
-    el("login-toggle").textContent.includes("Turn off"), "Rejected login edit lost verified value");
+    login.checked, "Rejected login edit lost verified value");
   rejectChange = false;
   await click("login-toggle");
   check(!el("settings-schedule-panel").hidden && !view.AtLogin &&
-    el("login-toggle").textContent.includes("Turn on"), "Did not verify login in place");
-  view.AtLogin = true;
+    !login.checked && change.Action === "login-off", "Did not verify login in place");
+  await click("login-toggle");
+  check(view.AtLogin && login.checked && change.Action === "login-on", "Enable login");
   await home();
   view.Sync.profile.conflict_count = 1;
   await home();

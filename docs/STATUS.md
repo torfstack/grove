@@ -2,6 +2,11 @@
 
 ## Linux Companion
 
+[Issue #175](https://github.com/torfstack/grove/issues/175) shows **Watch for
+local file changes** and **Start at login** as checkboxes in Schedule and
+startup. Each saves independently and shows the verified value after a
+failed change. File watching remains limited to two-way sync.
+
 [Issue #173](https://github.com/torfstack/grove/issues/173) keeps Settings
 in place while saving. A live region announces pending saves immediately.
 The header displays **Saving…** after 300 ms. Sign-in guidance and errors
