@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Spinner from "./Spinner.svelte";
   import { ui } from "./ui.svelte";
   import Recent from "./Recent.svelte";
   import { modeLabel } from "./preferences";
@@ -18,7 +19,7 @@
       <button id="restore" hidden>Resume download</button>
       <button id="retry" hidden>Retry setup</button>
       <button id="conflicts-open" hidden>Review conflicts</button>
-      <button id="check-account" hidden>Check account</button>
+      <button id="check-account" aria-busy={ui.checkingAccount} hidden>Check account<Spinner active={ui.checkingAccount} /></button>
       <button id="watch-recover" hidden>Turn off local file watching</button>
       <button id="edit" hidden>Edit setup choices</button>
     </div>

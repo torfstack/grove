@@ -83,9 +83,43 @@ body:has(#status[data-syncing="true"]:not([hidden])) .sync-mark { display: block
   to { transform: translateX(4px); }
 }
 nav { gap: .25rem; }
-#save-status { color: var(--muted); font-size: .85rem; opacity: 0; }
-#save-status:not(:empty) { margin-right: .55rem; }
+.spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  color: var(--accent);
+  vertical-align: -.12em;
+  margin-inline-start: .45em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spinner { animation: rotate .8s linear infinite; }
+}
+@keyframes rotate { to { transform: rotate(1turn); } }
+.feedback { flex: 1; container-type: inline-size; display: flex; align-items: center; }
+.feedback .pill:not(:empty) {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin-left: .55rem;
+  padding: .27rem .6rem;
+  border-radius: 2rem;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: .85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pill .spinner { margin: 0; }
+#save-status { opacity: 0; }
 #save-status.visible { opacity: 1; }
+.announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@container (width < 7rem) {
+  .feedback .caption { position: absolute; clip-path: inset(50%); }
+  .feedback .pill:not(:empty) { margin-left: .25rem; padding: .3rem; }
+}
 #settings button[data-saving] { opacity: 1; }
 nav button { gap: .4rem; padding: .55rem .7rem; font-size: .93rem; font-weight: 550; color: var(--muted); }
 nav svg, #open-folder svg, #controls svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

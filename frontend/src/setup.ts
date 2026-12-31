@@ -165,7 +165,7 @@ const signIn = (chooseFile: boolean) =>
       cancel.onclick = null;
       if (!el("signin").hidden) el("connect").focus();
     }
-  });
+  }, "message");
 export function bindSetup() {
   el("two-way").closest("fieldset")!.onchange = explainAccess;
   el("choose-client").onclick = () => signIn(true);
@@ -226,7 +226,7 @@ export function bindSetup() {
       } finally {
         await status();
       }
-    });
+    }, "message");
   el("edit").onclick = () =>
     action("Loading folders…", async () => {
       const view = await call("Status");

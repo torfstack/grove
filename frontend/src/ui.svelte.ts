@@ -31,6 +31,11 @@ class Companion {
   home = $state.raw<ReturnType<typeof homeStatus>>();
   message = $state("");
   progress = $state("");
+  progressLocation = $state<"header" | "account" | "message">("header");
+  checkingAccount = $derived(this.progressLocation === "account" && !!this.progress);
+  saved = $state(false);
+  private savedTimer?: number;
+
   error = $state("");
   saving = $state(false);
   showSaving = $state(false);
@@ -48,5 +53,16 @@ class Companion {
   activityInfo = $state("");
   busy = false;
   revision = 0;
+
+  clearSaved() {
+    window.clearTimeout(this.savedTimer);
+    this.saved = false;
+  }
+
+  confirmSave() {
+    this.clearSaved();
+    this.saved = true;
+    this.savedTimer = window.setTimeout(() => this.saved = false, 1600);
+  }
 }
 export const ui = new Companion();

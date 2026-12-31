@@ -1,5 +1,6 @@
 import { Events, System } from "/wails/runtime.js";
 import { el } from "./dom";
+import { ui } from "./ui.svelte";
 
 const themeKey = "grove.theme";
 const darkScheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -35,9 +36,11 @@ export function bindTheme() {
   el("appearance").onchange = (event) => {
     theme = (event.target as HTMLInputElement).value;
     applyTheme();
+    ui.clearSaved();
     try {
       window.localStorage.setItem(themeKey, theme);
       el("theme-notice").textContent = "";
+      ui.confirmSave();
     } catch {
       el("theme-notice").textContent = "Couldn’t save the theme. It will apply until you close this window.";
     }
