@@ -75,10 +75,14 @@ available. During a planned transfer, pending counts include the current
 file. A file added after scanning may appear on the next check. When a
 problem needs attention, use the action below the status summary.
 
-Activity hides skipped files that haven’t changed by default. In
-**Settings → Activity and exclusions**,
-select **Show skipped files that haven’t changed** to include them for this account.
-This also applies to the **Skipped** filter. Other skipped entries remain visible.
+**Recent changes** and **Activity** hide skipped checks for unchanged files
+and metadata-only changes by default. Choose **Settings → Activity and
+exclusions → Show routine file checks** to include them for this account,
+including in the activity counts and the **Skipped** filter.
+
+Grove highlights conflicts in both lists. **Skipped · Conflict** means Grove
+skipped that operation to protect conflicting versions. Check the main status
+to see which conflicts still need review.
 
 Grove stores up to 160 operations and 40 recent unchanged-file checks in
 the desktop profile’s private `activity.json`. Recording starts with the

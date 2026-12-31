@@ -12,6 +12,7 @@
   --sky: light-dark(#e3f3ec, #1d3831);
   --warn: light-dark(#804208, #ffd399);
   --warn-bg: light-dark(#fff3dc, #402e1e);
+  --conflict-bg: light-dark(#fff0ee, #402b2b);
   accent-color: var(--accent);
 }
 * { box-sizing: border-box; }
@@ -44,7 +45,19 @@ input[type="number"] { width: 7rem; font: inherit; padding: .4rem; }
 #conflict-list button { display: block; width: 100%; text-align: left; margin: .55rem 0; }
 #activity select { font: inherit; color: inherit; background: var(--surface); padding: .4rem; border: 1px solid var(--line); border-radius: 7px; }
 #activity-list { padding: 0; }
-#activity-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: .85rem 0; gap: .3rem .6rem; font-size: .9rem; }
+li[data-reason="conflict"] {
+  position: relative;
+  isolation: isolate;
+}
+li[data-reason="conflict"]::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0;
+  z-index: -1;
+  border-radius: 9px;
+  background: var(--conflict-bg);
+}
+#activity-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: .85rem .5rem; gap: .3rem .6rem; font-size: .9rem; }
 #activity-list strong, #activity-list span:last-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
 #activity-list strong { font-size: 1rem; }
 #activity-list time { color: var(--muted); }
@@ -228,7 +241,8 @@ body:has(#status:not([hidden])) header { border: 0; }
   cursor: pointer;
 }
 #recent-list summary::-webkit-details-marker { display: none; }
-#recent-list summary:hover { background: var(--tint); }
+#recent-list li:not([data-reason="conflict"]) summary:hover { background: var(--tint); }
+#recent-list [data-reason="conflict"]:hover::before { background: light-dark(#ffe4e0, #523332); }
 #recent-list summary::after {
   content: "";
   width: .34rem;
@@ -242,6 +256,7 @@ body:has(#status:not([hidden])) header { border: 0; }
 .recent-file { display: grid; gap: .25rem; min-width: 0; font-size: .86rem; }
 .recent-file strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .94rem; font-weight: 650; }
 .recent-file span, #recent-list time { color: var(--muted); font-size: .82rem; }
+[data-reason="conflict"] .recent-file span,
 .recent-file [data-outcome="failed"], .recent-file [data-outcome="interrupted"] { color: light-dark(#a32a25, #ffaeaa); }
 .recent-icon {
   display: grid;

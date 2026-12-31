@@ -38,7 +38,7 @@ export function settingsSummary(view) {
     {id: "drive", label: "My Drive", value: view.TwoWay ? "Two-way sync" : modeLabel(view.TwoWay)},
     {id: "schedule", label: "Schedule and startup", value: intervalLabel(view.IntervalSeconds) + " · " + login},
     {id: "bandwidth", label: "Bandwidth", value: "↓ " + limitLabel(view.Limits?.DownloadKiB) + " · ↑ " + limitLabel(view.Limits?.UploadKiB)},
-    {id: "activity", label: "Activity and exclusions", value: view.ShowUnchanged ? "Showing unchanged checks" : "Hiding unchanged checks"},
+    {id: "activity", label: "Activity and exclusions", value: view.ShowUnchanged ? "Showing routine file checks" : "Hiding routine file checks"},
     {id: "help", label: "Help and diagnostics", value: settingsAccess(view).edit ? "Service active" : "Service unavailable"},
   ];
 }

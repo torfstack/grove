@@ -1024,7 +1024,7 @@ async function refreshRecent(revisionAtRequest, connectionKey) {
     const visible = visibleActivity(rows ?? [], el("show-unchanged").checked).slice(0, 3);
     renderRecent(el("recent-list"), visible, Date.now(), el("recent-view-all"));
     recentMessage(visible.length ? "" : rows?.length
-      ? "Only unchanged files were checked." : "No recorded file activity yet.");
+      ? "Routine file checks are hidden." : "No recorded file activity yet.");
   } catch {
     if (current()) recentMessage("Could not refresh recent changes.");
   } finally {
@@ -1039,13 +1039,14 @@ function renderActivity() {
   const matches = visible.filter(row =>
     (!outcome || row.outcome === outcome) && (!direction || row.direction === direction));
   el("activity-info").textContent = !activityRows.length ? "No recorded file activity yet."
-    : !visible.length ? "Only unchanged files were checked. Show them in Settings → Activity and exclusions."
+    : !visible.length ? "Routine file checks are hidden. Show them in Settings → Activity and exclusions."
     : !matches.length ? "No matching activity."
     : "Showing " + matches.length + " of " + visible.length + " recent entries, newest first.";
   const list = el("activity-list");
   list.replaceChildren();
   for (const row of matches) {
     const item = document.createElement("li");
+    if (row.reason) item.dataset.reason = row.reason;
     const file = document.createElement("strong");
     file.textContent = row.path;
     const when = document.createElement("time");

@@ -94,13 +94,15 @@ export const activityReasons = {
 };
 export const directions = {upload: "Upload", download: "Download", sync: "Sync", move: "Local move", trash: "Drive trash", recovery: "Recovery"};
 
-export function visibleActivity(rows, showUnchanged) {
-  return showUnchanged ? rows : rows.filter(row => row.outcome !== "skipped" || row.reason !== "unchanged");
+export function visibleActivity(rows, showRoutineChecks) {
+  return showRoutineChecks ? rows : rows.filter(row =>
+    row.outcome !== "skipped" || !["unchanged", "metadata"].includes(row.reason));
 }
 
 const completedTransfers = {upload: "Uploaded", download: "Downloaded", move: "Moved locally", trash: "Moved to Drive Trash"};
 
 function activityText(row) {
+  if (row.outcome === "skipped" && row.reason === "conflict") return "Skipped · Conflict";
   return (row.outcome === "completed" && completedTransfers[row.direction]) ||
     directions[row.direction] + " · " + row.outcome;
 }
@@ -112,6 +114,7 @@ function relativeActivityTime(time, nowMs) {
 
 function recentItem(row) {
   const item = document.createElement("li");
+  if (row.reason) item.dataset.reason = row.reason;
   const detail = document.createElement("details");
   const summary = document.createElement("summary");
   const icon = document.createElement("span");
