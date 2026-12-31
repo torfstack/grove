@@ -50,5 +50,22 @@ wait_for interval 30s
 test ! -e local/excluded
 resolved
 test "$(cat local/chosen/added)" = upload
+kill -TERM "$(pgrep -u 1000 -x grove-desktop)"
+wait_for gone
+as_user grove-desktop &
+reset_complete() {
+    python3 -c 'import json; d=json.load(open(".config/grove/desktop/setup.json")); assert d["Version"]==0 and d["Generation"] and not d["Disconnecting"]'
+}
+wait_for reset_complete
+test ! -e .config/grove/desktop/token.json
+test ! -e .config/grove/daemons/desktop.json
+test ! -e .config/systemd/user/groved@desktop.service
+test ! -e .local/state/grove/profiles/desktop/activity.json
+test ! -e .local/state/grove/profiles/desktop/daemon-status.json
+python3 -c 'import json; assert not json.load(open(".local/state/grove/destinations/registry.json"))["entries"]'
+test -s client.json
+resolved
+test "$(cat local/chosen/added)" = upload
+echo GROVE_PACKAGE_RESET
 echo GROVE_PACKAGE_PASS
 systemctl --no-block poweroff

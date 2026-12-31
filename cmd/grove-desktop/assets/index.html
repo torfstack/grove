@@ -101,6 +101,7 @@
       <div class="notice" id="attention" hidden>
         <div class="row" id="attention-actions">
           <button id="finish-disconnect" hidden>Finish disconnecting</button>
+          <button id="finish-reset" hidden>Finish reset</button>
           <button id="restore" hidden>Resume download</button>
           <button id="retry" hidden>Retry setup</button>
           <button id="conflicts-open" hidden>Review conflicts</button>
@@ -161,6 +162,21 @@
         <button id="account-cancel">Cancel</button>
         <button id="account-apply" class="primary">Confirm disconnect</button>
       </div>
+      <div id="reset-section">
+        <h2>Start over</h2>
+        <p>Clear this connection’s settings and history. Keep your local files and everything in Google Drive.</p>
+        <button id="reset-open">Reset Grove…</button>
+      </div>
+      <dialog id="reset-review" aria-labelledby="reset-title" aria-describedby="reset-impact">
+        <h2 id="reset-title">Reset Grove for this account?</h2>
+        <dl id="reset-details"></dl>
+        <p id="reset-impact">Grove will stop sync, turn off start at login and remove this connection’s saved sign-in, settings and sync history. The app theme will return to System.</p>
+        <p><strong>Your local and Drive files stay in place.</strong> Unsynced edits will stay local. You can reuse this folder after moving its contents somewhere safe.</p>
+        <div class="row">
+          <button id="reset-cancel" autofocus>Cancel</button>
+          <button id="reset-apply">Reset Grove</button>
+        </div>
+      </dialog>
     </section>
     <section id="activity" hidden>
       <h1 tabindex="-1">Recent activity</h1>

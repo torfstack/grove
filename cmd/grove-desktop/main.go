@@ -99,7 +99,12 @@ func (d *Desktop) Status(ctx context.Context) desktop.Status {
 
 func (d *Desktop) Account(ctx context.Context) (desktop.Account, error) { return d.setup.Account(ctx) }
 func (d *Desktop) Disconnect(ctx context.Context, reviewed desktop.Account, confirmed bool) error {
-	err := d.setup.Disconnect(ctx, reviewed, confirmed)
+	return d.afterDetach(d.setup.Disconnect(ctx, reviewed, confirmed))
+}
+func (d *Desktop) Reset(ctx context.Context, reviewed desktop.Account, confirmed bool) error {
+	return d.afterDetach(d.setup.Reset(ctx, reviewed, confirmed))
+}
+func (d *Desktop) afterDetach(err error) error {
 	if profile, readErr := d.setup.TrayProfile(); readErr == nil && profile == "" {
 		d.session.stopTray()
 	}

@@ -87,6 +87,23 @@ h2 + .card, h2 + dl { margin-top: 0; }
 #settings button { margin-block: .2rem; }
 label { margin-block: .25rem; }
 #settings label, #activity label { flex-wrap: wrap; }
+#reset-section { border-top: 1px solid var(--line); margin-top: 1.4rem; }
+#reset-open { color: light-dark(#a32a25, #ffaeaa); }
+#reset-review {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1.25rem;
+  width: min(28rem, 100% - 2rem);
+  max-height: calc(100% - 2rem);
+}
+#reset-review::backdrop { background: rgb(10 25 16 / 48%); }
+#reset-title { margin-top: 0; font-size: 1.25rem; }
+#reset-review dl { background: var(--canvas); padding: .75rem; }
+#reset-review .row { justify-content: flex-end; }
+#reset-apply { color: white; background: #a32a25; border-color: transparent; font-weight: 600; }
+#reset-apply:hover { background: #86201d; }
 #signin label { display: flex; }
 .block { display: block; }
 input[type=number], textarea { color: inherit; background: var(--surface); border: 1px solid var(--muted); border-radius: 6px; }

@@ -201,6 +201,7 @@ async function status(preserveSettings = false) {
   const observation = await call("Status");
   if (request !== statusRequest || revisionAtRequest !== revision) return;
   const view = observedPreferences(observation, preferencesView);
+  if (view.Stage !== "ready" || view.ConnectionKey !== preferencesView?.ConnectionKey) el("reset-review").close();
   if (preserveSettings && (!el("settings").hidden || !el("account").hidden) &&
     preferencesView?.ConnectionKey === view.ConnectionKey && settingsAccess(view).inspect) {
     if (!sameSettings(preferencesView, view)) loadSettingsValues(view);
@@ -238,6 +239,8 @@ async function status(preserveSettings = false) {
     ["Start at login preference", view.AtLogin === undefined ? "Unavailable" : view.AtLogin ? "On" : "Off"],
   ];
   el("finish-disconnect").hidden = view.Stage !== "disconnect";
+  el("finish-reset").hidden = view.Stage !== "reset";
+  el("finish-reset").onclick = () => resetGrove({ConnectionKey: view.ResetKey});
   el("recent-view-all").hidden = !["ready", "service"].includes(view.Stage);
   const watchRecovery = view.Stage === "ready" && view.WatchLocal && ["inactive", "failed"].includes(view.Service);
   el("watch-recover").hidden = !watchRecovery;
@@ -309,7 +312,7 @@ async function status(preserveSettings = false) {
   const message = messages.filter(Boolean).join(" ");
   if (el("status-message").textContent !== message) el("status-message").textContent = message;
   el("edit").hidden = !view.CanEdit;
-  el("retry").hidden = view.Stage === "disconnect" || view.Stage === "error" || (view.Stage === "ready" && active);
+  el("retry").hidden = ["disconnect", "reset", "error"].includes(view.Stage) || (view.Stage === "ready" && active);
   el("retry").textContent = view.Stage === "ready" ? "Retry service setup" : "Retry setup";
   el("attention").hidden = !message && !el("attention-actions").querySelector("button:not([hidden])");
   if (restoreFocus && !now.closest("[hidden]")) now.focus({preventScroll: !recover});
@@ -339,7 +342,7 @@ function updateSettingsAccess(view) {
     el(direction + "-rate").disabled = !edit || el(direction + "-unlimited").checked;
   }
   const canDisconnect = view.Stage === "ready" && Boolean(view.ConnectionKey);
-  el("disconnect").disabled = el("switch").disabled = !canDisconnect;
+  el("reset-open").disabled = el("disconnect").disabled = el("switch").disabled = !canDisconnect;
   if (!canDisconnect) el("account-confirm").hidden = true;
   if (!edit) {
     el("folder-editor").hidden = true;
@@ -531,12 +534,52 @@ function disconnect(account, switching) {
   });
 }
 
+function resetGrove(account) {
+  return action("Resetting Grove…", async () => {
+    try {
+      await call("Reset", account, true);
+    } catch (error) {
+      await status();
+      throw error;
+    }
+    resetSetup();
+    el("theme-system").checked = true;
+    theme = "system";
+    applyTheme();
+    let saved = true;
+    try {
+      window.localStorage.removeItem(themeKey);
+    } catch {
+      saved = false;
+    }
+    await status();
+    if (!saved) el("error").textContent = "Grove reset, but the saved theme couldn’t be cleared.";
+  });
+}
+
+function reviewReset(account) {
+  const dialog = el("reset-review");
+  el("account-confirm").hidden = true;
+  details("reset-details", [
+    ["Account", account.Email || "Email unavailable. Verify the folder below."],
+    ["Local folder", account.Destination],
+  ]);
+  el("reset-cancel").onclick = () => dialog.close();
+  el("reset-apply").onclick = () => {
+    if (!dialog.open) return;
+    dialog.close();
+    return resetGrove(account);
+  };
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
 el("finish-disconnect").onclick = () => disconnect({}, false);
 el("check-account").onclick = el("account-open").onclick = event => action("Checking Google account…", async () => {
   const fromSettings = event.currentTarget === el("account-open");
   const account = await call("Account");
   const view = observedPreferences(await call("Status"), preferencesView);
-  if (preferencesView?.ConnectionKey !== view.ConnectionKey || !settingsAccess(view).inspect) {
+  if (preferencesView?.ConnectionKey !== view.ConnectionKey || account.ConnectionKey !== view.ConnectionKey || !settingsAccess(view).inspect) {
     await status();
     return;
   }
@@ -563,6 +606,7 @@ el("check-account").onclick = el("account-open").onclick = event => action("Chec
     el("account-cancel").focus();
   };
   el("disconnect").onclick = () => ask(false);
+  el("reset-open").onclick = () => reviewReset(account);
   el("switch").onclick = () => ask(true);
   el("account-cancel").onclick = () => {
     confirm.hidden = true;
