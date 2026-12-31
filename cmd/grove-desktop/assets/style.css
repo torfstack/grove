@@ -229,7 +229,7 @@ body:has(#status:not([hidden])) header { border: 0; }
 #recent-view-all { background: transparent; border-color: transparent; color: var(--accent); font-size: .86rem; font-weight: 650; }
 #recent-info { margin: .25rem 0 .5rem; font-size: .88rem; }
 #recent-list { margin: 0; padding: 0; }
-#recent-list li { display: block; padding: 0; }
+#recent-list li { display: flow-root; padding: 0; }
 #recent-list li:first-child { border-top: 0; }
 #recent-list summary {
   display: grid;

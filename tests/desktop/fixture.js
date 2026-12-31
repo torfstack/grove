@@ -250,6 +250,8 @@ async function checkRecentChanges() {
   poll();
   await settle();
   check(document.activeElement === disclosure && disclosure.parentElement.open, "Preview focus and disclosure on refresh");
+  check(list.firstElementChild.getBoundingClientRect().bottom === list.children[1].getBoundingClientRect().top,
+    "Expanded conflict details pushed the highlight away from the divider");
   activityResponse = () => rows.slice(3);
   poll();
   await settle();
