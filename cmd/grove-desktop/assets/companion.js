@@ -75,3 +75,84 @@ export function homeStatus(view, nowMs) {
     : "Next check in " + relativeDuration(next - nowMs, Math.ceil);
   return state(headline, "healthy", summary);
 }
+
+export const activityReasons = {
+  checksum: "Downloaded size or checksum did not match Drive",
+  unchanged: "File unchanged",
+  metadata: "Only metadata changed",
+  conflict: "Conflicting versions need review",
+  "remote-changed": "The Drive version changed",
+  missing: "Drive could not find this item",
+  rejected: "Drive rejected the change",
+  permission: "Permission denied",
+  timeout: "The operation timed out",
+  unverified: "Grove could not verify the result. Check sync status before retrying.",
+  recovery: "Recovery needs attention",
+  interrupted: "No final result was recorded",
+};
+export const directions = {upload: "Upload", download: "Download", sync: "Sync", move: "Local move", trash: "Drive trash", recovery: "Recovery"};
+
+export function visibleActivity(rows, showUnchanged) {
+  return showUnchanged ? rows : rows.filter(row => row.outcome !== "skipped" || row.reason !== "unchanged");
+}
+
+const completedTransfers = {upload: "Uploaded", download: "Downloaded", move: "Moved locally", trash: "Moved to Drive Trash"};
+
+function activityText(row) {
+  return (row.outcome === "completed" && completedTransfers[row.direction]) ||
+    directions[row.direction] + " · " + row.outcome;
+}
+
+function relativeActivityTime(time, nowMs) {
+  const elapsed = nowMs - Date.parse(time);
+  return elapsed < 60000 ? "Just now" : relativeDuration(elapsed, Math.floor) + " ago";
+}
+
+function recentItem(row) {
+  const item = document.createElement("li");
+  const detail = document.createElement("details");
+  const summary = document.createElement("summary");
+  const icon = document.createElement("span");
+  const label = document.createElement("span");
+  const file = document.createElement("strong");
+  const result = document.createElement("span");
+  const when = document.createElement("time");
+  const name = row.path.split("/").at(-1);
+  const extension = name.match(/\.([a-z0-9]{1,4})$/i)?.[1]?.toUpperCase();
+  icon.className = "recent-icon";
+  icon.dataset.type = extension ?? "";
+  icon.textContent = extension ?? "FILE";
+  icon.setAttribute("aria-hidden", "true");
+  file.textContent = name;
+  file.title = row.path;
+  result.textContent = activityText(row);
+  result.dataset.outcome = row.outcome;
+  label.className = "recent-file";
+  label.append(file, result);
+  when.dateTime = row.time;
+  when.title = new Date(row.time).toLocaleString();
+  summary.append(icon, label, when);
+  const description = document.createElement("p");
+  description.textContent = [row.path, activityReasons[row.reason], when.title].filter(Boolean).join(" · ");
+  detail.append(summary, description);
+  item.append(detail);
+  return item;
+}
+
+export function renderRecent(list, rows, nowMs) {
+  const retained = Array.from(list.children);
+  const focused = document.activeElement;
+  const hadFocus = list.contains(focused);
+  rows.forEach((row, index) => {
+    const key = JSON.stringify([row.time, row.path, row.direction, row.outcome, row.reason]);
+    const oldIndex = retained.findIndex(item => item.dataset.activity === key);
+    const item = oldIndex < 0 ? recentItem(row) : retained.splice(oldIndex, 1)[0];
+    item.dataset.activity = key;
+    const time = item.querySelector("time");
+    const relative = relativeActivityTime(row.time, nowMs);
+    if (time.textContent !== relative) time.textContent = relative;
+    if (list.children[index] !== item) list.insertBefore(item, list.children[index] ?? null);
+  });
+  for (const item of retained) item.remove();
+  if (hadFocus && list.contains(focused) && document.activeElement !== focused) focused.focus({preventScroll: true});
+}

@@ -33,3 +33,11 @@ func (s *Setup) OpenFolder(ctx context.Context, key string, open func(context.Co
 	}
 	return open(ctx, destination)
 }
+
+func (s *Setup) ActivityForConnection(key string) ([]syncengine.Activity, error) {
+	saved, err := s.savedRecord()
+	if err != nil || key == "" || !saved.Prepared || saved.Disconnecting || connectionKey(saved) != key {
+		return nil, errors.New("desktop profile unavailable")
+	}
+	return syncengine.RecentActivity(saved.ProfileDir)
+}

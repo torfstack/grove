@@ -113,3 +113,33 @@ func TestOtherConfigured(t *testing.T) {
 		})
 	}
 }
+
+func TestActivityForConnection(t *testing.T) {
+	f := connected(t)
+	saved := f.saved
+	key := connectionKey(saved)
+	if _, err := f.ActivityForConnection(key); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"blank", "disconnected", "replaced"} {
+		t.Run(name, func(t *testing.T) {
+			current := saved
+			request := key
+			switch name {
+			case "blank":
+				request = ""
+			case "disconnected":
+				current.Complete = false
+				current.Disconnecting = true
+			case "replaced":
+				current.Generation += "-replacement"
+			}
+			if err := privatefs.WriteJSON(f.recordPath(), current); err != nil {
+				t.Fatal(err)
+			}
+			if rows, err := f.ActivityForConnection(request); err == nil || len(rows) != 0 {
+				t.Fatal("returned activity for an invalid connection")
+			}
+		})
+	}
+}

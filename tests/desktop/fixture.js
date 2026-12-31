@@ -29,6 +29,12 @@ let otherAccountRequests = 0;
 let signIn;
 let pendingSignIn = false;
 let delayed;
+let activityResponse = preview ? () => [
+  {direction: "upload", path: "Proposal.pdf"},
+  {direction: "download", path: "Budget.ods"},
+  {direction: "download", path: "Coast.jpg"},
+].map((row, i) => ({...row, outcome: "completed", time: new Date(Date.now() - (i + 2) * 60000).toISOString()})) : undefined;
+const activityRequests = [];
 let poll;
 window.setInterval = callback => { poll = callback; };
 export const Call = {
@@ -46,7 +52,9 @@ export const Call = {
       case "main.Desktop.OpenFolder": openRequests.push(request); return;
       case "main.Desktop.OpenOtherAccount": otherAccountRequests++; return;
       case "main.Desktop.ExportDiagnostics": return "/private/grove-diagnostics.json";
-      case "main.Desktop.Activity": return [
+      case "main.Desktop.Activity":
+        activityRequests.push(request);
+        return activityResponse ? activityResponse() : [
         {time: "2026-01-02T12:00:00Z", direction: "sync", outcome: "skipped", reason: "unchanged", path: "same.txt"},
         {time: "2026-01-02T11:59:00Z", direction: "upload", outcome: "completed", path: "new.txt"},
         {time: "2026-01-02T11:58:00Z", direction: "sync", outcome: "skipped", reason: "metadata", path: "metadata.txt"},
@@ -135,6 +143,80 @@ async function checkFolderAction() {
   await click("status-open");
 }
 
+async function checkRecentChanges() {
+  const {visibleActivity} = await import("/cmd/grove-desktop/assets/companion.js");
+  const time = new Date(Date.now() - 120000).toISOString();
+  const rows = [
+    {direction: "sync", outcome: "skipped", reason: "unchanged", path: "same.txt"},
+    {direction: "sync", outcome: "skipped", reason: "metadata", path: "metadata.txt"},
+    {direction: "upload", outcome: "failed", reason: "permission", path: "report.pdf"},
+    {direction: "download", outcome: "completed", path: "images/<photo>.png"},
+    {direction: "upload", outcome: "completed", path: "extra.docx"},
+  ].map(row => ({...row, time}));
+  check(typeof visibleActivity === "function", "Missing activity filtering helper");
+  const recent = visibleActivity(rows, false).slice(0, 3);
+  check(recent.length === 3 && recent[0].path === "metadata.txt", "Filter unchanged checks before limiting rows");
+  activityResponse = () => rows;
+  await click("status-open");
+  const list = el("recent-list");
+  check(list.children.length === 3 && list.firstElementChild.textContent.includes("metadata.txt"), "Recent preview order");
+  check(list.textContent.includes("2 min ago") && list.textContent.includes("<photo>.png") &&
+    !list.querySelector("photo"), "Preview uses relative time and literal paths");
+  const disclosure = list.querySelector("summary");
+  disclosure.focus();
+  disclosure.click();
+  poll();
+  await settle();
+  check(document.activeElement === disclosure && disclosure.parentElement.open, "Preview focus and disclosure on refresh");
+  await click("recent-view-all");
+  check(!el("activity").hidden, "View all opens Activity");
+  await click("status-open");
+
+  activityResponse = () => [];
+  poll();
+  await settle();
+  const empty = el("recent-info").textContent;
+  check(empty.includes("No recorded"), "Empty preview");
+  activityResponse = () => Promise.reject(new Error("offline"));
+  const headline = el("headline").textContent;
+  poll();
+  await settle();
+  check(el("recent-info").textContent.includes("Could not") && el("headline").textContent === headline, "Activity rejection");
+
+  let release;
+  activityResponse = () => new Promise(resolve => { release = resolve; });
+  poll();
+  await settle();
+  const pendingRequests = activityRequests.length;
+  poll();
+  await settle();
+  check(activityRequests.length === pendingRequests, "Only one in-flight preview");
+  await click("settings-open");
+  const focusedControl = el("seconds");
+  focusedControl.focus();
+  release(rows);
+  await settle();
+  check(document.activeElement === focusedControl, "Delayed preview preserved Settings focus");
+
+  await click("status-open");
+  const previousKey = view.ConnectionKey;
+  view.ConnectionKey = "replacement";
+  poll();
+  await settle();
+  activityResponse = () => rows;
+  release([{time, direction: "download", outcome: "completed", path: "old-account.pdf"}]);
+  await settle();
+  check(!document.body.textContent.includes("old-account.pdf"), "Discard preview from replaced connection");
+  poll();
+  await settle();
+  check(activityRequests.at(-1) === "replacement" && list.children.length === 3, "Use displayed connection for preview");
+  await click("recent-view-all");
+  check(activityRequests.at(-1) === "replacement", "Use displayed connection for full Activity");
+  view.ConnectionKey = previousKey;
+  activityResponse = undefined;
+  await click("status-open");
+}
+
 export async function checkDesktop() {
   await settle();
   await checkHomeStatus();
@@ -144,6 +226,7 @@ export async function checkDesktop() {
   await click("status-open");
   check(el("headline").textContent.startsWith("Synced"), "Missing completed attempt");
   await checkFolderAction();
+  await checkRecentChanges();
   checkInViewport("now");
   check(el("status").dataset.tone === "healthy", "Healthy landscape");
   check(!el("sync-details").open, "Details expanded by default");

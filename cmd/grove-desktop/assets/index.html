@@ -136,6 +136,14 @@
         <button id="now" class="primary">Sync now</button>
         <button id="pause">Pause sync</button>
       </div>
+      <section id="recent-changes" aria-labelledby="recent-heading" hidden>
+        <div class="recent-header">
+          <h2 id="recent-heading">Recent changes</h2>
+          <button id="recent-view-all">View all</button>
+        </div>
+        <p id="recent-info" class="muted" role="status" hidden></p>
+        <ol id="recent-list"></ol>
+      </section>
       <details id="sync-details">
         <summary id="details-toggle">Sync details</summary>
         <div id="transfers" hidden>

@@ -117,7 +117,9 @@ func (d *Desktop) Conflicts(ctx context.Context) ([]desktop.ConflictReview, erro
 	return d.setup.Conflicts(ctx)
 }
 
-func (d *Desktop) Activity() ([]syncengine.Activity, error) { return d.setup.Activity() }
+func (d *Desktop) Activity(key string) ([]syncengine.Activity, error) {
+	return d.setup.ActivityForConnection(key)
+}
 
 func (d *Desktop) OpenFolder(ctx context.Context, key string) error {
 	var cmd *exec.Cmd

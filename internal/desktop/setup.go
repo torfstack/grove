@@ -444,14 +444,6 @@ func (s *Setup) canEdit(saved record) bool {
 	return errors.Is(err, os.ErrNotExist)
 }
 
-func (s *Setup) Activity() ([]syncengine.Activity, error) {
-	saved, err := s.readRecord()
-	if err != nil || !saved.Prepared || saved.Disconnecting {
-		return nil, errors.New("desktop profile unavailable")
-	}
-	return syncengine.RecentActivity(saved.ProfileDir)
-}
-
 func connectionKey(saved record) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(saved.ProfileDir+"\x00"+saved.Generation+"\x00"+saved.Request.Destination+"\x00"+saved.Request.RootID)))
 }

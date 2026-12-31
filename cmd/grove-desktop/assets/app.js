@@ -1,5 +1,7 @@
 import { Call } from "/wails/runtime.js";
-import { diagnosis, homeStatus, isActive, needsRestore } from "./companion.js";
+import {
+  activityReasons, diagnosis, directions, homeStatus, isActive, needsRestore, renderRecent, visibleActivity,
+} from "./companion.js";
 
 const call = (method, ...args) =>
   Call.ByName("main.Desktop." + method, ...args);
@@ -20,10 +22,12 @@ let fresh = false;
 let needsRoot = false;
 let busy = false;
 let revision = 0;
+let statusRequest = 0;
 
 const nav = document.querySelector("nav");
 function show(page) {
   if (!el(page).hidden) return;
+  revision++;
   for (const section of document.querySelectorAll("main > section")) {
     section.hidden = section.id !== page;
   }
@@ -186,9 +190,11 @@ function renderLocalFolder(view) {
 }
 
 async function status() {
-  const request = ++revision;
+  const request = ++statusRequest;
+  const revisionAtRequest = revision;
   const view = await call("Status");
-  if (request !== revision) return;
+  if (request !== statusRequest || revisionAtRequest !== revision) return;
+  updateActivityConnection(view.ConnectionKey);
   el("show-unchanged").checked = Boolean(view.ShowUnchanged);
   renderAccountIdentity(view);
   renderLocalFolder(view);
@@ -289,6 +295,7 @@ async function status() {
   el("status").dataset.tone = tone;
   el("status").dataset.syncing = String(running && view.Stage === "ready");
   show("status");
+  if (activityConnection) void refreshRecent(revision, activityConnection);
 }
 
 el("status-open").onclick = () => action("", status);
@@ -296,6 +303,7 @@ el("settings-open").onclick = () => {
   if (!el("settings").hidden) return;
   return action("Loading settings…", async () => {
     const view = await call("Status");
+    updateActivityConnection(view.ConnectionKey);
     renderAccountIdentity(view);
     if (view.Stage !== "ready" || view.Service !== "active" || view.Sync.owner !== "active" || !view.IntervalSeconds) {
       await status();
@@ -329,9 +337,7 @@ function resetSetup() {
   root = current = destination = "";
   selected.clear();
   needsRoot = fresh = false;
-  activityRequest++;
-  activityRows = [];
-  el("activity-list").replaceChildren();
+  updateActivityConnection("");
   el("ignore-rules").value = "";
   el("ignore-rules").oninput();
   el("account-details").replaceChildren();
@@ -687,29 +693,52 @@ function confirmResolution(review, candidate, label, choice) {
   el("resolution-cancel").focus();
 }
 
-const activityReasons = {
-  checksum: "Downloaded size or checksum did not match Drive",
-  unchanged: "File unchanged",
-  metadata: "Only metadata changed",
-  conflict: "Conflicting versions need review",
-  "remote-changed": "The Drive version changed",
-  missing: "Drive could not find this item",
-  rejected: "Drive rejected the change",
-  permission: "Permission denied",
-  timeout: "The operation timed out",
-  unverified: "Grove could not verify the result. Check sync status before retrying.",
-  recovery: "Recovery needs attention",
-  interrupted: "No final result was recorded",
-};
-const directions = {upload: "Upload", download: "Download", sync: "Sync", move: "Local move", trash: "Drive trash", recovery: "Recovery"};
 let activityRows = [];
+let activityConnection = "";
 let activityRequest = 0;
+let recentPending = false;
+
+function updateActivityConnection(key = "") {
+  if (key === activityConnection) return;
+  activityConnection = key;
+  activityRequest++;
+  activityRows = [];
+  el("activity-list").replaceChildren();
+  el("activity-info").textContent = "";
+  el("recent-list").replaceChildren();
+  el("recent-changes").hidden = !key;
+  recentMessage(key ? "Loading recent changes…" : "");
+}
+
+function recentMessage(message) {
+  const info = el("recent-info");
+  if (info.textContent !== message) info.textContent = message;
+  info.hidden = !message;
+}
+
+async function refreshRecent(revisionAtRequest, connectionKey) {
+  if (recentPending) return;
+  recentPending = true;
+  const current = () => revisionAtRequest === revision &&
+    connectionKey === activityConnection && !el("status").hidden;
+  try {
+    const rows = await call("Activity", connectionKey);
+    if (!current()) return;
+    const visible = visibleActivity(rows ?? [], el("show-unchanged").checked).slice(0, 3);
+    renderRecent(el("recent-list"), visible, Date.now());
+    recentMessage(visible.length ? "" : rows?.length
+      ? "Only unchanged files were checked." : "No recorded file activity yet.");
+  } catch {
+    if (current()) recentMessage("Could not refresh recent changes.");
+  } finally {
+    recentPending = false;
+  }
+}
 
 function renderActivity() {
   const outcome = el("outcome-filter").value;
   const direction = el("direction-filter").value;
-  const visible = el("show-unchanged").checked ? activityRows
-    : activityRows.filter(row => row.outcome !== "skipped" || row.reason !== "unchanged");
+  const visible = visibleActivity(activityRows, el("show-unchanged").checked);
   const matches = visible.filter(row =>
     (!outcome || row.outcome === outcome) && (!direction || row.direction === direction));
   el("activity-info").textContent = !activityRows.length ? "No recorded file activity yet."
@@ -739,20 +768,27 @@ function renderActivity() {
 }
 
 async function refreshActivity() {
+  const key = activityConnection;
   const request = ++activityRequest;
+  const requestRevision = revision;
+  const current = () => request === activityRequest && requestRevision === revision &&
+    key === activityConnection && !el("activity").hidden;
+  if (!key) return;
   try {
-    const rows = await call("Activity");
-    if (request !== activityRequest || el("activity").hidden) return;
+    const rows = await call("Activity", key);
+    if (!current()) return;
     activityRows = rows ?? [];
     renderActivity();
   } catch {
-    if (request === activityRequest) el("activity-info").textContent = "Could not refresh activity. Displayed entries may be outdated.";
+    if (!current()) return;
+    activityRows = [];
+    el("activity-list").replaceChildren();
+    el("activity-info").textContent = "Could not refresh activity.";
   }
 }
 el("outcome-filter").onchange = el("direction-filter").onchange = renderActivity;
-el("activity-open").onclick = () => {
+el("recent-view-all").onclick = el("activity-open").onclick = () => {
   if (busy) return;
-  ++revision;
   show("activity");
   el("error").textContent = "";
   return refreshActivity();

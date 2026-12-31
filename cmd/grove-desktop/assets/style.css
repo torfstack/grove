@@ -172,3 +172,55 @@ p:empty { display: none; }
 #folder-direction { margin-inline-start: .4rem; font-size: .85rem; }
 #folder-path { margin: .15rem 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
 #open-folder { white-space: nowrap; }
+
+#recent-changes { margin-top: .75rem; }
+.recent-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.recent-header h2 { font-size: 1rem; margin: 0; }
+#recent-view-all { background: transparent; border-color: transparent; color: var(--accent); font-size: .86rem; font-weight: 650; }
+#recent-info { margin: .25rem 0 .5rem; font-size: .88rem; }
+#recent-list { margin: 0; padding: 0; }
+#recent-list li { display: block; padding: 0; }
+#recent-list li:first-child { border-top: 0; }
+#recent-list summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto .65rem;
+  align-items: center;
+  gap: .65rem;
+  padding: .36rem .3rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+#recent-list summary::-webkit-details-marker { display: none; }
+#recent-list summary:hover { background: var(--tint); }
+#recent-list summary::after {
+  content: "";
+  width: .34rem;
+  height: .34rem;
+  border: solid var(--muted);
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+#recent-list details[open] summary::after { transform: rotate(135deg); }
+#recent-list details p { margin: .1rem .5rem .65rem 2.95rem; color: var(--muted); font-size: .84rem; }
+.recent-file { display: grid; min-width: 0; font-size: .86rem; }
+.recent-file strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .94rem; font-weight: 650; }
+.recent-file span, #recent-list time { color: var(--muted); font-size: .82rem; }
+.recent-file [data-outcome="failed"], .recent-file [data-outcome="interrupted"] { color: light-dark(#a32a25, #ffaeaa); }
+.recent-icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2.2rem;
+  padding-top: .2rem;
+  border-radius: .26rem;
+  clip-path: polygon(0 0, 68% 0, 100% 28%, 100% 100%, 0 100%);
+  background: var(--tint);
+  color: var(--accent);
+  font-size: .58rem;
+  font-weight: 750;
+}
+.recent-icon[data-type="PDF"] { background: light-dark(#ffe1dc, #552e29); color: light-dark(#922f24, #ffb6ad); }
+.recent-icon:is([data-type="PNG"], [data-type="JPG"], [data-type="JPEG"], [data-type="WEBP"]) {
+  background: light-dark(#ffe5bd, #4a331e);
+  color: light-dark(#744510, #ffce90);
+}
