@@ -19,9 +19,9 @@ The packaged Debian guest passed selection, upload, conflict resolution and
 restart checks using simulated Drive data. No live Google account was used.
 
 Formatting, both lints, offline tests, race tests, desktop tests and both
-metrics checks passed. Three tray service tests failed on the first offline
-run and passed on isolated repeats and full reruns. The cause was not
-reproduced.
+metrics checks passed. A Git marker above temporary profiles reproduced
+the initial tray and desktop failures. Use a private `TMPDIR` outside
+Git when the sandbox mounts `/tmp/.git`.
 
 ## Automatic restart after development builds
 

@@ -97,8 +97,15 @@ finish restoring files before uploads continue.
 Open **Settings** to see the current values. With the service running,
 use **My Drive** to review folder or direction changes. Cancel a review
 to keep the previous selection. **Schedule and startup** offers preset
-intervals, custom seconds and start at login. Save each change separately. For uploads, finish a download and grant write access. Returning to download only keeps the Google
-grant. Deselected folders remain on disk.
+intervals, custom seconds and start at login. Save each change separately.
+For uploads, finish a download and grant write access. Returning to
+download only keeps the Google grant.
+
+If a saved folder is unavailable, choose the folders you still want,
+review the changes and select **Replace selection**. Deselected folders
+remain on disk. **Download pending** means Grove still needs to download
+newly included content. If you see **Direction unavailable**, check the
+service before relying on uploads.
 
 For two-way sync, choose **Settings → Schedule and startup → Turn on local file watching** for each account where you want faster uploads. Watching starts off. Enabling it starts a scan. After that, Grove normally starts a sync within a second or two of the last edit. Large batches, active transfers and failed attempts can delay that sync. Scheduled scans continue to check Drive and catch missed events.
 
