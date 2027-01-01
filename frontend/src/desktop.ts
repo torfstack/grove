@@ -70,7 +70,12 @@ interface Limits {
   UploadKiB: number;
   DownloadKiB: number;
 }
+export function displaySyncPath(path: string, direct = false) {
+  return !direct && path.startsWith("Shared with me/") ? "My Drive/" + path : path;
+}
+
 export interface SkippedFile {
+  direct?: boolean;
   path: string;
   reason: string;
 }
@@ -131,6 +136,7 @@ export interface SharedPreview {
   Folder: boolean;
 }
 export interface Shortcut {
+  Direct: boolean;
   Single: boolean;
   Primary: string;
   Retained: boolean;

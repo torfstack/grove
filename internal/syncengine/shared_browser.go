@@ -232,7 +232,7 @@ func (l sharedListing) preview(ctx context.Context) (SharedFolder, SharedPreview
 		return SharedFolder{}, SharedPreview{}, errors.New(reason)
 	}
 	selected := SharedFolder{Path: f.Name, Direct: l.trail, DirectType: f.MIMEType, TargetID: f.ID, ShortcutID: "direct_" + sharedKey(f), StageID: nonce(), Enabled: true}
-	scan, err := scanDirect(sharedContext(ctx, f), l.api, selected)
+	scan, err := scanDirect(sharedContext(ctx, f), l.api, selected, l.state.rules())
 	if err != nil {
 		return SharedFolder{}, SharedPreview{}, err
 	}

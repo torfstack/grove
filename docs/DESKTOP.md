@@ -93,8 +93,9 @@ Grove uses a folder named `Shared with me` beside your My Drive sync
 folder. It must be empty or absent on first use. Each account needs its
 own parent directory for direct downloads. Two items with the same local
 name cannot share a destination. Folder downloads include future additions.
-Use **Open folder** for the local directory and **Stop syncing** to keep
-your copies without further transfers.
+Ignore rules apply to direct selections using paths such as
+`Shared with me/Scores/draft.pdf`. Use **Open folder** for the local directory
+and **Stop syncing** to keep your copies without further transfers.
 
 An existing My Drive shortcut keeps its current location and controls.
 The browser also lists Google documents and restricted items that you can

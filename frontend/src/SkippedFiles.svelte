@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SkippedFile } from "./desktop";
+  import { displaySyncPath, type SkippedFile } from "./desktop";
 
   const { files }: { files: SkippedFile[] } = $props();
   const reasons: Record<string, string> = {
@@ -26,8 +26,8 @@
   <summary id="skipped-toggle">Review skipped files ({files.length})</summary>
   <p>Grove couldn’t sync these items. Existing local copies may be out of date. Grove will check again on the next sync.</p>
   <ul aria-label="Skipped files">
-    {#each files as file (file.path)}
-      <li><bdi>{file.path}</bdi><span>{reasons[file.reason] ?? "File unavailable"}</span></li>
+    {#each files as file ((file.direct ? "shared/" : "drive/") + file.path)}
+      <li><bdi>{displaySyncPath(file.path, file.direct)}</bdi><span>{reasons[file.reason] ?? "File unavailable"}</span></li>
     {/each}
   </ul>
 </details>

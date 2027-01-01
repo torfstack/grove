@@ -71,6 +71,13 @@ func (s *State) prepareSibling(lease *destinationLease) error {
 	if err != nil {
 		return err
 	}
+	parent, err := os.Open(filepath.Dir(dir))
+	if err != nil {
+		return errSharedUnavailable
+	}
+	if errors.Join(parent.Sync(), parent.Close()) != nil {
+		return errors.New("cannot sync shared destination parent")
+	}
 	s.SharedRoot = &id
 	return nil
 }
@@ -163,7 +170,7 @@ func (r *syncRun) syncDirect(ctx context.Context, index int, f SharedFolder) (wa
 		return nil, errSharedUnavailable
 	}
 	ctx = sharedContext(ctx, source)
-	scan, err := scanDirect(ctx, owner.api, f)
+	scan, err := scanDirect(ctx, owner.api, f, r.rules)
 	if err != nil {
 		return nil, err
 	}

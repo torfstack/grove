@@ -80,13 +80,16 @@ func (f SharedFolder) verifyTarget(ctx context.Context, api drive.API) (drive.Fi
 	return current, nil
 }
 
-func scanDirect(ctx context.Context, api drive.API, f SharedFolder) (*sharedScan, error) {
+func scanDirect(ctx context.Context, api drive.API, f SharedFolder, rules ignoreRules) (*sharedScan, error) {
+	if rules.matches(f.displayPath(), !f.single()) {
+		return nil, errors.New("shared item excluded by ignore rules")
+	}
 	target, err := f.verifyTarget(ctx, api)
 	if err != nil {
 		return nil, err
 	}
 	link := Entry{Path: f.displayPath(), Remote: drive.File{TargetID: f.TargetID}}
-	scan := &sharedScan{direct: &f, api: api, link: link, paths: map[string]drive.File{}, files: map[string]drive.File{target.ID: target}}
+	scan := &sharedScan{rules: rules, direct: &f, api: api, link: link, paths: map[string]drive.File{}, files: map[string]drive.File{target.ID: target}}
 	if f.single() {
 		scan.paths[f.Path] = target
 		scan.snapshot.Entries = []Entry{{Path: f.Path, Remote: target}}

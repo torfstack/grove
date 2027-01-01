@@ -127,7 +127,7 @@ func (s Service) verifySharedRevisions(ctx context.Context, opts Options, state 
 		return errSharedUnavailable
 	}
 	if f.direct() {
-		scan, err := scanDirect(ctx, api, f)
+		scan, err := scanDirect(ctx, api, f, state.rules())
 		if err != nil || scan.paths[c.Path].ID != c.RemoteID {
 			return errSharedUnavailable
 		}

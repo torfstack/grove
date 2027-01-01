@@ -13,7 +13,7 @@ import (
 
 // ShortcutChoice keeps Drive IDs and resource keys out of the webview.
 type ShortcutChoice struct {
-	Single                    bool
+	Single, Direct            bool
 	Key, Path, Primary        string
 	ConflictKey, ConflictPath string
 	Retained                  bool

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ui } from "./ui.svelte";
 
+  import { displaySyncPath } from "./desktop";
   import Details from "./Details.svelte";
 </script>
 
@@ -44,9 +45,9 @@
         {#if ui.shortcuts.choices.length}
           <p>Changes start on the next sync. Stopping keeps local copies on disk. Grove skips nested shortcuts and files over 500 MB. Each folder can hold up to 5 GB.</p>
         {/if}
-        {#each ui.shortcuts.choices as folder (folder.Path)}
+        {#each ui.shortcuts.choices as folder ((folder.Direct ? "shared/" : "drive/") + folder.Path)}
           <div class="shortcut">
-            <bdi>{folder.Path}</bdi>
+            <bdi>{displaySyncPath(folder.Path, folder.Direct)}</bdi>
             {#if folder.Unavailable}<span>Unavailable or already linked elsewhere</span>{/if}
             {#if folder.Primary}
               <span>Linked to {folder.Primary}</span>

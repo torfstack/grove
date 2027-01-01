@@ -48,7 +48,7 @@ func (s State) shortcutChoices() []ShortcutChoice {
 	var choices []ShortcutChoice
 	for _, f := range s.Shared {
 		p := s.primary(f)
-		c := ShortcutChoice{Path: f.displayPath(), Single: f.single(), Key: p.key(), Enabled: p.Enabled, Ready: p.Ready, TwoWay: p.TwoWay, Unavailable: f.Missing || p.Missing}
+		c := ShortcutChoice{Direct: f.direct(), Path: f.displayPath(), Single: f.single(), Key: p.key(), Enabled: p.Enabled, Ready: p.Ready, TwoWay: p.TwoWay, Unavailable: f.Missing || p.Missing}
 		if f.AliasOf != "" {
 			c.Primary = p.displayPath()
 		} else if len(f.Conflicts) > 0 {
@@ -56,7 +56,7 @@ func (s State) shortcutChoices() []ShortcutChoice {
 			c.ConflictPath = f.Conflicts[0].Path
 		}
 		for _, warning := range s.SkippedFiles {
-			if warning.Path == p.displayPath() && warning.Reason == "shared-unavailable" {
+			if warning.Direct == p.direct() && warning.Path == p.displayPath() && warning.Reason == "shared-unavailable" {
 				c.Unavailable = true
 			}
 		}

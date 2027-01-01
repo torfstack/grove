@@ -21,6 +21,9 @@ func (r *syncRun) syncShared(ctx context.Context) error {
 		if errors.Is(err, errSharedSave) {
 			return err
 		}
+		for j := range warnings {
+			warnings[j].Direct = f.direct()
+		}
 		r.snapshot.skipped = append(r.snapshot.skipped, warnings...)
 	}
 	return ctx.Err()

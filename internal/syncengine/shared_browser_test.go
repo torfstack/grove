@@ -292,3 +292,64 @@ func TestSharedBrowserRecoveryAndScopeLoss(t *testing.T) {
 		t.Fatal("adopted replacement directory")
 	}
 }
+
+func TestSharedBrowserIgnore(t *testing.T) {
+	s, o, a, b := browserFixture(t)
+	ctx := t.Context()
+	rules := "*.private\nShared with me/song.pdf"
+	view, err := s.PreviewIgnore(ctx, o.ProfileDir, b, &rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ReplaceManagedIgnore(ctx, o.ProfileDir, b, view); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.PreviewShared(ctx, o.ProfileDir, b, []string{sharedKey(a.remote.files["song"])}); err == nil {
+		t.Fatal("ignored direct file accepted")
+	}
+	a.remote.put("hidden", "hidden.private", "band", "private")
+	path := []string{sharedKey(a.remote.files["band"])}
+	preview, err := s.PreviewShared(ctx, o.ProfileDir, b, path)
+	if err != nil || preview.Count != 1 {
+		t.Fatal(preview, err)
+	}
+	if err = s.KeepShared(ctx, o.ProfileDir, b, path, preview); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.RunExisting(ctx, o.ProfileDir, b, false); err != nil || a.downloads != 1 {
+		t.Fatal(a.downloads, err)
+	}
+	if err = s.SetSharedWrites(ctx, o.ProfileDir, b, testProfileState(t, o).Shared[0].key(), true); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(preview.Destination, "notes.private"), []byte("private"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.RunExisting(ctx, o.ProfileDir, b, false); err != nil || a.creates != 0 {
+		t.Fatal("ignored addition uploaded", err)
+	}
+}
+
+func TestSharedBrowserSameWarningPath(t *testing.T) {
+	s, o, a, b := browserFixture(t)
+	ctx := t.Context()
+	s.SkipUnsupportedDownloads = true
+	path := []string{sharedKey(a.remote.files["song"])}
+	preview, err := s.PreviewShared(ctx, o.ProfileDir, b, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.KeepShared(ctx, o.ProfileDir, b, path, preview); err != nil {
+		t.Fatal(err)
+	}
+	a.incomplete = true
+	a.remote.files["personal"] = drive.File{ID: "personal", Name: sharedDirectory, MIMEType: drive.FolderMIME, OwnedByMe: true, Parents: []string{"root"}}
+	a.remote.files["form"] = drive.File{ID: "form", Name: "song.pdf", MIMEType: "application/vnd.google-apps.form", OwnedByMe: true, Parents: []string{"personal"}}
+	if _, err = s.RunExisting(ctx, o.ProfileDir, b, false); err != nil {
+		t.Fatal(err)
+	}
+	state, err := s.InspectProfile(ctx, o.ProfileDir)
+	if err != nil || len(state.SkippedFiles) != 2 || state.SkippedFiles[0].Path != state.SkippedFiles[1].Path {
+		t.Fatal("cannot read both warnings", err)
+	}
+}

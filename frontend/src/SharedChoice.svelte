@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { call, type Shortcut, type View } from "./desktop";
+  import { call, displaySyncPath, type Shortcut, type View } from "./desktop";
   import { action } from "./navigation";
   import { settingsAccess } from "./preferences";
   import { status } from "./status";
@@ -40,7 +40,7 @@
       {:else}<path d="M3 19V5h7l3 3h8v11H3Z"/><circle cx="12" cy="12" r="1.5"/><path d="M9 17c0-3 6-3 6 0"/>{/if}
     </svg>
     <div>
-      <bdi>{folder.Path}</bdi>
+      <bdi>{displaySyncPath(folder.Path, folder.Direct)}</bdi>
       <span class="muted">{label(folder)}</span>
     </div>
   </div>
@@ -71,7 +71,7 @@
   {/if}
   {#if review === folder.Key && folder.Ready && folder.Enabled && !folder.Primary && !folder.TwoWay && !folder.Unavailable}
     <div class="shared-confirm">
-      <strong>Allow uploads to <bdi>{folder.Path}</bdi>?</strong>
+      <strong>Allow uploads to <bdi>{displaySyncPath(folder.Path, folder.Direct)}</bdi>?</strong>
       <p>{folder.Single ? "Edits to this file will change the original for everyone with access." : "New files and edits here or through linked shortcuts will change the originals for everyone with access."} Local deletions stay local. My Drive’s direction stays the same.</p>
       <p>Google may ask for Drive write access. Grove checks each file’s permissions and leaves conflicting edits for review.</p>
       <div class="row">

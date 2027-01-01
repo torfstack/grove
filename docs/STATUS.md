@@ -9,7 +9,10 @@
 sibling folder. Existing shortcuts keep their local paths. Simulated
 Drive tests cover paging, nested selection, preview, permission and scope
 changes, retained copies, duplicate targets, isolated file edits, lost
-responses and reset. The desktop fixture covers navigation, search,
+responses, ignore rules, duplicate display paths and reset. The Codex
+review of 0521811 on [PR #205](https://github.com/torfstack/grove/pull/205)
+identified one durability gap. Grove now syncs the parent directory before
+saving the sibling identity. The desktop fixture covers navigation, search,
 online open and explicit download approval. Live Drive behavior remains
 unverified. [GROV-150](https://torfstack.atlassian.net/browse/GROV-150)
 tracks the separate Home and Settings header shift.

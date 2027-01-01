@@ -358,6 +358,11 @@ async function checkSkippedFiles() {
   poll();
   await settle();
   check(list.open && document.activeElement === el("skipped-toggle"), "Refresh collapsed skipped files");
+  const same = "Shared with me/song.pdf";
+  view.SkippedFiles = [{path: same, reason: "form"}, {direct: true, path: same, reason: "shared-unavailable"}];
+  await home();
+  const paths = [...list.querySelectorAll("bdi")].map(node => node.textContent);
+  check(paths.includes("My Drive/" + same) && paths.includes(same), "Shared and personal warnings collided");
   view.SkippedFiles = [{path: "notes", reason: "permission"}];
   await home();
   check(el("headline").textContent === "1 file skipped" && !list.textContent.includes(name), "Stale file in review");
