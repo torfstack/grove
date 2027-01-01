@@ -20,8 +20,9 @@ optional file manager packages. Add it as a route into the Companion.
 
 ## Everyday window
 
-Use the existing Wails window and paired pines, a small landscape when
-healthy, system typography and a single column. Aim for 460 × 560 logical
+Use the existing Wails window and paired pines, the
+[Landscape presentation](000059-landscape-design.md), system typography
+and a single column. Aim for 460 × 560 logical
 pixels. Keep the primary action visible at 420 × 440 and allow vertical
 scrolling and a wider window for reviews. Let Home and Settings expand
 to 800 logical pixels of content. Keep the Home banner and controls

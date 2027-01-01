@@ -95,7 +95,7 @@ def main():
         (root / assets).mkdir(parents=True)
         for name in ("app.js", "index.html", "style.css"):
             shutil.copyfile(assets / name, root / assets / name)
-        for name in ("grove.svg", "pines.svg", "pines-dark.svg"):
+        for name in ("pines.svg", "pines-dark.svg"):
             shutil.copyfile(assets / name, root / name)
         fixture = Path("tests/desktop")
         (root / fixture).mkdir(parents=True)
