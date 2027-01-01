@@ -11,6 +11,7 @@ import (
 )
 
 type ProfileSummary struct {
+	SkippedFiles       []SkippedFile `json:"-"`
 	Selection          *Selection
 	RecoveryPath       string
 	ConflictIDs        []string
@@ -94,6 +95,7 @@ func (s Service) InspectProfile(ctx context.Context, profileDir string) (summary
 	for _, c := range state.Conflicts[:min(5, len(state.Conflicts))] {
 		summary.ConflictPaths = append(summary.ConflictPaths, c.Path)
 	}
+	summary.SkippedFiles = state.SkippedFiles
 	summary.Selection = state.Selection
 	for _, c := range state.Conflicts {
 		summary.ConflictIDs = append(summary.ConflictIDs, c.ID)
@@ -118,6 +120,7 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 		return result, errors.New("two-way sync requires a populated profile")
 	}
 	opts.recordActivity = s.RecordActivity
+	opts.skipUnsupported = s.SkipUnsupportedDownloads && !twoWay
 	opts.progress = s.Progress
 	opts.beginTransfers = s.BeginTransfers
 	opts.TwoWay = twoWay && !state.Selection.NeedsDownload()

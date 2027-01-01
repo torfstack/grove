@@ -2,29 +2,32 @@ package syncengine
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"github.com/torfstack/grove/internal/drive"
 	"github.com/torfstack/grove/internal/privatefs"
 	"path/filepath"
 	"sort"
-	"strings"
 )
 
 func Scan(ctx context.Context, api drive.API, rootID string) (Snapshot, error) {
-	return scanRemote(ctx, api, rootID, nil, nil)
+	return scanRemote(ctx, api, rootID, nil, scanPolicy{})
 }
 
 func scanSelectedFolders(ctx context.Context, api drive.API, rootID string, ids []string) (Snapshot, error) {
-	return scanFolders(ctx, api, rootID, ids, nil)
+	return scanFolders(ctx, api, rootID, ids, scanPolicy{})
 }
 
 type ignoreMatch func(string, bool) bool
 
-func scanFolders(ctx context.Context, api drive.API, rootID string, ids []string, ignore ignoreMatch) (Snapshot, error) {
+type scanPolicy struct {
+	ignore          ignoreMatch
+	skipUnsupported bool
+}
+
+func scanFolders(ctx context.Context, api drive.API, rootID string, ids []string, policy scanPolicy) (Snapshot, error) {
 	scope := make(map[string]SelectionFolder)
 	if len(ids) == 0 {
-		return scanRemote(ctx, api, rootID, scope, ignore)
+		return scanRemote(ctx, api, rootID, scope, policy)
 	}
 	folders, err := discoverSelectionFolders(ctx, api, rootID)
 	if err != nil {
@@ -50,10 +53,10 @@ func scanFolders(ctx context.Context, api drive.API, rootID string, ids []string
 			}
 		}
 	}
-	return scanRemote(ctx, api, rootID, scope, ignore)
+	return scanRemote(ctx, api, rootID, scope, policy)
 }
 
-func scanRemote(ctx context.Context, api drive.API, rootID string, scope map[string]SelectionFolder, ignore ignoreMatch) (Snapshot, error) {
+func scanRemote(ctx context.Context, api drive.API, rootID string, scope map[string]SelectionFolder, policy scanPolicy) (Snapshot, error) {
 	root, err := api.Get(ctx, rootID)
 	if err != nil {
 		return Snapshot{}, err
@@ -61,7 +64,7 @@ func scanRemote(ctx context.Context, api drive.API, rootID string, scope map[str
 	if root.ID != rootID || root.MIMEType != drive.FolderMIME || !root.OwnedByMe || root.DriveID != "" || root.Trashed || root.ExplicitlyTrashed {
 		return Snapshot{}, errors.New("remote root must be an owned My Drive folder")
 	}
-	scan := remoteScan{api: api, scope: scope, ignore: ignore, seen: map[string]bool{rootID: true}, verified: make(map[string]bool)}
+	scan := remoteScan{api: api, scope: scope, scanPolicy: policy, seen: map[string]bool{rootID: true}, verified: make(map[string]bool)}
 	if err := scan.walk(ctx, rootID, "", scope == nil); err != nil {
 		return Snapshot{}, err
 	}
@@ -72,9 +75,9 @@ func scanRemote(ctx context.Context, api drive.API, rootID string, scope map[str
 }
 
 type remoteScan struct {
-	api            drive.API
-	scope          map[string]SelectionFolder
-	ignore         ignoreMatch
+	api   drive.API
+	scope map[string]SelectionFolder
+	scanPolicy
 	seen, verified map[string]bool
 	out            Snapshot
 }
@@ -153,9 +156,8 @@ func (s *remoteScan) addEntry(id, child string, f drive.File, count int) error {
 		return nil
 	}
 	if f.MIMEType != drive.FolderMIME {
-		sum, err := hex.DecodeString(f.MD5)
-		if strings.HasPrefix(f.MIMEType, "application/vnd.google-apps.") || !f.HasSize || f.Size < 0 || !f.CanDownload || err != nil || len(sum) != 16 || f.Version == "" {
-			return errors.New("unsupported remote file or missing metadata")
+		if reason := downloadIssue(f); reason != "" {
+			return s.skipFile(child, f.ID, reason)
 		}
 	}
 	entry := Entry{Path: child, Remote: f}

@@ -207,7 +207,7 @@ func (s Service) verifySelection(ctx context.Context, opts Options, ids []string
 		return err
 	}
 	defer closeResult(closeSession, &err)
-	_, err = scanFolders(ctx, api, opts.RemoteRoot, ids, rules.matches)
+	_, err = scanFolders(ctx, api, opts.RemoteRoot, ids, scanPolicy{ignore: rules.matches, skipUnsupported: s.SkipUnsupportedDownloads})
 	return err
 }
 

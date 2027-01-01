@@ -561,3 +561,17 @@ body:has(#status:not([hidden])) header { border: 0; }
   #meters .track i { background: Highlight; }
   #meters svg { stroke: CanvasText; }
 }
+
+#skipped-files {
+  margin-top: .75rem;
+  padding-inline: 1rem;
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-radius: 12px;
+  font-size: .9rem;
+}
+#skipped-files summary { padding-block: .8rem; cursor: pointer; font-weight: 650; }
+#skipped-files p { margin: 0 0 .6rem; color: var(--ink); }
+#skipped-files ul { margin: 0 0 .75rem; max-height: min(18rem, 42vh); }
+#skipped-files li { display: grid; gap: .2rem; border-color: color-mix(in srgb, currentColor 20%, transparent); overflow-wrap: anywhere; }
+#skipped-files bdi { color: var(--ink); font-weight: 600; }

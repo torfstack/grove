@@ -70,7 +70,12 @@ interface Limits {
   UploadKiB: number;
   DownloadKiB: number;
 }
+export interface SkippedFile {
+  path: string;
+  reason: string;
+}
 export interface View {
+  SkippedFiles: SkippedFile[] | null;
   Stage: string;
   Service: string;
   ConnectionKey: string;

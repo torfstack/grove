@@ -2,6 +2,14 @@
 
 ## Linux Companion
 
+[Issue #195](https://github.com/torfstack/grove/issues/195) lets desktop
+download-only setup and sync [skip unsupported files](decisions/0065-skipped-downloads.md).
+Use **Retry setup** on a saved draft. Home lists the affected paths and reasons.
+Offline tests reproduced the original preparation error with a Drive shortcut
+and covered retry, retained copies, selection changes and strict two-way checks.
+All seven Chromium cases and the WebKitGTK 6 fixture passed. The affected
+account was not accessed.
+
 [Issue #193](https://github.com/torfstack/grove/issues/193) adds
 [byte progress](decisions/0022-transfer-progress.md) to Landscape Home.
 Each direction shows file counts, transferred bytes and recent speed while

@@ -251,6 +251,30 @@ function checkEntry(id, direction) {
   effects[0].finish();
 }
 
+async function checkSkippedFiles() {
+  const name = "Reports/" + "Quarter".repeat(24) + "<b>One</b>";
+  view.SkippedFiles = [{path: name, reason: "shortcut"}, {path: "notes", reason: "checksum"}];
+  await home();
+  check(el("status").dataset.tone === "warning" && el("headline").textContent === "2 files skipped", "Skipped files looked healthy");
+  check(!el("skipped-files").open, "Skipped list starts collapsed");
+  checkInViewport("skipped-toggle");
+  await click("skipped-toggle");
+  const list = el("skipped-files");
+  check(list.open && list.textContent.includes(name) && list.textContent.includes("Drive shortcut") &&
+    list.textContent.includes("checksum") && !list.querySelector("b"), "Missing safe paths and reasons");
+  check(document.documentElement.scrollWidth <= innerWidth, "Skipped file overflow");
+  el("skipped-toggle").focus();
+  poll();
+  await settle();
+  check(list.open && document.activeElement === el("skipped-toggle"), "Refresh collapsed skipped files");
+  view.SkippedFiles = [{path: "notes", reason: "permission"}];
+  await home();
+  check(el("headline").textContent === "1 file skipped" && !list.textContent.includes(name), "Stale file in review");
+  view.SkippedFiles = null;
+  await home();
+  check(!el("skipped-files") && el("status").dataset.tone === "healthy", "Skipped warning did not clear");
+}
+
 async function checkLandscape() {
   const scene = () => el("status").querySelector(".landscape");
   const last = view.Sync.last_recorded;
@@ -717,6 +741,7 @@ export async function checkDesktop() {
   await home();
   check(el("headline").textContent.startsWith("Synced"), "Missing completed attempt");
   await checkLandscape();
+  await checkSkippedFiles();
   await checkSettingsDrafts();
   await checkOutagePreferences();
   await checkDiagnosticsAccess();

@@ -108,6 +108,9 @@ func (v *View) recordProfile(lines []string, headline, state string, fresh bool,
 		label, recovery = "Last known conflicts", "Last known recovery pending"
 	}
 	lines = append(lines, fmt.Sprintf("%s: %d", label, facts.ConflictCount))
+	if fresh && len(facts.SkippedFiles) > 0 {
+		lines = append(lines, fmt.Sprintf("Files skipped: %d", len(facts.SkippedFiles)))
+	}
 	if facts.RecoveryPending {
 		lines = append(lines, recovery)
 	}

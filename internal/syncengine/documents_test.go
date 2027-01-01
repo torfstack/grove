@@ -266,7 +266,7 @@ func TestDocumentCollectionRecovery(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := (State{}).scanWithFilter(t.Context(), api, "root", rules.matches)
+				snapshot, err := (State{}).scanWithFilter(t.Context(), api, "root", scanPolicy{ignore: rules.matches})
 				if err != nil || len(snapshot.documents) != 0 {
 					t.Fatal("ignored document included", err)
 				}
