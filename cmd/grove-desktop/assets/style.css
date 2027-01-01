@@ -601,3 +601,38 @@ body:has(#status:not([hidden])) header { border: 0; }
 #shared-folders .row { margin: 0; flex-wrap: wrap; }
 .shared-confirm { border-left: 3px solid currentColor; padding: .65rem .8rem; }
 .shared-confirm p { margin-block: .5rem; }
+
+.shared-heading-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.shared-heading-row h1, #shared-folders h2 { margin: 0; }
+#shared-browse, .crumbs button, .shared-name, .shared-actions {
+  background: transparent; border-color: transparent; color: var(--accent); font-weight: 600;
+}
+#shared-folders .shared-item { margin-top: .65rem; }
+#shared-search {
+  margin: 1rem 0 .45rem; width: 100%; font: inherit; background: var(--surface);
+  color: var(--ink); padding: .8rem 1rem; border: 1px solid var(--line); border-radius: 12px;
+}
+.crumbs { margin-top: .7rem; flex-wrap: wrap; font-size: .92rem; }
+.crumbs button { padding: .2rem; }
+.crumbs bdi, .shared-item bdi { overflow-wrap: anywhere; }
+.shared-entry { border-bottom: 1px solid var(--line); }
+.shared-line { display: flex; align-items: center; gap: .35rem; padding-block: .2rem; }
+.shared-name { display: flex; align-items: center; text-align: left; gap: .85rem; padding: .65rem .45rem; flex: 1; color: var(--ink); }
+.shared-name svg { flex: none; width: 24px; height: 24px; stroke: var(--accent); stroke-width: 1.65; stroke-linejoin: round; fill: var(--tint); }
+.shared-name span:first-of-type { min-width: 0; flex: 1; }
+.shared-name small { display: block; margin-top: .25rem; font-size: .87rem; font-weight: 400; }
+.shared-options { padding: .85rem; border-radius: 12px; background: var(--canvas); margin-bottom: .65rem; }
+.shared-options p { margin-block: .55rem; }
+.shared-options .row { margin: 0; }
+.shared-actions[aria-expanded=true] { background: var(--tint); }
+@media (prefers-reduced-motion: no-preference) {
+  #shared-list, .shared-options { animation: shared-in .22s var(--ease); }
+  #shared-list.back { --shift: -14px; }
+  @keyframes shared-in { from { opacity: 0; transform: translateX(var(--shift, 14px)); } }
+}
+@media (max-height: 659px) {
+  #status:has(#shared-folders) .overview:has(.landscape) { min-height: clamp(92px, 100vh - 482px, 135px); }
+  #shared-folders { padding-block: 4px; }
+  #shared-browse { padding-block: .35rem; font-size: .9rem; }
+  #status:has(#shared-folders) #recent-changes { margin-top: .3rem; }
+}

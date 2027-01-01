@@ -404,3 +404,26 @@ func TestShortcutResourceKeyScopedToTraversal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSharedBrowserMetadata(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fields := r.URL.Query().Get("fields")
+		if !strings.Contains(fields, "owners(displayName)") || !strings.Contains(fields, "canEdit") || !strings.Contains(fields, "resourceKey") {
+			t.Error("missing share metadata")
+		}
+		_, _ = io.WriteString(w, `{"files":[{"id":"item","name":"Notes","owners":[{"displayName":"Band"}],"capabilities":{"canEdit":true,"canDownload":false},"resourceKey":"private-key"}]}`)
+	}))
+	defer server.Close()
+	page, err := NewClient(server.Client(), ClientOptions{BaseURL: server.URL}).List(t.Context(), "sharedWithMe and trashed = false", "")
+	if err != nil || len(page.Files) != 1 {
+		t.Fatal(err)
+	}
+	f := page.Files[0]
+	if f.Owner != "Band" || !f.CanEdit || f.CanDownload || f.ResourceKey != "private-key" {
+		t.Fatal("incorrect shared permissions")
+	}
+	data, err := json.Marshal(f)
+	if err != nil || bytes.Contains(data, []byte("private-key")) || bytes.Contains(data, []byte("Band")) {
+		t.Fatal("persisted private share metadata")
+	}
+}

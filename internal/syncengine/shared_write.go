@@ -59,16 +59,19 @@ func (e *executor) checkSharedParent(ctx context.Context, entry Entry) error {
 }
 
 func (w *sharedWriter) checkScope(ctx context.Context) error {
-	if w.folder.Root == nil || rootPath(w.owner.root, w.folder.Path) != nil {
+	if w.folder.Root == nil || rootPath(w.owner.root, w.folder.localRoot()) != nil {
 		return errSharedUnavailable
 	}
-	root, err := openIdentifiedRoot(w.owner.root, w.folder.Path, *w.folder.Root)
+	root, err := openIdentifiedRoot(w.owner.root, w.folder.localRoot(), *w.folder.Root)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = root.Close() }()
 	if !markedSharedRoot(root) {
 		return errSharedUnavailable
+	}
+	if w.folder.direct() {
+		return w.verifyTarget(ctx)
 	}
 	if err := w.owner.verifyAncestorChain(ctx, w.link); err != nil {
 		return err
@@ -80,7 +83,7 @@ func (w *sharedWriter) allowCreate(ctx context.Context, parent, name string) err
 	var folder drive.File
 	var err error
 	if parent == w.link.Remote.TargetID {
-		if err = checkSharedTarget(ctx, w.api, w.link); err != nil {
+		if err = w.verifyTarget(ctx); err != nil {
 			return err
 		}
 		folder, err = w.api.Get(ctx, parent)
@@ -132,6 +135,9 @@ func (w *sharedWriter) UpdateContent(ctx context.Context, id string, input drive
 	f, err := w.writes.UpdateContent(ctx, id, input, content, size)
 	if err != nil {
 		return drive.File{}, err
+	}
+	if w.folder.single() {
+		f.Parents = []string{id}
 	}
 	if f.ID != id || f.OwnedByMe != previous.OwnedByMe || !slices.Equal(f.Parents, previous.Parents) || f.Trashed || f.ExplicitlyTrashed || f.DriveID != "" || !f.CanDownload {
 		return drive.File{}, errSharedUnavailable

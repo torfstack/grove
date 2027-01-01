@@ -45,7 +45,7 @@ func (index *FileIndex) indexShared(state State) {
 	index.shared = map[string]ShortcutChoice{}
 	for i, c := range state.shortcutChoices() {
 		f := state.Shared[i]
-		if f.Root == nil || c.Unavailable || c.Primary != "" {
+		if f.direct() || f.Root == nil || c.Unavailable || c.Primary != "" {
 			continue
 		}
 		path := filepath.Join(index.root, c.Path)
@@ -157,8 +157,57 @@ func ShortcutURL(profile, registry string, binding Binding, key string) (string,
 	}
 	for _, f := range s.Shared {
 		if f.key() == key && !f.Missing && documentID.MatchString(f.ShortcutID) {
-			return "https://drive.google.com/open?id=" + f.ShortcutID, nil
+			if f.direct() {
+				return driveURL(f.TargetID), nil
+			}
+			return driveURL(f.ShortcutID), nil
 		}
+	}
+	return "", errSharedUnavailable
+}
+
+func SharedLocalPath(profile, registry string, binding Binding, key string) (string, error) {
+	state, ok := readRegisteredState(profile, registry, binding)
+	if !ok {
+		return "", errSharedUnavailable
+	}
+	for _, f := range state.Shared {
+		if f.key() != key || f.Root == nil || f.AliasOf != "" {
+			continue
+		}
+		base := binding.LocalDir
+		if f.direct() {
+			base = sharedDir(binding)
+			if !hasRegistration(profile, registry, base) {
+				return "", errSharedUnavailable
+			}
+			sibling, err := state.openSibling()
+			if err != nil {
+				return "", err
+			}
+			defer func() { _ = sibling.Close() }()
+			if !markedSharedRoot(sibling) {
+				return "", errSharedUnavailable
+			}
+		}
+		path := filepath.Join(base, f.localRoot())
+		if privatefs.NoSymlinks(path) != nil {
+			return "", errSharedUnavailable
+		}
+		root, err := os.OpenRoot(base)
+		if err != nil {
+			return "", errSharedUnavailable
+		}
+		defer func() { _ = root.Close() }()
+		dir, err := openIdentifiedRoot(root, f.localRoot(), *f.Root)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = dir.Close() }()
+		if !markedSharedRoot(dir) {
+			return "", errSharedUnavailable
+		}
+		return path, nil
 	}
 	return "", errSharedUnavailable
 }

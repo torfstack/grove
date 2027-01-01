@@ -131,6 +131,28 @@ func (d *Desktop) Activity(key string) ([]syncengine.Activity, error) {
 	return d.setup.ActivityForConnection(key)
 }
 
+func (d *Desktop) BrowseShared(ctx context.Context, key string, trail []string) ([]syncengine.SharedItem, error) {
+	return d.setup.BrowseShared(ctx, key, trail)
+}
+func (d *Desktop) PreviewShared(ctx context.Context, key string, trail []string) (syncengine.SharedPreview, error) {
+	return d.setup.PreviewShared(ctx, key, trail)
+}
+func (d *Desktop) OpenShared(ctx context.Context, key string, trail []string) error {
+	return d.setup.OpenShared(ctx, key, trail, "", browser.Open)
+}
+func (d *Desktop) OpenSharedLocal(ctx context.Context, key, choice string) error {
+	if choice == "" {
+		return errOpenFolder
+	}
+	return d.setup.OpenShared(ctx, key, nil, choice, func(ctx context.Context, path string) error {
+		cmd, err := launchFolder(ctx, path)
+		if err != nil {
+			return err
+		}
+		return awaitFolderLaunch(cmd)
+	})
+}
+
 func (d *Desktop) OpenShortcut(ctx context.Context, key, shortcut string) error {
 	return d.setup.OpenShortcut(ctx, key, shortcut, browser.Open)
 }

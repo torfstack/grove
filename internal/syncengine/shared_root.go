@@ -19,7 +19,7 @@ func (e *executor) openShared(index int) (*os.Root, error) {
 		}
 		f = e.state.Shared[index]
 	}
-	root, err := openIdentifiedRoot(e.root, f.Path, *f.Root)
+	root, err := openIdentifiedRoot(e.root, f.localRoot(), *f.Root)
 	if err != nil {
 		return nil, err
 	}

@@ -39,8 +39,8 @@
         {/key}
       </span>
     </div>
-    <nav aria-label="Grove" hidden={!["status", "activity", "settings", "account"].includes(ui.page ?? "")}>
-      <button id="status-open" hidden={ui.page !== "activity" && (ui.page !== "account" || ui.accountFromSettings)}>← Back</button>
+    <nav aria-label="Grove" hidden={!["status", "shared", "activity", "settings", "account"].includes(ui.page ?? "")}>
+      <button id="status-open" hidden={ui.page !== "shared" && ui.page !== "activity" && (ui.page !== "account" || ui.accountFromSettings)}>← Back</button>
       <button id="settings-back" hidden={ui.page !== "settings" || !!ui.section}>← Back</button>
       <button id="section-back" hidden={!(ui.page === "settings" && ui.section) && !(ui.page === "account" && ui.accountFromSettings)}>← Settings</button>
       <button id="settings-open" hidden={ui.page !== "status" || !access?.edit}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg> Settings</button>

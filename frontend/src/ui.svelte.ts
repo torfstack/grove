@@ -6,6 +6,7 @@ export type Page =
   | "setup"
   | "review"
   | "status"
+  | "shared"
   | "activity"
   | "settings"
   | "account"

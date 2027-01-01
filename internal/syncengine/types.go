@@ -128,6 +128,7 @@ type Selection struct {
 	FolderIDs         []string                    `json:"folder_ids,omitempty"`
 }
 type State struct {
+	SharedRoot         *FileIdentity  `json:"shared_root,omitempty"`
 	DesktopLinks       bool           `json:"desktop_links,omitempty"`
 	Shared             []SharedFolder `json:"shared_folders,omitempty"`
 	SkippedFiles       []SkippedFile  `json:"skipped_files,omitempty"`
@@ -212,6 +213,7 @@ type CandidateCapture struct {
 }
 type Plan struct{ Operations []Operation }
 type Options struct {
+	registry                                    string
 	sharedAccess                                bool
 	skipUnsupported                             bool
 	InitialReadWindow                           int

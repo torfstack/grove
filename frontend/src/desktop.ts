@@ -113,7 +113,25 @@ interface Ignore {
   Revision: number;
   Paths: string[] | null;
 }
+export interface SharedItem {
+  Key: string;
+  Name: string;
+  Owner: string;
+  Reason: string;
+  Folder: boolean;
+  Editable: boolean;
+  Downloadable: boolean;
+  Choice?: Shortcut | null;
+}
+export interface SharedPreview {
+  Destination: string;
+  Count: number;
+  Skipped: number;
+  Bytes: number;
+  Folder: boolean;
+}
 export interface Shortcut {
+  Single: boolean;
   Primary: string;
   Retained: boolean;
   ConflictKey: string;
@@ -129,6 +147,8 @@ export interface Shortcut {
 export interface Change {
   ShortcutKey?: string;
   SharedConflict?: string;
+  SharedTrail?: string[];
+  SharedPreview?: SharedPreview;
   KeepOffline?: boolean;
   Action:
     | "login-on"
@@ -144,6 +164,7 @@ export interface Change {
     | "hide-unchanged"
     | "two-way"
     | "download"
+    | "keep-shared"
     | "shared-upload"
     | "shared-reviewed"
     | "shared-download"
@@ -177,6 +198,10 @@ export interface Methods {
   Folders: () => Selection;
   Activity: (key: string) => Activity[] | null;
   Conflicts: () => Conflict[];
+  BrowseShared: (key: string, trail: string[]) => SharedItem[] | null;
+  PreviewShared: (key: string, trail: string[]) => SharedPreview;
+  OpenShared: (key: string, trail: string[]) => void;
+  OpenSharedLocal: (key: string, choice: string) => void;
   OpenShortcut: (key: string, shortcut: string) => void;
   OpenFolder: (key: string) => void;
   OpenOtherAccount: () => void;

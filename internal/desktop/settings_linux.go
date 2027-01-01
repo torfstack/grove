@@ -31,6 +31,8 @@ func (m *Systemd) settings(ctx context.Context, saved record) (daemon.Config, bo
 }
 
 type Change struct {
+	SharedTrail        []string
+	SharedPreview      syncengine.SharedPreview
 	ShortcutKey        string
 	SharedConflict     string
 	KeepOffline        bool
@@ -161,6 +163,8 @@ func (s *Setup) changePopulatedProfile(ctx context.Context, c Change, cfg daemon
 		return errors.New("finish the initial download and resolve recovery or conflicts first")
 	}
 	switch c.Action {
+	case "keep-shared":
+		return engine.KeepShared(ctx, cfg.ProfileDir, summary.Binding, c.SharedTrail, c.SharedPreview)
 	case "shared-reviewed":
 		return engine.ReviewSharedConflict(ctx, cfg.ProfileDir, summary.Binding, c.ShortcutKey, c.SharedConflict)
 	case "shared-upload", "shared-download":

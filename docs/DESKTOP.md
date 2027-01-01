@@ -80,6 +80,26 @@ An existing local copy of a skipped file may be out of date. Grove checks
 again on the next sync. Before enabling two-way sync, resolve the issue or
 exclude the affected paths and run **Sync now** to clear the warning.
 
+### Browse Shared with me
+
+Choose **Shared with me → Browse** on Home. Search the current list by
+name or owner. Select a folder to see its contents and use the path above
+the search box to go back. Choose **••• → Open in Drive** to open an
+item online. Browsing fetches metadata only.
+
+Choose **••• → Keep offline** for a supported shared file or folder.
+Review the destination, download size and skipped items, then confirm.
+Grove uses a folder named `Shared with me` beside your My Drive sync
+folder. It must be empty or absent on first use. Each account needs its
+own parent directory for direct downloads. Two items with the same local
+name cannot share a destination. Folder downloads include future additions.
+Use **Open folder** for the local directory and **Stop syncing** to keep
+your copies without further transfers.
+
+An existing My Drive shortcut keeps its current location and controls.
+The browser also lists Google documents and restricted items that you can
+open in Drive. Organization Shared drives are outside this collection.
+
 ### Open a shared folder or keep it offline
 
 Add a shortcut in a synced My Drive folder to a folder another My Drive

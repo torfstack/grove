@@ -27,17 +27,21 @@ func (r *syncRun) syncShared(ctx context.Context) error {
 }
 
 func (r *syncRun) syncSharedFolder(ctx context.Context, index int, f SharedFolder) ([]SkippedFile, error) {
+	if f.direct() {
+		warnings, err := r.syncDirect(ctx, index, f)
+		return sharedResult(f, warnings, err)
+	}
 	if !f.Enabled {
 		if !r.ex.state.DesktopLinks || f.Missing {
 			return nil, nil
 		}
 		if err := r.ex.publishShortcut(index); err != nil {
-			return []SkippedFile{{Path: f.Path, Reason: "shared-unavailable"}}, err
+			return []SkippedFile{{Path: f.displayPath(), Reason: "shared-unavailable"}}, err
 		}
 		return nil, nil
 	}
 	if err := r.ex.recoverShared(ctx, index); err != nil {
-		return []SkippedFile{{Path: f.Path, Reason: "shared-recovery"}}, err
+		return []SkippedFile{{Path: f.displayPath(), Reason: "shared-recovery"}}, err
 	}
 	if r.ignoredShare(f.Path) || r.outsideSelection(f.Path) {
 		return nil, nil
@@ -47,18 +51,9 @@ func (r *syncRun) syncSharedFolder(ctx context.Context, index int, f SharedFolde
 			continue
 		}
 		warnings, err := r.downloadShared(drive.WithTargetKey(ctx, link.Remote), index, link)
-		if err == nil || errors.Is(err, errSharedSave) {
-			return warnings, err
-		}
-		if errors.Is(err, errSharedReadOnly) {
-			return []SkippedFile{{Path: f.Path, Reason: "shared-permission"}}, nil
-		}
-		if errors.Is(err, errSharedLimit) {
-			return []SkippedFile{{Path: f.Path, Reason: "shared-limit"}}, nil
-		}
-		break
+		return sharedResult(f, warnings, err)
 	}
-	return []SkippedFile{{Path: f.Path, Reason: "shared-unavailable"}}, nil
+	return []SkippedFile{{Path: f.displayPath(), Reason: "shared-unavailable"}}, nil
 }
 
 func (r *syncRun) ignoredShare(path string) bool {
@@ -80,7 +75,14 @@ func (r *syncRun) downloadShared(ctx context.Context, index int, link Entry) ([]
 	if err != nil {
 		return nil, err
 	}
+	return r.applyShared(ctx, index, scan)
+}
+
+func (r *syncRun) applyShared(ctx context.Context, index int, scan *sharedScan) ([]SkippedFile, error) {
 	f := r.ex.state.Shared[index]
+	if err := scan.checkOverlap(r.ex.state.Shared, f); err != nil {
+		return nil, err
+	}
 	root, err := r.ex.openShared(index)
 	if err != nil {
 		return nil, err
@@ -107,7 +109,7 @@ func (r *syncRun) downloadShared(ctx context.Context, index int, link Entry) ([]
 		}
 	}
 	if len(child.state.Conflicts) > 0 {
-		return []SkippedFile{{Path: f.Path, Reason: "shared-conflict"}}, nil
+		return []SkippedFile{{Path: f.displayPath(), Reason: "shared-conflict"}}, nil
 	}
 	return r.transferShared(ctx, index, child, scan, write)
 }
@@ -115,7 +117,7 @@ func (r *syncRun) downloadShared(ctx context.Context, index int, link Entry) ([]
 func (r *syncRun) transferShared(ctx context.Context, index int, child *executor, scan *sharedScan, write bool) ([]SkippedFile, error) {
 	f := r.ex.state.Shared[index]
 	root, state := child.root, child.state
-	local, err := scanLocalScope(ctx, root, map[string]bool{sharedMarker: true}, nil)
+	local, err := scanLocalScope(ctx, root, map[string]bool{sharedMarker: true}, f.include())
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +127,7 @@ func (r *syncRun) transferShared(ctx context.Context, index int, child *executor
 	}
 	warnings := scan.snapshot.skipped
 	if changed {
-		warnings = append(warnings, SkippedFile{Path: f.Path, Reason: "shared-changes"})
+		warnings = append(warnings, SkippedFile{Path: f.displayPath(), Reason: "shared-changes"})
 	}
 	completed := trackTransfers(plan, nil, r.opts.progress, r.opts.beginTransfers)
 	for _, op := range plan.Operations {
@@ -133,7 +135,7 @@ func (r *syncRun) transferShared(ctx context.Context, index int, child *executor
 			return nil, err
 		}
 		if len(state.Conflicts) > 0 {
-			return []SkippedFile{{Path: f.Path, Reason: "shared-conflict"}}, nil
+			return []SkippedFile{{Path: f.displayPath(), Reason: "shared-conflict"}}, nil
 		}
 		if completed != nil {
 			completed(op)
@@ -197,7 +199,7 @@ func (s *sharedScan) sharedPlan(local []LocalEntry, previous []Completed, write 
 			plan.Operations = append(plan.Operations, op)
 		}
 	}
-	if write && s.addLocal(&plan, local, byPath, parents) {
+	if write && (s.direct == nil || !s.direct.single()) && s.addLocal(&plan, local, byPath, parents) {
 		changed = true
 	}
 	return plan, changed || len(byID) > 0
@@ -262,4 +264,17 @@ func sharedOperation(entry Entry, before Completed) Operation {
 		op.Kind = OpReplace
 	}
 	return op
+}
+
+func sharedResult(f SharedFolder, warnings []SkippedFile, err error) ([]SkippedFile, error) {
+	if err == nil || errors.Is(err, errSharedSave) {
+		return warnings, err
+	}
+	reason := "shared-unavailable"
+	if errors.Is(err, errSharedLimit) {
+		reason = "shared-limit"
+	} else if errors.Is(err, errSharedReadOnly) {
+		reason = "shared-permission"
+	}
+	return []SkippedFile{{Path: f.displayPath(), Reason: reason}}, nil
 }

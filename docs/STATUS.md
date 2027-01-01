@@ -2,6 +2,18 @@
 
 ## Linux Companion
 
+[GROV-151](https://torfstack.atlassian.net/browse/GROV-151) and
+[issue #203](https://github.com/torfstack/grove/issues/203) add the
+[Shared with me browser](decisions/0068-shared-browser.md). Choose
+**Home → Shared with me → Browse**. Direct selections use a registered
+sibling folder. Existing shortcuts keep their local paths. Simulated
+Drive tests cover paging, nested selection, preview, permission and scope
+changes, retained copies, duplicate targets, isolated file edits, lost
+responses and reset. The desktop fixture covers navigation, search,
+online open and explicit download approval. Live Drive behavior remains
+unverified. [GROV-150](https://torfstack.atlassian.net/browse/GROV-150)
+tracks the separate Home and Settings header shift.
+
 [Issue #199](https://github.com/torfstack/grove/issues/199) adds
 [shared folders on Home](decisions/0067-shared-access.md) and Linux file
 manager actions. The desktop recognizes shortcuts automatically. Keep offline

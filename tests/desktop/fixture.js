@@ -64,6 +64,19 @@ export const Call = {
       case "main.Desktop.Status":
         if (failAfterUpgrade && view.TwoWay) throw new Error("Status unavailable");
         return delayed || structuredClone(view);
+      case "main.Desktop.BrowseShared":
+        check(request === view.ConnectionKey, "Wrong browser account");
+        return chooseFile.length ? [{Name: "Song.pdf", Key: "song", Owner: "Alex", Editable: false}] : [
+          {Name: "Music", Key: "music", Folder: true, Owner: "Band", Editable: true},
+          {Name: "Schedule", Key: "schedule", Owner: "Alex", Reason: "Online only"},
+        ];
+      case "main.Desktop.PreviewShared":
+        check(chooseFile.join("/") === "music/song", "Wrong preview path");
+        return {Destination: "/example/Shared with me/Song.pdf", Count: 1, Bytes: 87, Skipped: 0};
+      case "main.Desktop.OpenShared":
+        check(chooseFile.join("/") === "music/song", "Wrong shared item");
+        openRequests.push("song");
+        return;
       case "main.Desktop.OpenShortcut":
         check(request === view.ConnectionKey && chooseFile === "share", "Opened wrong shared folder");
         openRequests.push("share");
@@ -254,6 +267,39 @@ function checkEntry(id, direction) {
   check(frames[0].transform === "translateX(" + direction * 22 + "px)" && frames[0].opacity === "0" &&
     frames.at(-1).opacity === "1", id + " wrong entry direction");
   effects[0].finish();
+}
+
+async function checkSharedBrowser() {
+  const panel = el("shared");
+  const press = async selector => {
+    panel.querySelector(selector).click();
+    await settle();
+  };
+  changes.length = 0;
+  await click("shared-browse");
+  check(panel.textContent.includes("Editor") && !panel.hidden, "Missing shared items");
+  const search = el("shared-search");
+  search.value = "band";
+  search.dispatchEvent(new Event("input"));
+  await settle();
+  check(!panel.textContent.includes("Schedule"), "Owner search did not filter");
+  await press(".shared-name");
+  check(panel.textContent.includes("Song.pdf") && panel.textContent.includes("Viewer"), "Missing folder contents");
+  await press(".crumbs button");
+  check(panel.textContent.includes("Schedule"), "Missing parent list");
+  await press(".shared-name");
+  await press(".shared-actions");
+  await press(".shared-online");
+  check(openRequests.pop() === "song", "Missing online open");
+  await press(".shared-preview");
+  check(!changes.length && panel.textContent.includes("87 bytes"), "Browsing must be read only");
+  check(document.documentElement.scrollWidth <= innerWidth, "Shared browser overflow");
+  await click("shared-confirm");
+  check(changes.at(-2).change.SharedTrail.join("/") === "music/song" && change.Action === "sync", "Wrong download");
+  changes.length = 0;
+  await click("shared-browse");
+  await click("status-open");
+  check(panel.hidden, "Back did not leave browser");
 }
 
 async function checkSharedFolders() {
@@ -788,6 +834,7 @@ export async function checkDesktop() {
   await checkLandscape();
   await checkSkippedFiles();
   await checkSharedFolders();
+  await checkSharedBrowser();
   await checkSettingsDrafts();
   await checkOutagePreferences();
   await checkDiagnosticsAccess();

@@ -32,7 +32,7 @@ func (s Service) SetSharedWrites(ctx context.Context, profile string, binding Bi
 			if _, err = s.shortcutLinks(ctx, opts, state, key, true); err != nil {
 				return err
 			}
-			if err = f.verifyClean(ctx, opts.LocalDir); err != nil {
+			if err = f.verifyClean(ctx, state); err != nil {
 				return err
 			}
 		}
@@ -45,8 +45,14 @@ func (s Service) SetSharedWrites(ctx context.Context, profile string, binding Bi
 	return errors.New("keep this shared folder offline first")
 }
 
-func (f SharedFolder) verifyClean(ctx context.Context, localDir string) error {
-	parent, err := os.OpenRoot(localDir)
+func (f SharedFolder) verifyClean(ctx context.Context, state State) error {
+	var parent *os.Root
+	var err error
+	if f.direct() {
+		parent, err = state.openSibling()
+	} else {
+		parent, err = os.OpenRoot(state.Binding.LocalDir)
+	}
 	if err != nil {
 		return errSharedUnavailable
 	}
@@ -54,7 +60,7 @@ func (f SharedFolder) verifyClean(ctx context.Context, localDir string) error {
 	if err = rootPath(parent, f.Path); err != nil {
 		return err
 	}
-	root, err := openIdentifiedRoot(parent, f.Path, *f.Root)
+	root, err := openIdentifiedRoot(parent, f.localRoot(), *f.Root)
 	if err != nil {
 		return err
 	}
@@ -62,7 +68,7 @@ func (f SharedFolder) verifyClean(ctx context.Context, localDir string) error {
 	if !markedSharedRoot(root) {
 		return errSharedUnavailable
 	}
-	local, err := scanLocalScope(ctx, root, map[string]bool{sharedMarker: true}, nil)
+	local, err := scanLocalScope(ctx, root, map[string]bool{sharedMarker: true}, f.include())
 	if err != nil {
 		return err
 	}
@@ -88,7 +94,7 @@ func (s Service) ReviewSharedConflict(ctx context.Context, profile string, bindi
 			continue
 		}
 		c := f.Conflicts[0]
-		if err = f.verifyClean(ctx, opts.LocalDir); err != nil {
+		if err = f.verifyClean(ctx, state); err != nil {
 			return err
 		}
 		if err = verifyConflictStages(profile, c, conflictCandidates(c)); err != nil {
@@ -120,6 +126,13 @@ func (s Service) verifySharedRevisions(ctx context.Context, opts Options, state 
 	if !ok {
 		return errSharedUnavailable
 	}
+	if f.direct() {
+		scan, err := scanDirect(ctx, api, f)
+		if err != nil || scan.paths[c.Path].ID != c.RemoteID {
+			return errSharedUnavailable
+		}
+		return verifyKeptRevisions(ctx, revisions, c)
+	}
 	snapshot, err := state.scanForRun(ctx, api, opts.RemoteRoot, true)
 	if err != nil {
 		return err
@@ -133,23 +146,27 @@ func (s Service) verifySharedRevisions(ctx context.Context, opts Options, state 
 		if err != nil || scan.paths[c.Path].ID != c.RemoteID {
 			return errSharedUnavailable
 		}
-		list, err := revisions.ListRevisions(ctx, c.RemoteID)
-		if err != nil {
-			return err
-		}
-		kept := map[string]drive.Revision{}
-		for _, rev := range list {
-			if rev.KeepForever {
-				kept[rev.ID] = rev
-			}
-		}
-		for _, candidate := range conflictCandidates(c) {
-			rev := kept[candidate.RevisionID]
-			if rev.MD5 != candidate.MD5 || !rev.HasSize || rev.Size != candidate.Size {
-				return errors.New("cannot verify that Drive still has every saved edit")
-			}
-		}
-		return nil
+		return verifyKeptRevisions(ctx, revisions, c)
 	}
 	return errSharedUnavailable
+}
+
+func verifyKeptRevisions(ctx context.Context, revisions drive.SyncMutationAPI, c Conflict) error {
+	list, err := revisions.ListRevisions(ctx, c.RemoteID)
+	if err != nil {
+		return err
+	}
+	kept := map[string]drive.Revision{}
+	for _, rev := range list {
+		if rev.KeepForever {
+			kept[rev.ID] = rev
+		}
+	}
+	for _, candidate := range conflictCandidates(c) {
+		rev := kept[candidate.RevisionID]
+		if rev.MD5 != candidate.MD5 || !rev.HasSize || rev.Size != candidate.Size {
+			return errors.New("cannot verify that Drive still has every saved edit")
+		}
+	}
+	return nil
 }
