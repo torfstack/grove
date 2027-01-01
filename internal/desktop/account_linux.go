@@ -30,6 +30,9 @@ func (s *Setup) openAccount(ctx context.Context, saved record) (Account, io.Clos
 	view := Account{ConnectionKey: connectionKey(saved), Destination: saved.Request.Destination, Generation: saved.Generation}
 	path := s.token(saved)
 	session, err := auth.OpenSession(ctx, path, "read-only")
+	if errors.Is(err, privatefs.ErrLocked) {
+		return Account{}, nil, err
+	}
 	if err != nil {
 		lock, lockErr := privatefs.Acquire(path + ".lock")
 		if lockErr != nil {
@@ -51,11 +54,32 @@ func (s *Setup) Account(ctx context.Context) (Account, error) {
 	if err != nil || !saved.Complete {
 		return Account{}, errors.New("complete desktop setup first")
 	}
-	view, lock, err := s.openAccount(ctx, saved)
-	if err != nil {
-		return Account{}, err
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if err := ctx.Err(); err != nil {
+			return Account{}, err
+		}
+		view, lock, err := s.openAccount(ctx, saved)
+		if err == nil {
+			return view, errors.Join(ctx.Err(), lock.Close())
+		}
+		if !errors.Is(err, privatefs.ErrLocked) {
+			return Account{}, err
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return Account{}, errors.New("account is busy. Wait a moment and try again")
+		}
+		select {
+		case <-ctx.Done():
+			return Account{}, ctx.Err()
+		case <-time.After(min(100*time.Millisecond, remaining)):
+		}
+		current, err := s.readRecord()
+		if err != nil || !current.Complete || connectionKey(current) != connectionKey(saved) {
+			return Account{}, errors.New("desktop connection changed. Reopen Settings and try again")
+		}
 	}
-	return view, errors.Join(ctx.Err(), lock.Close())
 }
 
 func (s *Setup) Disconnect(ctx context.Context, reviewed Account, confirmed bool) error {

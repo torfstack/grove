@@ -99,7 +99,11 @@ for 1.6 seconds, including for quick saves. Keep sign-in guidance visible
 when enabling two-way sync.
 
 Show routine loading in the header and account checks beside the Account
-label. Respect reduced motion and announce progress to screen readers.
+label. When another operation holds the credential lock, retry opening
+Account for up to two seconds. Stop on cancellation or connection changes.
+If the lock stays busy, leave the current page open and suggest trying again.
+Keep disconnect and reset checks separate. Respect reduced motion and
+announce progress to screen readers.
 Keep feedback within the existing header or row height.
 On failure restore the verified value and
 show the reason. Cancel discards drafts. Recheck account, scope and service
