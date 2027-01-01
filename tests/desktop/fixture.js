@@ -126,17 +126,20 @@ async function click(id) {
   check(!el("error").textContent, el("error").textContent);
 }
 
-async function toggleSchedule(toggle, other) {
-  toggle.focus();
-  toggle.click();
-  for (const control of [other, el("interval"), el("seconds"), el("interval-save"), toggle]) {
-    check(!control.disabled, control.id + " flashed its disabled style during " + toggle.id);
-    check(control.closest("[inert]"), control.id + " allowed concurrent schedule edits");
-  }
+async function savePreference(trigger, other) {
+  const controls = Array.from(el("settings").querySelectorAll("input, select, button, textarea"))
+    .filter(control => control.getClientRects().length);
+  const disabled = controls.map(control => control.disabled);
+  trigger.focus();
+  trigger.click();
+  controls.forEach((control, index) => {
+    check(control.disabled === disabled[index], control.id + " changed disabled style during " + trigger.id);
+    check(control.closest("[inert]"), control.id + " allowed concurrent settings edits");
+  });
   other.focus();
   check(document.activeElement !== other, "Could focus another setting during a save");
   await settle();
-  check(!toggle.closest("[inert]") && document.activeElement === toggle, "Schedule focus lost after save");
+  check(!trigger.closest("[inert]") && document.activeElement === trigger, "Settings focus lost after save");
 }
 
 async function home() {
@@ -631,7 +634,7 @@ export async function checkDesktop() {
   delayed = new Promise(resolve => { release = resolve; });
   toggle.focus();
   toggle.click();
-  check(toggle.disabled && toggle.getBoundingClientRect().top === top, "Saving moved the setting");
+  check(toggle.closest("[inert]") && !toggle.disabled && toggle.getBoundingClientRect().top === top, "Saving moved the setting");
   const saving = el("save-status");
   const visible = () => window.getComputedStyle(saving).opacity === "1";
   check(saving.getAttribute("role") === "status" && saving.textContent && !visible(), "Quick save flashed");
@@ -677,7 +680,8 @@ export async function checkDesktop() {
   check(el("download-rate").disabled && el("upload-unlimited").checked, "Unlimited limits are independent");
   await click("upload-unlimited");
   el("upload-rate").value = "64";
-  await click("bandwidth-save");
+  await savePreference(el("bandwidth-save"), el("download-unlimited"));
+  check(!el("error").textContent, el("error").textContent);
   check(change.Action === "bandwidth" && change.Limits.DownloadKiB === 0 && change.Limits.UploadKiB === 64, "Bandwidth directions");
   await openSettings("settings-schedule");
   el("seconds").value = "317";
@@ -688,7 +692,7 @@ export async function checkDesktop() {
   const watch = el("watch-toggle");
   check(watch.type === "checkbox" && !watch.checked && watch.labels.length, "Missing labeled watch checkbox");
   rejectChange = true;
-  await toggleSchedule(watch, el("login-toggle"));
+  await savePreference(watch, el("login-toggle"));
   check(!watch.checked && el("error").textContent && !saved.textContent, "Rejected watch edit lost verified value");
   rejectChange = false;
   await openSettings("settings-schedule");
@@ -1075,7 +1079,8 @@ async function checkSettingsDrafts() {
   check(changes.length === 0, "Edited preview applied during verification");
   rejectChange = true;
   el("show-unchanged").click();
-  check(el("show-unchanged").disabled && el("save-status").textContent, "No pending feedback");
+  check(el("show-unchanged").closest("[inert]") && !el("show-unchanged").disabled &&
+    el("save-status").textContent, "No pending feedback");
   await settle();
   rejectChange = false;
   check(!el("show-unchanged").checked && el("error").textContent && !el("save-status").textContent,
@@ -1102,7 +1107,7 @@ async function checkSettingsDrafts() {
   rejectChange = true;
   const login = el("login-toggle");
   check(login.type === "checkbox" && login.labels.length && login.checked, "Missing labeled login checkbox");
-  await toggleSchedule(login, el("watch-toggle"));
+  await savePreference(login, el("watch-toggle"));
   check(el("error").textContent.includes("Cannot save") && view.AtLogin &&
     login.checked, "Rejected login edit lost verified value");
   rejectChange = false;
