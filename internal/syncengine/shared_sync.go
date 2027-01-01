@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/torfstack/grove/internal/drive"
 )
@@ -119,7 +120,7 @@ func (r *syncRun) transferShared(ctx context.Context, index int, child *executor
 		return nil, err
 	}
 	plan, changed := scan.sharedPlan(local, state.Completed, write)
-	if !fitsSharedLimit(state.Completed, plan) {
+	if !scan.fitsSharedLimit(state.Completed, plan) {
 		return nil, errSharedLimit
 	}
 	warnings := scan.snapshot.skipped
@@ -204,7 +205,8 @@ func (s *sharedScan) sharedPlan(local []LocalEntry, previous []Completed, write 
 
 // Include retained downloads so deleting and adding remote files cannot
 // silently grow the local collection past its limit.
-func fitsSharedLimit(previous []Completed, plan Plan) bool {
+func (s *sharedScan) fitsSharedLimit(previous []Completed, plan Plan) bool {
+	items := len(s.paths)
 	var size int64
 	for _, c := range previous {
 		size += c.Size
@@ -213,7 +215,16 @@ func fitsSharedLimit(previous []Completed, plan Plan) bool {
 		switch op.Kind {
 		case OpReplace, OpUpload:
 			size -= op.Before[0].Size
-		case OpDownload, OpCreate:
+		case OpCreate:
+			items++
+			depth := strings.Count(op.Local.Path, string(filepath.Separator))
+			if op.Local.Kind == "folder" {
+				depth++
+			}
+			if items > sharedItemLimit || depth > sharedDepthLimit {
+				return false
+			}
+		case OpDownload:
 		default:
 			continue
 		}

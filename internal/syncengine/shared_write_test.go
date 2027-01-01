@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/torfstack/grove/internal/drive"
@@ -215,5 +216,49 @@ func TestSharedWritesPreserveConflicts(t *testing.T) {
 				t.Fatal("lost local edit", err)
 			}
 		})
+	}
+}
+
+func TestSharedCreateTraversalLimits(t *testing.T) {
+	scan := sharedScan{paths: map[string]drive.File{}}
+	for i := range sharedItemLimit - 1 {
+		scan.paths[strconv.Itoa(i)] = drive.File{}
+	}
+	create := func(path, kind string) Operation {
+		return Operation{Kind: OpCreate, Local: LocalEntry{Path: path, Kind: kind}}
+	}
+	deep := strings.Repeat("x/", sharedDepthLimit)
+	folder := create(filepath.Clean(deep), "folder")
+	file := create(deep+"lyrics", "file")
+	for _, op := range []Operation{folder, file} {
+		if !scan.fitsSharedLimit(nil, Plan{Operations: []Operation{op}}) {
+			t.Fatal("rejected last permitted item or level")
+		}
+	}
+	if scan.fitsSharedLimit(nil, Plan{Operations: []Operation{folder, file}}) {
+		t.Fatal("accepted item beyond scan limit")
+	}
+	for _, op := range []Operation{create(deep+"more", "folder"), create(deep+"more/notes", "file")} {
+		if scan.fitsSharedLimit(nil, Plan{Operations: []Operation{op}}) {
+			t.Fatal("accepted excessive nesting")
+		}
+	}
+}
+
+func TestSharedOverLimitBlocksWholeBatch(t *testing.T) {
+	s, o, a, b, c := sharedWritableFixture(t)
+	dir := filepath.Join(o.LocalDir, c.Path)
+	if err := os.WriteFile(filepath.Join(dir, "Set", "song.pdf"), []byte("edited"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, strings.Repeat("x/", sharedDepthLimit+1)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RunExisting(t.Context(), o.ProfileDir, b, false); err != nil {
+		t.Fatal(err)
+	}
+	state := testProfileState(t, o)
+	if len(state.SkippedFiles) != 1 || state.SkippedFiles[0].Reason != "shared-limit" || a.creates != 0 || a.updates != 0 || len(a.pinned) != 0 || state.Shared[0].Transaction != nil {
+		t.Fatal("over-limit batch sent a change or left pending work")
 	}
 }

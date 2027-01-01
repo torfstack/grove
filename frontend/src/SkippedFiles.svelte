@@ -10,7 +10,7 @@
     "nested-shortcut": "Grove skips shortcuts inside shared folders",
     "shared-unavailable": "Shared folder unavailable · Check access and the shortcut location. Local copies are kept.",
     "shared-changes": "Some files changed locally, moved or disappeared. Grove kept your copies.",
-    "shared-limit": "Shared download exceeds the file or folder limit",
+    "shared-limit": "Shared sync limit reached · 500 MB per file, 5 GB per folder, 10,000 items or 100 folder levels",
     form: "Google Forms isn’t supported",
     drawing: "Google Drawings isn’t supported",
     "google-file": "Unsupported Google file type",

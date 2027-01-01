@@ -13,6 +13,8 @@ import (
 )
 
 const (
+	sharedItemLimit   = 10_000
+	sharedDepthLimit  = 100
 	sharedFolderLimit = 5_000_000_000
 	sharedFileLimit   = 500_000_000
 )
@@ -51,7 +53,7 @@ func scanShared(ctx context.Context, api drive.API, link Entry, rules ignoreRule
 }
 
 func (s *sharedScan) walk(ctx context.Context, parent, dir string, depth int) error {
-	if depth > 100 {
+	if depth > sharedDepthLimit {
 		return errSharedLimit
 	}
 	files, err := drive.ListAll(ctx, s.api, drive.ChildrenQuery(parent))
@@ -67,7 +69,7 @@ func (s *sharedScan) walk(ctx context.Context, parent, dir string, depth int) er
 			return errSharedUnavailable
 		}
 		s.files[f.ID] = f
-		if len(s.files) > 10002 {
+		if len(s.paths) >= sharedItemLimit {
 			return errSharedLimit
 		}
 		path := filepath.Join(dir, f.Name)
