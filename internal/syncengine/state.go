@@ -55,6 +55,9 @@ func validateState(s State, binding Binding) (State, error) {
 			return State{}, errDocumentCollision
 		}
 	}
+	if err := validateSkippedFiles(s.SkippedFiles); err != nil {
+		return State{}, err
+	}
 	s.Conflicts = normalizeConflicts(s.Conflicts)
 	if s.Selection != nil {
 		if err := validateStoredSelection(s.Selection); err != nil {

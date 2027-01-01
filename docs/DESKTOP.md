@@ -73,6 +73,13 @@ If a sync is using your credentials, the spinner stays visible while Grove
 retries for up to two seconds. If the account is still busy, try again
 after the sync finishes.
 
+In download-only mode, open **Review skipped files** on Home to see which
+files Grove couldn’t download and why. Examples include Drive shortcuts,
+Google Forms and files missing a checksum. The other files can still sync.
+An existing local copy of a skipped file may be out of date. Grove checks
+again on the next sync. Before enabling two-way sync, resolve the issue or
+exclude the affected paths and run **Sync now** to clear the warning.
+
 **Recent changes** shows up to three recent file operations. Expand an
 entry for its path and exact time. Choose **View all** to filter Activity
 by direction and outcome. A completed transfer tells you about that file.

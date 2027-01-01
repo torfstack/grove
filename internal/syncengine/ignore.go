@@ -150,7 +150,7 @@ func (s Service) PreviewIgnore(ctx context.Context, profile string, expected Bin
 		paths[path] = true
 		return true
 	}
-	snapshot, err := state.scanWithFilter(ctx, api, opts.RemoteRoot, match)
+	snapshot, err := state.scanWithFilter(ctx, api, opts.RemoteRoot, scanPolicy{ignore: match, skipUnsupported: s.SkipUnsupportedDownloads})
 	if err != nil {
 		return view, err
 	}

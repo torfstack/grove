@@ -338,6 +338,11 @@ The shared tray presentation and coordinator have Darwin-specific AppKit and lau
 
 ## Desktop transfer status
 
+The desktop opts into [skipped download warnings](decisions/0065-skipped-downloads.md)
+only for download-only profiles. The scan separates unavailable files from
+download targets and retains their identities in memory through planning.
+Offline inspection reads the last saved warnings under the profile lock.
+
 The sync engine reports planned file counts and sizes, then updates pending
 counts after each operation. For desktop accounts, the Drive client counts
 file body bytes after bandwidth pacing. Concurrent readers update one

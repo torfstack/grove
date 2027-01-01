@@ -29,6 +29,9 @@ func TestTrayPresentation(t *testing.T) {
 		{"failed", func(s *Sample) { s.Status.LastRecorded.Outcome = "failed" }, "grove-attention", "NeedsAttention", "Last sync failed"},
 		{"busy", func(s *Sample) { s.Status.LastRecorded.Outcome = "busy" }, "grove-idle", "Active", "Last sync busy"},
 		{"cancelled", func(s *Sample) { s.Status.LastRecorded.Outcome = "cancelled" }, "grove-idle", "Active", "Last sync cancelled"},
+		{"skipped files", func(s *Sample) {
+			s.Status.Profile.SkippedFiles = []syncengine.SkippedFile{{Path: "secret-path", Reason: "form"}}
+		}, "grove-idle", "Active", "Files skipped: 1"},
 		{"conflicts", func(s *Sample) { s.Status.Profile.ConflictCount = 2 }, "grove-attention", "NeedsAttention", "Conflicts: 2"},
 		{"recovery", func(s *Sample) { s.Status.Profile.RecoveryPending = true }, "grove-attention", "NeedsAttention", "Recovery pending"},
 		{"unknown", func(s *Sample) { s.Status.Owner = "unknown" }, "grove-attention", "NeedsAttention", "Status unavailable"},

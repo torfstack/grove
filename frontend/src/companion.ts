@@ -109,6 +109,8 @@ export function homeStatus(view: View, nowMs: number) {
     nowMs - finish < 60000 ? "Synced just now" : "Synced " + relativeDuration(nowMs - finish, Math.floor) + " ago";
   const summary =
     next === nowMs ? "Next check due now" : "Next check in " + relativeDuration(next - nowMs, Math.ceil);
+  const skipped = view.SkippedFiles?.length;
+  if (skipped) return state(skipped === 1 ? "1 file skipped" : skipped + " files skipped", "warning", summary);
   return state(headline, "healthy", summary);
 }
 

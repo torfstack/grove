@@ -5,6 +5,7 @@
   import { modeLabel } from "./preferences";
   import Details from "./Details.svelte";
   import Landscape from "./Landscape.svelte";
+  import SkippedFiles from "./SkippedFiles.svelte";
   import TransferBar from "./TransferBar.svelte";
 
   const attempt = $derived(ui.page === "status" && ui.home?.running && ui.home.tone === "active"
@@ -53,6 +54,9 @@
     </div>
     <p id="status-message" role="status">{ui.message}</p>
   </div>
+  {#if ui.view?.Stage === "ready" && ui.view.SkippedFiles?.length}
+    <SkippedFiles files={ui.view.SkippedFiles} />
+  {/if}
   <div id="drive-folder" hidden={!ui.view?.Destination}>
     <div>
       <strong>My Drive</strong>

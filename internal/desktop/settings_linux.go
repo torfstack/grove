@@ -114,6 +114,7 @@ func (s *Setup) changeProfile(ctx context.Context, c Change, cfg daemon.Config, 
 	defer func() { err = errors.Join(err, guard.Close()) }()
 	engine := s.engine
 	engine.RegistryDir = cfg.RegistryDir
+	engine.SkipUnsupportedDownloads = cfg.Mode == daemon.ModeDownload
 	engine.Bandwidth = cfg.Bandwidth()
 	summary, err := engine.InspectProfile(ctx, cfg.ProfileDir)
 	if err != nil || summary.Binding != (syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token(saved)}) {
@@ -168,6 +169,9 @@ func (s *Setup) changePopulatedProfile(ctx context.Context, c Change, cfg daemon
 		cfg.Mode = daemon.ModeDownload
 		return cfg.SaveDesktop()
 	case "two-way":
+		if len(summary.SkippedFiles) > 0 {
+			return errors.New("resolve or exclude the skipped files, then sync again before enabling uploads")
+		}
 		if summary.Selection.NeedsDownload() {
 			return errors.New("finish downloading the selected folders before enabling uploads")
 		}
@@ -283,7 +287,15 @@ func (s *Setup) Ignore(ctx context.Context, draft *string) (syncengine.IgnorePre
 		return syncengine.IgnorePreview{}, errors.New("complete desktop setup first")
 	}
 	binding := syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token(saved)}
-	return s.engine.PreviewIgnore(ctx, saved.ProfileDir, binding, draft)
+	engine := s.engine
+	if m, ok := s.manager.(settingsReader); ok && draft != nil {
+		cfg, _, err := m.settings(ctx, saved)
+		if err != nil {
+			return syncengine.IgnorePreview{}, err
+		}
+		engine.SkipUnsupportedDownloads = cfg.Mode == daemon.ModeDownload
+	}
+	return engine.PreviewIgnore(ctx, saved.ProfileDir, binding, draft)
 }
 
 func selectionRevision(selection *syncengine.Selection) string {

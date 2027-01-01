@@ -1,0 +1,26 @@
+<script lang="ts">
+  import type { SkippedFile } from "./desktop";
+
+  const { files }: { files: SkippedFile[] } = $props();
+  const reasons: Record<string, string> = {
+    shortcut: "Drive shortcut · Grove doesn’t follow shortcuts",
+    form: "Google Forms isn’t supported",
+    drawing: "Google Drawings isn’t supported",
+    "google-file": "Unsupported Google file type",
+    permission: "Drive doesn’t allow downloads for this file",
+    size: "Missing or invalid file size",
+    checksum: "Missing or invalid checksum",
+    type: "Missing file type",
+    version: "Missing file version",
+  };
+</script>
+
+<details id="skipped-files">
+  <summary id="skipped-toggle">Review skipped files ({files.length})</summary>
+  <p>Grove couldn’t download these files. Existing local copies may be out of date. Grove will check again on the next sync.</p>
+  <ul aria-label="Skipped files">
+    {#each files as file (file.path)}
+      <li><bdi>{file.path}</bdi><span>{reasons[file.reason] ?? "File unavailable"}</span></li>
+    {/each}
+  </ul>
+</details>

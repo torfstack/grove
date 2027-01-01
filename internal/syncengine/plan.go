@@ -23,7 +23,7 @@ func BuildPlan(remote Snapshot, local []LocalEntry, state State) (Plan, error) {
 	}
 	entries := append([]Entry(nil), remote.Entries...)
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
-	if err := validateDownloadTargets(entries, state.Completed); err != nil {
+	if err := validateDownloadTargets(entries, state.Completed, remote.skippedIDs); err != nil {
 		return Plan{}, err
 	}
 	p := downloadPlan{simulated: append([]Completed(nil), state.Completed...)}
@@ -47,7 +47,7 @@ type downloadPlan struct {
 	directories map[string]bool
 }
 
-func validateDownloadTargets(entries []Entry, simulated []Completed) error {
+func validateDownloadTargets(entries []Entry, simulated []Completed, skipped map[string]string) error {
 	byID := map[string]Entry{}
 	paths := map[string]bool{}
 	for _, e := range entries {
@@ -64,10 +64,10 @@ func validateDownloadTargets(entries []Entry, simulated []Completed) error {
 	ids := map[string]bool{}
 	for _, c := range simulated {
 		e, ok := byID[c.RemoteID]
-		if !ok {
+		if !ok && (c.Kind != "file" || skipped[c.RemoteID] != c.Path) {
 			return errors.New("remote removal is unsupported")
 		}
-		if ids[c.RemoteID] || entryKind(e) != c.Kind {
+		if ids[c.RemoteID] || ok && entryKind(e) != c.Kind {
 			return errors.New("remote identity or type conflict")
 		}
 		ids[c.RemoteID] = true

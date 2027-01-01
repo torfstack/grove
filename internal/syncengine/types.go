@@ -12,6 +12,8 @@ type Entry struct {
 	Remote drive.File `json:"remote"`
 }
 type Snapshot struct {
+	skipped         []SkippedFile
+	skippedIDs      map[string]string
 	documents       []Entry
 	Entries         []Entry
 	ignorePathKinds map[string]bool
@@ -124,6 +126,7 @@ type Selection struct {
 	FolderIDs         []string                    `json:"folder_ids,omitempty"`
 }
 type State struct {
+	SkippedFiles       []SkippedFile `json:"skipped_files,omitempty"`
 	probeChanges       map[string]FileIdentity
 	source             *initialSource
 	Documents          string                  `json:"documents,omitempty"`
@@ -205,6 +208,7 @@ type CandidateCapture struct {
 }
 type Plan struct{ Operations []Operation }
 type Options struct {
+	skipUnsupported                             bool
 	InitialReadWindow                           int
 	recordActivity                              bool
 	progress                                    func(PendingTransfers)

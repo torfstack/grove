@@ -28,7 +28,14 @@ func (s *Selection) NeedsDownload() bool {
 }
 
 func (s State) scan(ctx context.Context, api drive.API, root string) (Snapshot, error) {
-	snapshot, err := s.scanTree(ctx, api, root)
+	return s.scanForRun(ctx, api, root, false)
+}
+
+func (s State) scanForRun(ctx context.Context, api drive.API, root string, skip bool) (Snapshot, error) {
+	snapshot, err := s.scanTree(ctx, api, root, skip)
+	if err == nil {
+		err = snapshot.checkSkipped(s.Completed)
+	}
 	if err != nil || len(snapshot.documents) == 0 {
 		return snapshot, err
 	}
@@ -45,12 +52,12 @@ func (s State) scan(ctx context.Context, api drive.API, root string) (Snapshot, 
 	return snapshot, nil
 }
 
-func (s State) scanTree(ctx context.Context, api drive.API, root string) (Snapshot, error) {
+func (s State) scanTree(ctx context.Context, api drive.API, root string, skip bool) (Snapshot, error) {
 	if !s.filtered() {
-		return Scan(ctx, api, root)
+		return scanRemote(ctx, api, root, nil, scanPolicy{skipUnsupported: skip})
 	}
 	rules := s.rules()
-	snapshot, err := s.scanWithFilter(ctx, api, root, rules.matches)
+	snapshot, err := s.scanWithFilter(ctx, api, root, scanPolicy{ignore: rules.matches, skipUnsupported: skip})
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -84,11 +91,11 @@ func (s State) scanTree(ctx context.Context, api drive.API, root string) (Snapsh
 	return snapshot, nil
 }
 
-func (s State) scanWithFilter(ctx context.Context, api drive.API, root string, match ignoreMatch) (Snapshot, error) {
+func (s State) scanWithFilter(ctx context.Context, api drive.API, root string, policy scanPolicy) (Snapshot, error) {
 	if !s.partial() {
-		return scanRemote(ctx, api, root, nil, match)
+		return scanRemote(ctx, api, root, nil, policy)
 	}
-	return scanFolders(ctx, api, root, s.Selection.FolderIDs, match)
+	return scanFolders(ctx, api, root, s.Selection.FolderIDs, policy)
 }
 func (s State) folderScope(snapshot Snapshot) func(string) bool {
 	if !s.partial() {
@@ -124,6 +131,9 @@ func (s State) writablePath(path string) bool {
 }
 
 func (s State) verifyRoots(snapshot Snapshot, local []LocalEntry) error {
+	if len(snapshot.skipped) > 0 {
+		return errors.New("two-way sync requires a complete supported listing")
+	}
 	if !s.partial() {
 		return nil
 	}

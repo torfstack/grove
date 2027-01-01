@@ -180,7 +180,7 @@ func TestRemotePollingStatus(t *testing.T) {
 }
 
 func TestProfilePathsStayOutOfStatusJSON(t *testing.T) {
-	report := StatusReport{Profile: &ProfileView{RecoveryPath: "private-upload", ConflictPaths: []string{"private-conflict"}}}
+	report := StatusReport{Profile: &ProfileView{SkippedFiles: []syncengine.SkippedFile{{Path: "private-form", Reason: "form"}}, RecoveryPath: "private-upload", ConflictPaths: []string{"private-conflict"}}}
 	data, err := json.Marshal(report)
 	if err != nil || strings.Contains(string(data), "private-") {
 		t.Fatal("profile paths exposed through daemon status")

@@ -48,8 +48,11 @@ follow the incremental behavior below. Local deletion propagation is implemented
 according to
 [spec 000007](spec/000007-deletion-propagation-design.md).
 Owned Docs, Sheets and Slides get [local browser links and optional exports](CLI.md#google-docs-sheets-and-slides).
-Unsupported names, symlinks, other native types, Drive shortcuts, duplicates, shared drives, and non-owned files fail
-preflight rather than being silently skipped.
+Desktop download-only sync [reports skipped files](decisions/0065-skipped-downloads.md)
+for other Google-native types, Drive shortcuts and files without the required
+download capability or metadata. Two-way and standalone CLI scans reject them.
+Unsafe names, symlinks, duplicate names or identities, shared drives and
+non-owned entries still fail preflight.
 
 Download verification and recovery accept a metadata-version increase only when
 the same binary revision, modified time, size/checksum, identity, type, parent,

@@ -13,13 +13,14 @@ import (
 )
 
 type Service struct {
-	Transfers      drive.TransferHooks
-	Bandwidth      *drive.Bandwidth
-	RecordActivity bool
-	Progress       func(PendingTransfers)
-	BeginTransfers func(TransferPlan)
-	RegistryDir    string
-	OpenAPI        func(context.Context, string, string) (drive.API, func() error, error)
+	SkipUnsupportedDownloads bool
+	Transfers                drive.TransferHooks
+	Bandwidth                *drive.Bandwidth
+	RecordActivity           bool
+	Progress                 func(PendingTransfers)
+	BeginTransfers           func(TransferPlan)
+	RegistryDir              string
+	OpenAPI                  func(context.Context, string, string) (drive.API, func() error, error)
 }
 
 func Run(ctx context.Context, opts Options) (Result, error) { return (Service{}).Run(ctx, opts) }
@@ -53,6 +54,7 @@ func (s Service) run(ctx context.Context, opts Options, prepare bool) (Result, e
 		access = "read-write"
 	}
 	opts.recordActivity = s.RecordActivity
+	opts.skipUnsupported = s.SkipUnsupportedDownloads && !opts.TwoWay
 	return runProfile(ctx, opts, registry, prepare, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })
 }
 
@@ -151,11 +153,12 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, errors.New("two-way sync requires a mutation-capable Drive API")
 		}
 	}
-	snapshot, err := state.scan(ctx, api, opts.RemoteRoot)
+	snapshot, err := state.scanForRun(ctx, api, opts.RemoteRoot, opts.skipUnsupported)
 	if err != nil {
 		return result, err
 	}
 	if prepare {
+		state.SkippedFiles = snapshot.skipped
 		return result, prepareDestination(ctx, registry, opts, state)
 	}
 	return runWithDestination(ctx, opts, lease, state, isNew, api, snapshot)
@@ -306,8 +309,9 @@ func (r *syncRun) run(ctx context.Context) error {
 	if err := r.transfer(ctx); err != nil {
 		return err
 	}
-	if !state.PopulationComplete || r.restoring != nil {
+	if !state.PopulationComplete || r.restoring != nil || !slices.Equal(state.SkippedFiles, r.snapshot.skipped) {
 		next := *state
+		next.SkippedFiles = r.snapshot.skipped
 		next.PopulationComplete = true
 		if r.restoring != nil {
 			next.Selection = completeSelection(state.Selection)

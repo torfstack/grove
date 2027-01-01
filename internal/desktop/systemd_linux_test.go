@@ -443,6 +443,11 @@ func TestDesktopChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	change(Change{Action: "watch-on"}, false)
+	state.SkippedFiles = []syncengine.SkippedFile{{Path: "Link", Reason: "shortcut"}}
+	save()
+	change(upload, false)
+	state.SkippedFiles = nil
+	save()
 	change(upload, true)
 	change(Change{Action: "watch-on"}, true)
 	if !s.Status(t.Context()).WatchLocal {

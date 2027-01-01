@@ -307,3 +307,45 @@ func checkTwoWaySetup(t *testing.T, root string, folders []string) {
 		t.Fatalf("retry: %v", err)
 	}
 }
+
+type shortcutDrive struct{ setupDrive }
+
+func (d *shortcutDrive) List(ctx context.Context, query, token string) (drive.Page, error) {
+	page, err := d.setupDrive.List(ctx, query, token)
+	if query == drive.ChildrenQuery("A") {
+		page.Files = append(page.Files, drive.File{
+			ID: "shortcut-id", Name: "Link", Parents: []string{"A"}, OwnedByMe: true,
+			MIMEType: "application/vnd.google-apps.shortcut",
+		})
+	}
+	return page, err
+}
+
+func TestDownloadSetupWithShortcut(t *testing.T) {
+	dir := t.TempDir()
+	api := &shortcutDrive{}
+	block := false
+	engine := syncengine.Service{RegistryDir: filepath.Join(dir, "registry"), OpenAPI: func(context.Context, string, string) (drive.API, func() error, error) {
+		if block {
+			return nil, nil, errors.New("temporary outage")
+		}
+		return api, func() error { block = true; return nil }, nil
+	}}
+	setup, err := New(filepath.Join(dir, "config"), filepath.Join(dir, "state"), auth.Service{}, engine, &retryManager{calls: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := Request{RootID: "my-drive", Destination: filepath.Join(dir, "local"), FolderIDs: []string{"A"}}
+	if err := setup.Start(t.Context(), req); err == nil || setup.Status(t.Context()).Stage != "pending" {
+		t.Fatalf("expected a retryable setup, got %v", err)
+	}
+	block = false
+	if err := setup.Retry(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := setup.Status(t.Context()); got.Stage != "ready" {
+		t.Fatalf("setup stopped at %s", got.Stage)
+	} else if !slices.Equal(got.SkippedFiles, []syncengine.SkippedFile{{Path: "A/Link", Reason: "shortcut"}}) {
+		t.Fatalf("missing shortcut warning: %+v", got.SkippedFiles)
+	}
+}
