@@ -61,7 +61,12 @@ Two-way requires read-write access and supports either scope. Keep
 Grove open for the initial download. Retry setup after interruption. Only
 after population completes can the daemon upload local changes. Reconnect before setup to change direction.
 
-The Companion opens on the current sync status. Choose **Open folder**
+The Companion opens on the current sync status. The landscape moves while
+Grove reports an active sync. Read the status text for the result. The
+desktop’s reduced-motion preference keeps the landscape, page transitions
+and save feedback static.
+
+Choose **Open folder**
 to visit the local destination in your file manager. If the connection or
 folder has changed, verify the destination under **Settings → Account**.
 

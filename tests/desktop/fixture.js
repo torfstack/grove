@@ -193,12 +193,78 @@ async function checkHomeStatus() {
   check(!homeStatus(healthy, now).headline.startsWith("Synced"), "invalid attempt");
 }
 
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function checkEntry(id, direction) {
+  const effects = el(id).getAnimations();
+  if (reducedMotion()) {
+    check(!effects.length, id + " ignored reduced motion");
+    return;
+  }
+  check(effects.length === 1, id + " missing a single entry transition");
+  const frames = effects[0].effect.getKeyframes();
+  check(frames[0].transform === "translateX(" + direction * 22 + "px)" && frames[0].opacity === "0" &&
+    frames.at(-1).opacity === "1", id + " wrong entry direction");
+  effects[0].finish();
+}
+
+async function checkLandscape() {
+  const scene = () => el("status").querySelector(".landscape");
+  const last = view.Sync.last_recorded;
+  check(scene() && !scene().getAnimations({subtree: true}).length, "Missing or moving idle landscape");
+  view.Sync.last_recorded = {...last, phase: "syncing"};
+  await home();
+  const trail = scene().querySelector(".trail");
+  const animations = trail.getAnimations();
+  check(animations.length === (reducedMotion() ? 0 : 1), "Sync trail motion preference");
+  poll();
+  await settle();
+  check(trail.getAnimations()[0] === animations[0], "Poll restarted the trail");
+  view.Sync.last_recorded = last;
+  await home();
+  check(!scene().getAnimations({subtree: true}).length, "Landscape kept moving after sync");
+  const mark = el("headline").querySelector(".checkmark");
+  check(mark.getAnimations().length === (reducedMotion() ? 0 : 1), "Completion motion preference");
+  mark.getAnimations().forEach(animation => animation.finish());
+  poll();
+  await settle();
+  check(!mark.getAnimations().length, "Poll replayed completion");
+  view.Sync.last_recorded = {...last, phase: "syncing"};
+  await home();
+  view.Sync.last_recorded = {...last, outcome: "failed"};
+  await home();
+  check(!scene()?.getClientRects().length && !mark.getClientRects().length, "Failure showed a success scene");
+  view.Sync.last_recorded = last;
+  await home();
+}
+
+function checkSavedFade(saved) {
+  const pill = saved.querySelector(".pill");
+  check(pill, "Missing Saved bubble");
+  const animations = pill.getAnimations();
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    check(!animations.length && window.getComputedStyle(pill).opacity === "1", "Saved should skip motion");
+    return;
+  }
+  check(animations.length === 1, "Missing Saved fade");
+  const fade = animations[0];
+  const duration = fade.effect.getTiming().duration;
+  function opacityAt(fraction) {
+    fade.currentTime = duration * fraction;
+    return Number(window.getComputedStyle(pill).opacity);
+  }
+  check(opacityAt(0) === 0 && opacityAt(.05) > 0 && opacityAt(.05) < 1 &&
+    opacityAt(.5) === 1 && opacityAt(.93) < 1 && opacityAt(.93) > 0 &&
+    opacityAt(1) === 0, "Saved should fade in, hold and fade out");
+}
+
 function checkInViewport(id) {
   const {top, bottom} = el(id).getBoundingClientRect();
   check(top >= 0 && bottom > top && bottom <= window.innerHeight, id + " outside initial viewport");
 }
 
 function checkHomeWidth() {
+  el("status").getAnimations().forEach(animation => animation.finish());
   const width = document.documentElement.clientWidth;
   const content = Math.min(width - 40, 800);
   for (const selector of [".bar", "#status .overview", "#controls", "#drive-folder", "#recent-changes"]) {
@@ -223,12 +289,18 @@ async function checkFolderAction() {
   check(!el("account-label").hidden && el("account-label").textContent === "Account 2", "Missing header identity");
   check(el("account-open").closest("section").id === "settings", "Other account action outside Settings");
   await openSettings();
+  checkEntry("settings", 1);
+  const rows = [...document.querySelectorAll(".preferences-row")];
+  const delays = rows.map(row => row.getAnimations().find(animation => animation.animationName === "reveal")?.effect.getTiming().delay);
+  check(delays.every((delay, index) => delay === (reducedMotion() ? undefined : index * 24)), "Settings stagger");
+  rows.forEach(row => row.getAnimations().forEach(animation => animation.finish()));
   check(identityRequests === 0, "Settings summary loaded account identity");
   const row = el("account-open");
   const rowTop = row.getBoundingClientRect().top;
   let finishAccount;
   pendingAccount = new Promise(resolve => { finishAccount = resolve; });
   await click("account-open");
+  check(el("account").hidden && !el("account").getAnimations().length, "Account entered before verification");
   const spinner = row.querySelector(".spinner");
   check(spinner && spinner.getClientRects().length && row.getAttribute("aria-busy") === "true" &&
     !el("progress").getClientRects().length && row.getBoundingClientRect().top === rowTop,
@@ -238,6 +310,7 @@ async function checkFolderAction() {
   pendingAccount = undefined;
   finishAccount({Email: "test@example.invalid", Destination: view.Destination, ConnectionKey: view.ConnectionKey});
   await settle();
+  checkEntry("account", 1);
   check(!row.querySelector(".spinner"), "Account loading indicator remained after navigation");
   check(identityRequests === 1, "Account row did not load identity");
   check(document.activeElement === el("account").querySelector("h1"), "Account heading focus");
@@ -245,11 +318,16 @@ async function checkFolderAction() {
   await click("other-account");
   check(otherAccountRequests === 1, "Other account action did not dispatch");
   await click("section-back");
+  checkEntry("settings", -1);
+  poll();
+  await settle();
+  check(!el("settings").getAnimations().length, "Status refresh replayed the page transition");
   check(document.activeElement === el("account-open"), "Account row did not regain focus");
   pendingAccount = Promise.reject(new Error("Account unavailable"));
   row.click();
   await settle();
   pendingAccount = undefined;
+  check(!el("account").getAnimations().length && el("account").hidden, "Failed lookup opened Account");
   check(!row.querySelector(".spinner") && row.getAttribute("aria-busy") === "false" &&
     el("error").textContent === "Account unavailable", "Account failure left a spinner or hid the error");
   view.AccountNumber = 1;
@@ -545,6 +623,7 @@ async function checkThemeChange() {
   check(el("theme-system")?.checked, "Missing default System theme");
   checkInViewport("theme-dark");
   await click("theme-light");
+  const firstConfirmation = el("saved-status").querySelector(".pill");
   const light = background();
   const mark = document.querySelector(".brand img");
   check(mark.currentSrc.endsWith("/pines.svg"), "Light theme logo");
@@ -553,6 +632,9 @@ async function checkThemeChange() {
   await settle();
   check(background() === light, "Native dark mode overrode Light");
   await click("theme-dark");
+  const secondConfirmation = el("saved-status").querySelector(".pill");
+  check(firstConfirmation && secondConfirmation && firstConfirmation !== secondConfirmation,
+    "A second save should restart the confirmation");
   const night = background();
   check(night !== light && mark.currentSrc.endsWith("/pines-dark.svg"), "Dark theme and logo");
   dark = false;
@@ -591,6 +673,7 @@ export async function checkDesktop() {
   view.Sync.last_recorded.next_attempt_at = new Date(now + 180000).toISOString();
   await home();
   check(el("headline").textContent.startsWith("Synced"), "Missing completed attempt");
+  await checkLandscape();
   await checkSettingsDrafts();
   await checkOutagePreferences();
   await checkDiagnosticsAccess();
@@ -653,6 +736,7 @@ export async function checkDesktop() {
   const saved = el("saved-status");
   check(saved.textContent.includes("Saved") && !saving.querySelector(".spinner"), "Save confirmation missing");
   checkInViewport("saved-status");
+  checkSavedFade(saved);
   check(view.ShowUnchanged, "Missing saved preference");
   view.OtherConfigured = false;
   await home();
@@ -673,6 +757,7 @@ export async function checkDesktop() {
     "Skipped filter should keep conflict skips and omit routine checks");
   el("outcome-filter").value = "";
   await openSettings("settings-bandwidth");
+  checkEntry("settings", 1);
   check(el("upload-unlimited").checked && el("download-rate").value === "256", "Bandwidth settings");
   check(document.activeElement === el("settings-title"), "Bandwidth heading focus");
   check(document.documentElement.scrollWidth <= innerWidth, "Bandwidth overflow");

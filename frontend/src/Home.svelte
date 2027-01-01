@@ -4,12 +4,31 @@
   import Recent from "./Recent.svelte";
   import { modeLabel } from "./preferences";
   import Details from "./Details.svelte";
+  import Landscape from "./Landscape.svelte";
+
+  const scenic = $derived(ui.home?.tone === "healthy" || ui.home?.tone === "active" || ui.home?.tone === "quiet");
+  let mark: HTMLSpanElement;
+  let wasSyncing = false;
+  $effect(() => {
+    const home = ui.page === "status" ? ui.home : undefined;
+    if (wasSyncing && home?.tone === "healthy" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      mark.animate([
+        { opacity: 0, transform: "translateY(-.22em) rotate(-65deg) scale(.25)" },
+        { offset: .65, transform: "translateY(-.22em) rotate(-45deg) scale(1.3)" },
+        { opacity: 1, transform: "translateY(-.22em) rotate(-45deg)" },
+      ], { duration: 480, easing: "cubic-bezier(.21,.85,.23,1)" });
+    }
+    wasSyncing = home?.tone === "active" && home.running;
+  });
 </script>
 
 <section id="status" data-tone={ui.home?.tone} data-syncing={String(!!ui.home?.running && ui.view?.Stage === "ready")} hidden={ui.page !== "status"}>
   <div class="overview">
+    {#if ui.page === "status" && scenic}
+      <Landscape />
+    {/if}
     <div class="eyebrow"><span class="dot"></span>Sync status</div>
-    <h1 tabindex="-1" id="headline" aria-live="polite">{ui.home?.headline}</h1>
+    <h1 tabindex="-1" id="headline" aria-live="polite"><span bind:this={mark} class="checkmark" aria-hidden="true"></span>{ui.home?.headline}</h1>
     <p id="summary">{ui.home?.summary}</p>
   </div>
   <div class="notice" id="attention" hidden>

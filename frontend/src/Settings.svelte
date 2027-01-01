@@ -33,9 +33,10 @@
   </div>
   <p class="muted" id="settings-access" role="status" hidden></p>
   <div id="settings-summary" hidden={!!ui.section} class="preferences-list">
-    {#each summary as row (row.id)}
+    {#each summary as row, index (row.id)}
       <button id={row.id === "account" ? "account-open" : "settings-" + row.id}
-        aria-busy={row.id === "account" && ui.checkingAccount} class="preferences-row" data-preference={row.id} onclick={() => openSection(row.id)}>
+        aria-busy={row.id === "account" && ui.checkingAccount} class="preferences-row" style:--delay={index * 24 + "ms"}
+        data-preference={row.id} onclick={() => openSection(row.id)}>
         <span class="preferences-icon">
           <svg aria-hidden="true" viewBox="0 0 24 24">
             {#if row.id === "account"}

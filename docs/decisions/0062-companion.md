@@ -14,3 +14,8 @@ standalone window where the optional add-ons are installed.
 Start with the existing sync capabilities. Future sharing must be online by
 default. Receiving a share alone never authorizes a download. Storage limits,
 shared-item handling and later implementation phases need their own review.
+
+The approved [Landscape design](../spec/000059-landscape-design.md)
+adds motion to the existing window. Use the system reduced-motion
+preference and existing theme choices. Keep motion tied to observed
+state and navigation so a status refresh cannot imply a successful sync.

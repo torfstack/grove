@@ -2,6 +2,14 @@
 
 ## Linux Companion
 
+[Issue #189](https://github.com/torfstack/grove/issues/189) brings
+[Landscape](spec/000059-landscape-design.md) to Home and Settings.
+The illustration follows observed sync activity. The Account transition
+waits for verification and preserves the inline spinner. Reduced motion
+keeps feedback static. The Saved fade includes the work from
+[PR #184](https://github.com/torfstack/grove/pull/184). The synthetic
+fixture passed all seven Chromium cases and a WebKitGTK 6 run.
+
 [Issue #187](https://github.com/torfstack/grove/issues/187) extends the
 Schedule fix to every preference save. Settings blocks interaction as a
 whole, keeping native control styles and existing disabled states intact.

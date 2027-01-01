@@ -1,9 +1,11 @@
 <script lang="ts">
+  import Landscape from "./Landscape.svelte";
   import { ui } from "./ui.svelte";
 </script>
 
 <section id="signin" hidden={ui.page !== "signin"}>
   <div class="overview">
+    {#if ui.page === "signin"}<Landscape />{/if}
     <div class="eyebrow">Welcome to Grove</div>
     <h1 tabindex="-1" id="connect-title">Connect Google Drive</h1>
     <p id="connect-help"></p>
