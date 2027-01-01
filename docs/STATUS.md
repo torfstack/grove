@@ -2,6 +2,11 @@
 
 ## Linux Companion
 
+[Issue #191](https://github.com/torfstack/grove/issues/191) keeps the inline
+Account spinner visible while retrying a busy credential lock for up to two
+seconds. The lookup stops on cancellation or a changed connection. Disconnect
+and reset still require exclusive access without waiting for a retry.
+
 [Issue #189](https://github.com/torfstack/grove/issues/189) brings
 [Landscape](spec/000059-landscape-design.md) to Home and Settings.
 The illustration follows observed sync activity. The Account transition

@@ -69,6 +69,9 @@ and save feedback static.
 Choose **Open folder**
 to visit the local destination in your file manager. If the connection or
 folder has changed, verify the destination under **Settings → Account**.
+If a sync is using your credentials, the spinner stays visible while Grove
+retries for up to two seconds. If the account is still busy, try again
+after the sync finishes.
 
 **Recent changes** shows up to three recent file operations. Expand an
 entry for its path and exact time. Choose **View all** to filter Activity
