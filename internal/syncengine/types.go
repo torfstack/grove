@@ -208,6 +208,7 @@ type Options struct {
 	InitialReadWindow                           int
 	recordActivity                              bool
 	progress                                    func(PendingTransfers)
+	beginTransfers                              func(TransferPlan)
 	InitialFolderIDs                            []string
 	ProfileDir, RemoteRoot, LocalDir, TokenFile string
 	TwoWay                                      bool

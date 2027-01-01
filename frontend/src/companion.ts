@@ -68,6 +68,11 @@ export function homeStatus(view: View, nowMs: number) {
       ? last.pending.downloads + " downloads · " + last.pending.uploads + " uploads pending"
       : "Checking files and changes";
   }
+  if (running && last.pending && last.transfers) {
+    const total = last.transfers.downloads.files + last.transfers.uploads.files;
+    const left = last.pending.downloads + last.pending.uploads;
+    progress = left ? (total - left) + " of " + total + (total === 1 ? " file" : " files") + " complete" : "Finishing sync…";
+  }
   if (view.Stage === "reset") return state("Finish resetting Grove", "warning");
   if (view.Stage === "disconnect") return state("Finish disconnecting", "warning", progress, running);
   if (view.Stage === "error") return state("Status unavailable", "warning", progress, running);

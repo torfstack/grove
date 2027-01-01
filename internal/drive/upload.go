@@ -150,7 +150,7 @@ func (c *Client) sendUpload(ctx context.Context, sessionURL, id string, content 
 	if c.transfers.Upload != nil {
 		defer c.transfers.Upload()()
 	}
-	content = c.bandwidth.reader(ctx, content, true)
+	content = observeBytes(c.bandwidth.reader(ctx, content, true), c.transfers.UploadBytes)
 	for start := int64(0); start < size; {
 		length := min(uploadChunkSize, size-start)
 		end := start + length

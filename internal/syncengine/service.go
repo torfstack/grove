@@ -17,6 +17,7 @@ type Service struct {
 	Bandwidth      *drive.Bandwidth
 	RecordActivity bool
 	Progress       func(PendingTransfers)
+	BeginTransfers func(TransferPlan)
 	RegistryDir    string
 	OpenAPI        func(context.Context, string, string) (drive.API, func() error, error)
 }
@@ -409,7 +410,7 @@ func (r *syncRun) probe() error {
 func (r *syncRun) transfer(ctx context.Context) error {
 	state := r.ex.state
 	var err error
-	completed := trackTransfers(r.plan, state.Conflicts, r.opts.progress)
+	completed := trackTransfers(r.plan, state.Conflicts, r.opts.progress, r.opts.beginTransfers)
 	for index := 0; index < len(r.plan.Operations); index++ {
 		op := r.plan.Operations[index]
 		if err = r.ex.executeNext(ctx, r.activity, r.plan.Operations[index:]); err != nil {
@@ -427,7 +428,7 @@ func (r *syncRun) transfer(ctx context.Context) error {
 			if err := r.replanRestoration(ctx); err != nil {
 				return err
 			}
-			completed = trackTransfers(r.plan, state.Conflicts, r.opts.progress)
+			completed = trackTransfers(r.plan, state.Conflicts, r.opts.progress, r.opts.beginTransfers)
 			index = -1
 			continue
 		}

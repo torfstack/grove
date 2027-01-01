@@ -338,9 +338,13 @@ The shared tray presentation and coordinator have Darwin-specific AppKit and lau
 
 ## Desktop transfer status
 
-The sync engine reports file counts from planned operations to the daemon.
-The watcher loop serializes progress with scheduling and remote observations.
-The desktop combines those advisory counts with offline profile inspection.
+The sync engine reports planned file counts and sizes, then updates pending
+counts after each operation. For desktop accounts, the Drive client counts
+file body bytes after bandwidth pacing. Concurrent readers update one
+in-memory meter per attempt. The desktop scheduler samples it once a second
+and writes changed totals, rates and counts to the private status record.
+The desktop reads progress through offline status inspection. The separate
+watcher loop for CLI profiles continues to publish pending counts.
 [Decision 22](decisions/0022-transfer-progress.md) covers privacy and failure handling.
 
 ## Linux desktop accounts

@@ -45,7 +45,11 @@ const sampleTransfers = () => [
 let activityResponse = preview ? sampleTransfers : undefined;
 const activityRequests = [];
 let poll;
-window.setInterval = callback => { poll = callback; };
+let tick;
+window.setInterval = (callback, interval) => {
+  tick = callback;
+  poll = () => { for (let ms = 0; ms < 4000; ms += interval) tick(); };
+};
 export const Call = {
   ByName(method, request, chooseFile) {
     switch (method) {
@@ -140,6 +144,45 @@ async function savePreference(trigger, other) {
   check(document.activeElement !== other, "Could focus another setting during a save");
   await settle();
   check(!trigger.closest("[inert]") && document.activeElement === trigger, "Settings focus lost after save");
+}
+
+async function checkTransferBars() {
+  const attempt = view.Sync.last_recorded;
+  const bars = () => document.querySelectorAll("#meters [role=progressbar]");
+  check(!bars().length, "Counts alone cannot supply byte progress");
+  attempt.transfers = {
+    downloads: {files: 10, bytes: 220000000, total: 440000000, rate: 40000000},
+    uploads: {files: 7, bytes: 0, total: 80000000, rate: 0},
+  };
+  await home();
+  const [down, up] = bars();
+  check(down?.getAttribute("aria-valuenow") === "50" && up?.getAttribute("aria-valuenow") === "0", "Byte progress");
+  check(el("summary").textContent === "1 of 17 files complete" && el("meters").textContent.includes("40 MB/s") &&
+    el("meters").textContent.includes("Queued"), "Transfer details");
+  checkInViewport("pause");
+  attempt.transfers.downloads.bytes = 440000000;
+  tick();
+  await settle();
+  check(down === bars()[0] && down.getAttribute("aria-valuenow") === "99", "Premature completion or rebuilt bar");
+  attempt.pending.downloads = 0;
+  Object.assign(attempt.transfers.uploads, {bytes: 10, total: -1});
+  await home();
+  check(down.getAttribute("aria-valuenow") === "100" && !up.hasAttribute("aria-valuenow"), "Unknown total");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  check(up.getAnimations({subtree: true}).length === (reduced ? 0 : 1), "Indeterminate motion preference");
+  attempt.pending.uploads = 0;
+  await home();
+  check(!bars().length && el("summary").textContent === "Finishing sync…", "Finalization");
+  attempt.pending = {downloads: 0, uploads: 7};
+  attempt.transfers.downloads = {files: 0, bytes: 0, total: 0, rate: 0};
+  await home();
+  check(bars().length === 1 && bars()[0].getAttribute("aria-label") === "Uploads", "Upload only");
+  view.Sync.owner = "inactive";
+  await home();
+  check(!bars().length, "Lost ownership");
+  view.Sync.owner = "active";
+  delete attempt.transfers;
+  attempt.pending = {downloads: 9, uploads: 7};
 }
 
 async function home() {
@@ -896,6 +939,7 @@ export async function checkDesktop() {
   view.Sync.last_recorded.pending = {downloads: 9, uploads: 7};
   await home();
   check(el("counts").querySelector("dd").textContent === "9", "Pending transfers");
+  await checkTransferBars();
   view.Stage = "service";
   await home();
   check(el("headline").textContent === "Setup incomplete", "Setup takes precedence over progress");

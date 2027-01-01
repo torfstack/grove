@@ -5,7 +5,10 @@
   import { modeLabel } from "./preferences";
   import Details from "./Details.svelte";
   import Landscape from "./Landscape.svelte";
+  import TransferBar from "./TransferBar.svelte";
 
+  const attempt = $derived(ui.page === "status" && ui.home?.running && ui.home.tone === "active"
+    ? ui.view?.Sync.last_recorded : undefined);
   const scenic = $derived(ui.home?.tone === "healthy" || ui.home?.tone === "active" || ui.home?.tone === "quiet");
   let mark: HTMLSpanElement;
   let wasSyncing = false;
@@ -31,6 +34,12 @@
     <h1 tabindex="-1" id="headline" aria-live="polite"><span bind:this={mark} class="checkmark" aria-hidden="true"></span>{ui.home?.headline}</h1>
     <p id="summary">{ui.home?.summary}</p>
   </div>
+  {#if attempt?.transfers && attempt.pending && (attempt.pending.downloads || attempt.pending.uploads)}
+    <section id="meters" aria-label="Transfers">
+      <TransferBar direction={attempt.transfers.downloads} left={attempt.pending.downloads} />
+      <TransferBar upload direction={attempt.transfers.uploads} left={attempt.pending.uploads} />
+    </section>
+  {/if}
   <div class="notice" id="attention" hidden>
     <div class="row" id="attention-actions">
       <button id="finish-disconnect" hidden>Finish disconnecting</button>

@@ -15,6 +15,9 @@ func validRecord(r Record) bool {
 	if p := r.Pending; p != nil && (r.Phase != "syncing" || p.Uploads < 0 || p.Downloads < 0 || r.Mode == ModeDownload && p.Uploads != 0) {
 		return false
 	}
+	if t := r.Transfers; t != nil && (r.Pending == nil || !t.Downloads.valid(r.Pending.Downloads) || !t.Uploads.valid(r.Pending.Uploads) || r.Mode == ModeDownload && t.Uploads.Files != 0) {
+		return false
+	}
 	return validRemoteStatus(r) && validRecordFields(r) && validOutcome(r) && validAttemptPhase(r)
 }
 
