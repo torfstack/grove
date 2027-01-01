@@ -126,6 +126,19 @@ async function click(id) {
   check(!el("error").textContent, el("error").textContent);
 }
 
+async function toggleSchedule(toggle, other) {
+  toggle.focus();
+  toggle.click();
+  for (const control of [other, el("interval"), el("seconds"), el("interval-save"), toggle]) {
+    check(!control.disabled, control.id + " flashed its disabled style during " + toggle.id);
+    check(control.closest("[inert]"), control.id + " allowed concurrent schedule edits");
+  }
+  other.focus();
+  check(document.activeElement !== other, "Could focus another setting during a save");
+  await settle();
+  check(!toggle.closest("[inert]") && document.activeElement === toggle, "Schedule focus lost after save");
+}
+
 async function home() {
   if (!el("section-back").hidden && !el("section-back").closest("[hidden]")) await click("section-back");
   if (!el("settings-back").hidden && !el("settings-back").closest("[hidden]")) {
@@ -675,9 +688,7 @@ export async function checkDesktop() {
   const watch = el("watch-toggle");
   check(watch.type === "checkbox" && !watch.checked && watch.labels.length, "Missing labeled watch checkbox");
   rejectChange = true;
-  watch.click();
-  check(watch.disabled && el("login-toggle").disabled, "Allowed concurrent schedule edits");
-  await settle();
+  await toggleSchedule(watch, el("login-toggle"));
   check(!watch.checked && el("error").textContent && !saved.textContent, "Rejected watch edit lost verified value");
   rejectChange = false;
   await openSettings("settings-schedule");
@@ -1091,8 +1102,7 @@ async function checkSettingsDrafts() {
   rejectChange = true;
   const login = el("login-toggle");
   check(login.type === "checkbox" && login.labels.length && login.checked, "Missing labeled login checkbox");
-  login.click();
-  await settle();
+  await toggleSchedule(login, el("watch-toggle"));
   check(el("error").textContent.includes("Cannot save") && view.AtLogin &&
     login.checked, "Rejected login edit lost verified value");
   rejectChange = false;

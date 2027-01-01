@@ -2,6 +2,11 @@
 
 ## Linux Companion
 
+[Issue #185](https://github.com/torfstack/grove/issues/185) keeps the
+Schedule and startup controls visually stable during saves. The panel
+temporarily blocks interaction without changing native control styles.
+Browser tests cover both checkboxes and focus recovery after a failed save.
+
 [Issue #181](https://github.com/torfstack/grove/issues/181) lets Home
 expand to the same 800 px content limit as Settings. The banner, header
 and bottom controls extend through the 20 px side padding. Browser tests

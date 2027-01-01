@@ -176,7 +176,9 @@ export function saveSetting(
   return action(progress, async () => {
     const focused = document.activeElement;
     const section = ui.section;
-    const controls = el("settings").querySelectorAll<
+    // Disabling native checkboxes and selects briefly paints them grey on every save.
+    const schedule = section === "schedule" ? el("settings-schedule-panel") : null;
+    const controls = schedule ? [] : el("settings").querySelectorAll<
       HTMLInputElement | HTMLSelectElement | HTMLButtonElement | HTMLTextAreaElement
     >("button:enabled, input:enabled, select:enabled, textarea:enabled");
     let timer: number | undefined;
@@ -188,6 +190,7 @@ export function saveSetting(
         ui.showSaving = true;
       }, 300);
     }
+    if (schedule) schedule.inert = true;
     for (const control of controls) {
       if (!progress) control.dataset.saving = "";
       control.disabled = true;
@@ -202,6 +205,7 @@ export function saveSetting(
       } finally {
         window.clearTimeout(timer);
         ui.showSaving = ui.saving = false;
+        if (schedule) schedule.inert = false;
         for (const control of controls) {
           delete control.dataset.saving;
           control.disabled = false;
