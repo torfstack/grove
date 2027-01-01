@@ -575,3 +575,13 @@ body:has(#status:not([hidden])) header { border: 0; }
 #skipped-files ul { margin: 0 0 .75rem; max-height: min(18rem, 42vh); }
 #skipped-files li { display: grid; gap: .2rem; border-color: color-mix(in srgb, currentColor 20%, transparent); overflow-wrap: anywhere; }
 #skipped-files bdi { color: var(--ink); font-weight: 600; }
+
+#shortcut-list .shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+}
+#shortcut-list bdi { overflow-wrap: anywhere; font-weight: 600; }

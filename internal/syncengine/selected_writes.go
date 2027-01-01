@@ -34,7 +34,7 @@ func (s State) scan(ctx context.Context, api drive.API, root string) (Snapshot, 
 func (s State) scanForRun(ctx context.Context, api drive.API, root string, skip bool) (Snapshot, error) {
 	snapshot, err := s.scanTree(ctx, api, root, skip)
 	if err == nil {
-		err = snapshot.checkSkipped(s.Completed)
+		err = errors.Join(snapshot.checkSkipped(s.Completed), s.checkSharedPaths(snapshot))
 	}
 	if err != nil || len(snapshot.documents) == 0 {
 		return snapshot, err
@@ -54,7 +54,7 @@ func (s State) scanForRun(ctx context.Context, api drive.API, root string, skip 
 
 func (s State) scanTree(ctx context.Context, api drive.API, root string, skip bool) (Snapshot, error) {
 	if !s.filtered() {
-		return scanRemote(ctx, api, root, nil, scanPolicy{skipUnsupported: skip})
+		return scanRemote(ctx, api, root, nil, scanPolicy{shared: s.Shared, skipUnsupported: skip})
 	}
 	rules := s.rules()
 	snapshot, err := s.scanWithFilter(ctx, api, root, scanPolicy{ignore: rules.matches, skipUnsupported: skip})
@@ -92,6 +92,7 @@ func (s State) scanTree(ctx context.Context, api drive.API, root string, skip bo
 }
 
 func (s State) scanWithFilter(ctx context.Context, api drive.API, root string, policy scanPolicy) (Snapshot, error) {
+	policy.shared = s.Shared
 	if !s.partial() {
 		return scanRemote(ctx, api, root, nil, policy)
 	}
@@ -99,13 +100,13 @@ func (s State) scanWithFilter(ctx context.Context, api drive.API, root string, p
 }
 func (s State) folderScope(snapshot Snapshot) func(string) bool {
 	if !s.partial() {
-		return nil
+		return s.excludeShared(nil)
 	}
-	return selectedLocalScope(snapshot, s.Selection.FolderIDs)
+	return s.excludeShared(selectedLocalScope(snapshot, s.Selection.FolderIDs))
 }
 func (s State) localScope() func(string) bool {
 	if !s.partial() {
-		return nil
+		return s.excludeShared(nil)
 	}
 	var snapshot Snapshot
 	for _, c := range s.Completed {
@@ -113,12 +114,15 @@ func (s State) localScope() func(string) bool {
 			snapshot.Entries = append(snapshot.Entries, Entry{Path: c.Path, Remote: drive.File{ID: c.RemoteID}})
 		}
 	}
-	return selectedLocalScope(snapshot, s.Selection.FolderIDs)
+	return s.excludeShared(selectedLocalScope(snapshot, s.Selection.FolderIDs))
 }
 
 // Only descendants are writable. Ancestors and the selected folders
 // themselves are structural, even when a local parent disappears.
 func (s State) writablePath(path string) bool {
+	if s.touchesShared(path) {
+		return false
+	}
 	if !s.partial() {
 		return true
 	}
@@ -173,7 +177,10 @@ func (s State) verifyRoots(snapshot Snapshot, local []LocalEntry) error {
 // Recheck the parent chain before sending writes. The direct parent of a
 // file can keep its identity while moving outside the selected tree.
 func (e *executor) verifyWriteParent(ctx context.Context, entry Entry) error {
-	if !e.state.filtered() {
+	if e.state.touchesShared(entry.Path) {
+		return errSharedOverlap
+	}
+	if !e.state.filtered() && len(e.state.Shared) == 0 {
 		return nil
 	}
 	if e.state.rules().matches(entry.Path, entryKind(entry) == "folder") || !e.state.writablePath(entry.Path) || e.state.Selection.NeedsDownload() || len(entry.Remote.Parents) != 1 {

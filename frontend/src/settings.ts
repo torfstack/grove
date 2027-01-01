@@ -17,6 +17,7 @@ const settingsEditors = [
   "bandwidth-save",
   "mode-toggle",
   "choose-folders",
+  "review-shortcuts",
   "show-unchanged",
   "ignore-open",
   "reauthorize",
@@ -38,6 +39,7 @@ export function updateSettingsAccess(view: View) {
   el("reset-open").disabled = el("disconnect").disabled = el("switch").disabled = !canDisconnect;
   if (!canDisconnect) el("account-confirm").hidden = true;
   if (!edit) {
+    ui.shortcuts = undefined;
     el("folder-editor").hidden = true;
     el("ignore-editor").hidden = true;
   }
@@ -130,6 +132,15 @@ export function loadSettingsValues(view: View) {
     el("mode-toggle").focus();
   };
   el("folder-editor").hidden = true;
+  ui.shortcuts = undefined;
+  el("review-shortcuts").onclick = () => action("Checking folder shortcuts…", async () => {
+    ui.shortcuts = undefined;
+    const choices = await readSettingsDraft(view, "Shortcuts");
+    ui.shortcuts = {
+      choices: choices ?? [],
+      save: (folder) => saveSetting(view, "shortcut", { ShortcutKey: folder.Key, KeepOffline: !folder.Enabled }),
+    };
+  });
   el("choose-folders").onclick = () => editFolders(view);
   el("ignore-editor").hidden = true;
   invalidateRules();
@@ -139,7 +150,7 @@ export function loadSettingsValues(view: View) {
   el("bandwidth-save").onclick = () => saveBandwidth(view);
 }
 
-async function readSettingsDraft<K extends "Folders" | "Ignore">(
+async function readSettingsDraft<K extends "Folders" | "Ignore" | "Shortcuts">(
   view: View,
   method: K,
   ...args: Parameters<Methods[K]>
@@ -216,6 +227,7 @@ function restoreSettingFocus(focused: Element | null) {
     focused.focus({ preventScroll: true });
     return;
   }
+  if (focused.classList.contains("shortcut-save")) el("review-shortcuts").focus();
   const opener: Record<string, string> = {
     "folders-save": "choose-folders",
     "mode-save": "mode-toggle",

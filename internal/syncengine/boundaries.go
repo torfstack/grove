@@ -100,6 +100,7 @@ func (e *executor) uploads() *uploadWriter {
 }
 
 type downloadSession struct {
+	shared        bool
 	reads         *mediaQueue
 	anonymous     bool
 	nextRead      *mediaBuffer

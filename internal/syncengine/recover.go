@@ -41,6 +41,10 @@ func (e *downloadPublisher) recoverPending(ctx context.Context, snapshot Snapsho
 	if err := validatePendingRemote(snapshot, p); err != nil {
 		return err
 	}
+	return e.recoverLocalDownload(ctx, p)
+}
+
+func (e *downloadPublisher) recoverLocalDownload(ctx context.Context, p *Pending) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

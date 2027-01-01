@@ -373,3 +373,34 @@ func TestCancellationDuringDriveBackoff(t *testing.T) {
 		}
 	})
 }
+
+func TestShortcutResourceKeyScopedToTraversal(t *testing.T) {
+	calls := 0
+	client := NewClient(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		key := r.Header.Get("X-Goog-Drive-Resource-Keys")
+		if calls == 2 && key != "folder/example_key" || calls != 2 && key != "" {
+			t.Error("wrong resource key scope")
+		}
+		if !strings.Contains(r.URL.Query().Get("fields"), "shortcutDetails(targetId,targetMimeType,targetResourceKey)") || strings.Contains(r.URL.String(), "example_key") {
+			t.Error("shortcut fields or key exposure")
+		}
+		data := `{"id":"link","shortcutDetails":{"targetId":"folder","targetMimeType":"application/vnd.google-apps.folder","targetResourceKey":"example_key"}}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(data))}, nil
+	})}, ClientOptions{})
+	ctx := context.Background()
+	link, err := client.Get(ctx, "link")
+	if err != nil || link.TargetMIME != FolderMIME {
+		t.Fatal("shortcut metadata", err)
+	}
+	encoded, err := json.Marshal(link)
+	if err != nil || bytes.Contains(encoded, []byte("example_key")) {
+		t.Fatal("resource key persisted")
+	}
+	if _, err = client.Get(WithTargetKey(ctx, link), "folder"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = client.Get(ctx, "other"); err != nil {
+		t.Fatal(err)
+	}
+}

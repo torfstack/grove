@@ -31,6 +31,8 @@ func (m *Systemd) settings(ctx context.Context, saved record) (daemon.Config, bo
 }
 
 type Change struct {
+	ShortcutKey        string
+	KeepOffline        bool
 	expectedConnection string
 	SelectionRevision  string
 	Limits             *drive.Limits
@@ -154,6 +156,8 @@ func (s *Setup) changePopulatedProfile(ctx context.Context, c Change, cfg daemon
 		return errors.New("finish the initial download and resolve recovery or conflicts first")
 	}
 	switch c.Action {
+	case "shortcut":
+		return engine.SetShortcut(ctx, cfg.ProfileDir, summary.Binding, c.ShortcutKey, c.KeepOffline)
 	case "ignore":
 		if c.Ignore == nil {
 			return errors.New("preview ignore rules first")
@@ -310,6 +314,15 @@ type FolderSettings struct {
 	Folders  []syncengine.SelectionFolder
 	Selected []string
 	All      bool
+}
+
+func (s *Setup) Shortcuts(ctx context.Context) ([]syncengine.ShortcutChoice, error) {
+	saved, err := s.readRecord()
+	if err != nil || !saved.Complete {
+		return nil, errors.New("complete desktop setup first")
+	}
+	binding := syncengine.Binding{RemoteRoot: saved.Request.RootID, LocalDir: saved.Request.Destination, TokenFile: s.token(saved)}
+	return s.engine.Shortcuts(ctx, saved.ProfileDir, binding)
 }
 
 func (s *Setup) Folders(ctx context.Context) (FolderSettings, error) {

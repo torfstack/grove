@@ -112,7 +112,16 @@ interface Ignore {
   Revision: number;
   Paths: string[] | null;
 }
+export interface Shortcut {
+  Key: string;
+  Path: string;
+  Enabled: boolean;
+  Unavailable: boolean;
+}
+
 export interface Change {
+  ShortcutKey?: string;
+  KeepOffline?: boolean;
   Action:
     | "login-on"
     | "login-off"
@@ -127,6 +136,7 @@ export interface Change {
     | "hide-unchanged"
     | "two-way"
     | "download"
+    | "shortcut"
     | "folders"
     | "ignore"
     | "reauthorize"
@@ -152,6 +162,7 @@ export interface Methods {
   Reset: (account: Account, confirmed: true) => void;
   Change: (key: string, change: Change) => void;
   Ignore: (rules: string | null) => Ignore;
+  Shortcuts: () => Shortcut[] | null;
   Folders: () => Selection;
   Activity: (key: string) => Activity[] | null;
   Conflicts: () => Conflict[];
