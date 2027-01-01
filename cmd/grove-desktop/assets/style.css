@@ -121,7 +121,6 @@ nav { gap: .25rem; }
   .feedback .caption { position: absolute; clip-path: inset(50%); }
   .feedback .pill:not(:empty) { margin-left: .25rem; padding: .3rem; }
 }
-#settings button[data-saving] { opacity: 1; }
 nav button { gap: .4rem; padding: .55rem .7rem; font-size: .93rem; font-weight: 550; color: var(--muted); }
 nav svg, #open-folder svg, #controls svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 main { padding: 24px 0 36px; }

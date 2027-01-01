@@ -2,6 +2,11 @@
 
 ## Linux Companion
 
+[Issue #187](https://github.com/torfstack/grove/issues/187) extends the
+Schedule fix to every preference save. Settings blocks interaction as a
+whole, keeping native control styles and existing disabled states intact.
+Browser tests cover Bandwidth, Activity and Schedule.
+
 [Issue #185](https://github.com/torfstack/grove/issues/185) keeps the
 Schedule and startup controls visually stable during saves. The panel
 temporarily blocks interaction without changing native control styles.
