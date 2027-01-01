@@ -31,6 +31,7 @@ type OperationCounts struct {
 
 type Observation struct {
 	Manual             bool                         `json:"manual,omitempty"`
+	Transfers          *TransferProgress            `json:"transfers,omitempty"`
 	Pending            *syncengine.PendingTransfers `json:"pending,omitempty"`
 	RemotePollInterval string                       `json:"remote_poll_interval"`
 	RemoteCheckedAt    *time.Time                   `json:"remote_checked_at"`
@@ -90,6 +91,7 @@ func Inspect(ctx context.Context, profileDir string, service syncengine.Service)
 	}
 	if r.Owner == "active" && record != nil && record.Phase == "syncing" {
 		r.Transfer = activeTransfer(profile)
+		r.LastRecorded.Transfers = record.Transfers
 	}
 	summary, err := service.InspectProfile(ctx, profile)
 	if errors.Is(err, privatefs.ErrLocked) {

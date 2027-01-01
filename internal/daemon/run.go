@@ -126,6 +126,7 @@ func runSession(ctx context.Context, cfg Config, deps Dependencies, binding sync
 	save := func(phase string) error {
 		if phase != "syncing" {
 			r.Pending = nil
+			r.Transfers = nil
 		}
 		r.Phase = phase
 		r.UpdatedAt = *now()
@@ -149,7 +150,7 @@ func runSession(ctx context.Context, cfg Config, deps Dependencies, binding sync
 	if !cfg.Desktop && (cfg.WatchLocal || cfg.RemotePollInterval > 0) {
 		return runWatching(ctx, cfg, deps, binding, &r, save, stop)
 	}
-	if deps.RunExisting == nil {
+	if deps.RunExisting == nil && !cfg.Desktop {
 		service.Progress = func(p syncengine.PendingTransfers) {
 			r.Pending = &p
 			_ = save("syncing")
@@ -229,7 +230,7 @@ func (j *scheduledJob) attempt(ctx context.Context, guard io.Closer) (attemptErr
 	if ctx.Err() != nil {
 		return j.stop()
 	}
-	result, runErr := j.deps.RunExisting(ctx, cfg.ProfileDir, j.binding, cfg.Mode == ModeTwoWay)
+	result, runErr := j.runSync(ctx)
 	r.AttemptFinishedAt = j.now()
 	recordAttempt(r, result, runErr, context.Cause(ctx))
 	if cfg.Desktop && r.Outcome == "failed" {

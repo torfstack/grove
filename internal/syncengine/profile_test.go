@@ -291,7 +291,7 @@ func TestCancellationRetainsCleanupFailure(t *testing.T) {
 func TestTransferProgress(t *testing.T) {
 	var reports []PendingTransfers
 	plan := Plan{Operations: []Operation{{Kind: OpCreate, Local: LocalEntry{Kind: "folder"}}, {Kind: OpUpload}, {Kind: OpCreate}, {Kind: OpReplace}, {Kind: OpDownload}, {Kind: OpSkip}}}
-	done := trackTransfers(plan, nil, func(p PendingTransfers) { reports = append(reports, p) })
+	done := trackTransfers(plan, nil, func(p PendingTransfers) { reports = append(reports, p) }, nil)
 	for _, op := range plan.Operations {
 		done(op)
 	}
@@ -329,11 +329,39 @@ func TestConflictProgress(t *testing.T) {
 		{Kind: OpConflict, Conflict: &Conflict{ID: "new", LocalSHA256: "changed"}, Before: []Completed{{}}, ResolutionSide: SideLocal},
 	}}
 	var reports []PendingTransfers
-	done := trackTransfers(plan, []Conflict{old}, func(p PendingTransfers) { reports = append(reports, p) })
+	done := trackTransfers(plan, []Conflict{old}, func(p PendingTransfers) { reports = append(reports, p) }, nil)
 	for _, op := range plan.Operations {
 		done(op)
 	}
 	if len(reports) != 2 || reports[0] != (PendingTransfers{Uploads: 1, Downloads: 1}) || reports[1] != (PendingTransfers{}) {
 		t.Fatalf("progress: %v", reports)
+	}
+}
+
+func TestPlannedTransferSizes(t *testing.T) {
+	plan := Plan{Operations: []Operation{
+		{Kind: OpDownload, Entry: Entry{Remote: drive.File{HasSize: true, Size: 11}}},
+		{Kind: OpReplace, Entry: Entry{Remote: drive.File{HasSize: true, Size: 6}}},
+		{Kind: OpCreate, Local: LocalEntry{Kind: "folder", Size: 80}},
+		{Kind: OpUpload, Local: LocalEntry{Size: 5}},
+		{Kind: OpCreate, Local: LocalEntry{Size: 9}},
+	}}
+	var totals TransferPlan
+	var left PendingTransfers
+	observe := func() func(Operation) {
+		return trackTransfers(plan, nil, func(p PendingTransfers) { left = p }, func(p TransferPlan) { totals = p })
+	}
+	done := observe()
+	if totals.DownloadBytes != 17 || totals.UploadBytes != 14 || totals.Files != (PendingTransfers{Downloads: 2, Uploads: 2}) {
+		t.Fatalf("plan %+v", totals)
+	}
+	done(plan.Operations[0])
+	if left.Downloads != 1 || left.Uploads != 2 {
+		t.Fatalf("remaining %+v", left)
+	}
+	plan.Operations[0].Entry.Remote.HasSize = false
+	observe()
+	if totals.DownloadBytes != -1 || totals.UploadBytes != 14 {
+		t.Fatalf("unknown download size %+v", totals)
 	}
 }

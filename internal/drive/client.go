@@ -17,6 +17,8 @@ import (
 // Multiple transfers can overlap.
 type TransferHooks struct {
 	Download, Upload func() func()
+	// Count file bodies after pacing. Exports and historical revisions are outside the file plan.
+	DownloadBytes, UploadBytes func(int64)
 }
 
 type ClientOptions struct {

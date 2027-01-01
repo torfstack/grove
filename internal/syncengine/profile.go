@@ -119,6 +119,7 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 	}
 	opts.recordActivity = s.RecordActivity
 	opts.progress = s.Progress
+	opts.beginTransfers = s.BeginTransfers
 	opts.TwoWay = twoWay && !state.Selection.NeedsDownload()
 	registry := s.RegistryDir
 	if registry == "" {

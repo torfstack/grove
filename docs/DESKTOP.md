@@ -78,6 +78,12 @@ entry for its path and exact time. Choose **View all** to filter Activity
 by direction and outcome. A completed transfer tells you about that file.
 Check the status above for problems with the rest of the sync.
 
+During longer file transfers, Home shows separate download and upload bars.
+Each shows bytes transferred, the recent speed and how many files finished.
+When the total size is unknown, the bar has no percentage. A bar can stay at
+99% while Grove verifies the last file. The banner shows when the whole sync
+finishes. Brief transfers can finish between updates.
+
 Expand **Sync details** for exact attempt and scheduled check times when
 available. During a planned transfer, pending counts include the current
 file. A file added after scanning may appear on the next check. When a

@@ -2,6 +2,13 @@
 
 ## Linux Companion
 
+[Issue #193](https://github.com/torfstack/grove/issues/193) adds
+[byte progress](decisions/0022-transfer-progress.md) to Landscape Home.
+Each direction shows file counts, transferred bytes and recent speed while
+active. Offline tests cover concurrent reads, a partial upload, a failed
+advisory write and ownership loss. The desktop fixture passed all seven
+Chromium cases. Live Drive transfers were not exercised.
+
 [Issue #191](https://github.com/torfstack/grove/issues/191) keeps the inline
 Account spinner visible while retrying a busy credential lock for up to two
 seconds. The lookup stops on cancellation or a changed connection. Disconnect

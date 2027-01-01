@@ -12,7 +12,10 @@ a filled background. Allow more space on tall screens and keep the compact
 layout usable at 420 × 440 and 460 × 560.
 
 Move the sun, birds and clouds when the service reports syncing. Run a light
-along the hillside and a sweep under the banner while that work continues.
+along the hillside. Replace the sweep under the banner with green download
+and blue upload bars when file progress is available. Show completed file
+counts, bytes and recent speed. Distinguish queued and finished directions.
+Omit percentages for unknown sizes and use a static pattern for reduced motion.
 Keep idle scenery still, mute it when paused and remove it for warnings.
 Animate the check once on observed completion to a verified healthy state.
 Neither time nor the end of an animation establishes success.

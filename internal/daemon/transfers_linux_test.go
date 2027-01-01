@@ -14,12 +14,24 @@ func TestActiveTransfers(t *testing.T) {
 	_, profile, _ := daemonFixture(t, "download")
 	stamp := time.Now().UTC()
 	record := Record{Version: 1, SessionID: "fixture", Mode: ModeTwoWay, Interval: time.Minute, Phase: "syncing", Outcome: "never", UpdatedAt: stamp, AttemptStartedAt: &stamp}
+	record.Transfers = &TransferProgress{Downloads: TransferDirection{Files: 2, Bytes: 5, Total: 8, Rate: 2}}
+	record.Pending = &syncengine.PendingTransfers{Downloads: 1}
 	if err := SaveRecord(profile, record); err != nil {
 		t.Fatal(err)
 	}
 	check := func(want string) {
 		t.Helper()
 		report, err := Inspect(t.Context(), profile, syncengine.Service{})
+		if report.LastRecorded == nil {
+			t.Fatal("missing status")
+		}
+		if report.Owner == "active" {
+			if got := report.LastRecorded.Transfers; got == nil || *got != *record.Transfers {
+				t.Fatalf("missing active progress: %+v", got)
+			}
+		} else if report.LastRecorded.Transfers != nil {
+			t.Fatal("exposed stale transfer progress")
+		}
 		if err != nil || report.Transfer != want {
 			t.Fatalf("transfer = %q, want %q (%v)", report.Transfer, want, err)
 		}

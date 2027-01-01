@@ -17,6 +17,7 @@ type watchResult struct {
 
 func recordAttempt(r *Record, result syncengine.Result, err error, cancellationCause error) {
 	r.Pending = nil
+	r.Transfers = nil
 	r.Counts = result
 	switch {
 	case err == nil:

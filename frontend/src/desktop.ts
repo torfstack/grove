@@ -40,7 +40,14 @@ export interface Activity {
   reason?: string;
   path: string;
 }
+export interface TransferDirection {
+  files: number;
+  bytes: number;
+  total: number;
+  rate: number;
+}
 export interface Attempt {
+  transfers?: { downloads: TransferDirection; uploads: TransferDirection };
   phase: string;
   outcome: string;
   reason?: string;

@@ -175,9 +175,16 @@ export function startPolling() {
     if (!ui.busy) void action("Refreshing status…", () => status(true));
   });
   void action("Loading Grove…", status);
+  let ticks = 0;
+  let polling = false;
   setInterval(() => {
-    if (!ui.busy && ["status", "settings", "account"].some((page) => !el(page).hidden))
-      void status(true).catch(() => {});
-    if (!ui.busy && !el("activity").hidden) void refreshActivity();
-  }, 4000);
+    const regular = ++ticks % 4 === 0;
+    if (ui.busy || polling) return;
+    if (!regular && (el("status").hidden || !ui.home?.running)) return;
+    if (["status", "settings", "account"].some((page) => !el(page).hidden)) {
+      polling = true;
+      void status(true).catch(() => {}).finally(() => { polling = false; });
+    }
+    if (!el("activity").hidden) void refreshActivity();
+  }, 1000);
 }
