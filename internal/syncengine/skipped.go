@@ -16,7 +16,7 @@ type SkippedFile struct {
 
 func (f SkippedFile) valid() bool {
 	switch f.Reason {
-	case "nested-shortcut", "shared-unavailable", "shared-changes", "shared-limit", "shortcut", "form", "drawing", "google-file", "permission", "size", "checksum", "version", "type":
+	case "shared-recovery", "nested-shortcut", "shared-unavailable", "shared-changes", "shared-limit", "shortcut", "form", "drawing", "google-file", "permission", "size", "checksum", "version", "type":
 		return safeRelative(f.Path)
 	}
 	return false

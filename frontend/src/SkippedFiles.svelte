@@ -4,6 +4,7 @@
   const { files }: { files: SkippedFile[] } = $props();
   const reasons: Record<string, string> = {
     shortcut: "Drive shortcut · Review shared folders in Settings → My Drive",
+    "shared-recovery": "Restore the original shared folder and any moved files so Grove can finish recovery",
     "nested-shortcut": "Grove skips shortcuts inside shared folders",
     "shared-unavailable": "Shared folder unavailable · Check access and the shortcut location. Local copies are kept.",
     "shared-changes": "Some files changed locally, moved or disappeared. Grove kept your copies.",

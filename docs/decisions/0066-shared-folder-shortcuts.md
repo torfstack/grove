@@ -19,6 +19,11 @@ Reserve the path in profile state before creating anything. Exclude it from
 local sync planning, including after stopping. Protect its ancestors from
 moves and Trash. A private marker and directory identity detect replacement
 or moving a folder into writable scope. Keep the existing single writer.
+Initialize the marker inside a reserved staging directory and publish with
+a no-replace rename. Save the staging identity first so either side of the
+rename is recoverable. Verify any published download and restore unpublished
+replacements locally before checking access again.
+
 A separate download baseline and journal inside the profile let the engine
 reuse verified publication and replacement with a read-only Drive adapter.
 Revalidate the file, ancestors, shortcut and target before publishing media.

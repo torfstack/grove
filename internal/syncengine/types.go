@@ -13,7 +13,6 @@ type Entry struct {
 }
 type Snapshot struct {
 	shortcuts       []Entry
-	shared          bool
 	skipped         []SkippedFile
 	skippedIDs      map[string]string
 	documents       []Entry

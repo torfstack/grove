@@ -45,7 +45,7 @@ func scanShared(ctx context.Context, api drive.API, link Entry, rules ignoreRule
 	if err := checkSharedTarget(ctx, api, link); err != nil {
 		return nil, err
 	}
-	scan := &sharedScan{api: api, link: link, snapshot: Snapshot{shared: true}, files: map[string]drive.File{link.Remote.TargetID: {}, link.Remote.ID: {}}, rules: rules}
+	scan := &sharedScan{api: api, link: link, files: map[string]drive.File{link.Remote.TargetID: {}, link.Remote.ID: {}}, rules: rules}
 	return scan, scan.walk(ctx, link.Remote.TargetID, "", 0)
 }
 

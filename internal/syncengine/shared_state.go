@@ -2,13 +2,16 @@ package syncengine
 
 import (
 	"errors"
+	"path/filepath"
+
 	"github.com/torfstack/grove/internal/drive"
 )
 
 const sharedMarker = ".grove-shared-folder"
 
 type SharedFolder struct {
-	Marker      string        `json:"marker"`
+	StageID     string        `json:"stage_id"`
+	Stage       *FileIdentity `json:"stage,omitempty"`
 	Path        string        `json:"path"`
 	ShortcutID  string        `json:"shortcut_id"`
 	TargetID    string        `json:"target_id"`
@@ -17,6 +20,10 @@ type SharedFolder struct {
 	Completed   []Completed   `json:"completed,omitempty"`
 	Pending     *Pending      `json:"pending,omitempty"`
 	Transaction *Journal      `json:"transaction,omitempty"`
+}
+
+func (f SharedFolder) stagePath() string {
+	return filepath.Join(filepath.Dir(f.Path), ".grove-shared-init-"+f.StageID)
 }
 
 func (f SharedFolder) downloads() State {
@@ -55,13 +62,17 @@ func (s State) validateShared() error {
 	return nil
 }
 
+func (f SharedFolder) reserved(path string) bool {
+	return containsPath(f.Path, path) || f.Root == nil && containsPath(f.stagePath(), path)
+}
+
 func (s State) excludeShared(include func(string) bool) func(string) bool {
 	if len(s.Shared) == 0 {
 		return include
 	}
 	return func(path string) bool {
 		for _, f := range s.Shared {
-			if containsPath(f.Path, path) {
+			if f.reserved(path) {
 				return false
 			}
 		}
@@ -71,7 +82,7 @@ func (s State) excludeShared(include func(string) bool) func(string) bool {
 
 func (s State) touchesShared(path string) bool {
 	for _, f := range s.Shared {
-		if containsPath(f.Path, path) || containsPath(path, f.Path) {
+		if f.reserved(path) || containsPath(path, f.Path) {
 			return true
 		}
 	}
@@ -96,17 +107,17 @@ func (s State) checkSharedOperation(op Operation) error {
 func (s State) checkSharedPaths(snapshot Snapshot) error {
 	for _, f := range s.Shared {
 		for _, item := range snapshot.Entries {
-			if containsPath(f.Path, item.Path) || item.Remote.ID == f.TargetID || item.Remote.ID == f.ShortcutID {
+			if f.reserved(item.Path) || item.Remote.ID == f.TargetID || item.Remote.ID == f.ShortcutID {
 				return errSharedOverlap
 			}
 		}
 		for _, doc := range snapshot.documents {
-			if containsPath(f.Path, doc.Path) {
+			if f.reserved(doc.Path) {
 				return errSharedOverlap
 			}
 		}
 		for _, item := range snapshot.skipped {
-			if containsPath(f.Path, item.Path) {
+			if f.reserved(item.Path) {
 				return errSharedOverlap
 			}
 		}
@@ -115,7 +126,7 @@ func (s State) checkSharedPaths(snapshot Snapshot) error {
 }
 
 func (f SharedFolder) validate() error {
-	if !safeRelative(f.Path) || documentPath(f.Path) || !documentID.MatchString(f.ShortcutID) || !documentID.MatchString(f.TargetID) || f.ShortcutID == f.TargetID || !validHash(f.Marker, 16) {
+	if !safeRelative(f.Path) || documentPath(f.Path) || !documentID.MatchString(f.ShortcutID) || !documentID.MatchString(f.TargetID) || f.ShortcutID == f.TargetID || !validHash(f.StageID, 16) || f.Stage != nil && f.Root != nil {
 		return errors.New("invalid shared folder")
 	}
 	if f.Transaction != nil && (f.Transaction.Operation.Kind != OpReplace || f.Transaction.Operation.Conflict != nil) {

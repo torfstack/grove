@@ -6,9 +6,12 @@
 [shared folder shortcuts](decisions/0066-shared-folder-shortcuts.md).
 Use **Settings → My Drive → Review folder shortcuts → Keep offline**.
 Offline tests cover read-only updates in both modes, lost access, retained
-edits, interrupted transfers, collisions and duplicate targets. All seven
-Chromium cases and the WebKitGTK 6 fixture passed. Live shared folders and
-the user’s account were not accessed.
+edits, interrupted transfers, collisions and duplicate targets. Codex review
+of `5bf9e87` identified two recovery gaps. Tests now exercise interrupted
+folder publication and a published file disappearing from Drive before
+the completion record is saved. Recovery can run without target access.
+All seven Chromium cases and the WebKitGTK 6 fixture passed. Testing used
+simulated Drive responses only.
 
 [Issue #195](https://github.com/torfstack/grove/issues/195) lets desktop
 download-only setup and sync [skip unsupported files](decisions/0065-skipped-downloads.md).

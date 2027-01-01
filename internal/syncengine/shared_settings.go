@@ -147,7 +147,7 @@ func (s *State) reserveShared(f SharedFolder) error {
 	if parent, err := root.Lstat(filepath.Dir(f.Path)); err != nil || !parent.IsDir() {
 		return errors.New("download the containing folder first")
 	}
-	f.Marker = nonce()
+	f.StageID = nonce()
 	s.Shared = append(s.Shared, f)
 	return nil
 }

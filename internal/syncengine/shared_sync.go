@@ -3,7 +3,6 @@ package syncengine
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -20,33 +19,36 @@ func (r *syncRun) syncShared(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		var link Entry
-		for _, item := range r.snapshot.shortcuts {
-			if f.matches(item) {
-				link = item
-				break
-			}
+		warnings, err := r.syncSharedFolder(ctx, i, f)
+		if errors.Is(err, errSharedSave) {
+			return err
 		}
-		if link.Path == "" && (r.ignoredShare(f.Path) || r.outsideSelection(f.Path)) {
-			continue
-		}
-		reason := "shared-unavailable"
-		if link.Path != "" {
-			warnings, err := r.downloadShared(drive.WithTargetKey(ctx, link.Remote), i, link)
-			if err == nil {
-				r.snapshot.skipped = append(r.snapshot.skipped, warnings...)
-				continue
-			}
-			if errors.Is(err, errSharedSave) {
-				return err
-			}
-			if errors.Is(err, errSharedLimit) {
-				reason = "shared-limit"
-			}
-		}
-		r.snapshot.skipped = append(r.snapshot.skipped, SkippedFile{Path: f.Path, Reason: reason})
+		r.snapshot.skipped = append(r.snapshot.skipped, warnings...)
 	}
 	return ctx.Err()
+}
+
+func (r *syncRun) syncSharedFolder(ctx context.Context, index int, f SharedFolder) ([]SkippedFile, error) {
+	if err := r.ex.recoverShared(ctx, index); err != nil {
+		return []SkippedFile{{Path: f.Path, Reason: "shared-recovery"}}, err
+	}
+	if r.ignoredShare(f.Path) || r.outsideSelection(f.Path) {
+		return nil, nil
+	}
+	for _, link := range r.snapshot.shortcuts {
+		if !f.matches(link) {
+			continue
+		}
+		warnings, err := r.downloadShared(drive.WithTargetKey(ctx, link.Remote), index, link)
+		if err == nil || errors.Is(err, errSharedSave) {
+			return warnings, err
+		}
+		if errors.Is(err, errSharedLimit) {
+			return []SkippedFile{{Path: f.Path, Reason: "shared-limit"}}, nil
+		}
+		break
+	}
+	return []SkippedFile{{Path: f.Path, Reason: "shared-unavailable"}}, nil
 }
 
 func (r *syncRun) ignoredShare(path string) bool {
@@ -74,16 +76,9 @@ func (r *syncRun) downloadShared(ctx context.Context, index int, link Entry) ([]
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	state := f.downloads()
-	child := executor{api: scan, root: root, state: &state, downloadSession: downloadSession{shared: true}}
-	child.save = func() error {
-		next := r.ex.state.Shared[index]
-		next.Completed, next.Pending, next.Transaction = state.Completed, state.Pending, state.Transaction
-		return r.ex.saveShared(index, next)
-	}
-	if err = child.recover(ctx, scan.snapshot); err != nil {
-		return nil, err
-	}
+	child := r.ex.sharedExecutor(index, root)
+	child.api = scan
+	state := child.state
 	local, err := scanLocalScope(ctx, root, map[string]bool{sharedMarker: true}, nil)
 	if err != nil {
 		return nil, err
@@ -117,71 +112,6 @@ func (e *executor) saveShared(index int, f SharedFolder) error {
 		return errors.Join(errSharedSave, err)
 	}
 	return nil
-}
-
-func (e *executor) openShared(index int) (*os.Root, error) {
-	f := e.state.Shared[index]
-	if err := rootPath(e.root, f.Path); err != nil {
-		return nil, err
-	}
-	created := false
-	if f.Root == nil {
-		err := e.root.Mkdir(f.Path, 0700)
-		created = err == nil
-		if err != nil && !errors.Is(err, os.ErrExist) {
-			return nil, errSharedOverlap
-		}
-		if err := e.parentSync(f.Path); err != nil {
-			return nil, err
-		}
-	}
-	root, err := e.root.OpenRoot(f.Path)
-	if err != nil {
-		return nil, errSharedUnavailable
-	}
-	if err = e.verifySharedRoot(root, index, f, created); err != nil {
-		_ = root.Close()
-		return nil, err
-	}
-	return root, nil
-}
-
-func (e *executor) verifySharedRoot(root *os.Root, index int, f SharedFolder, created bool) error {
-	info, err := root.Stat(".")
-	if err != nil {
-		return errSharedUnavailable
-	}
-	identity, err := fileIdentity(info)
-	if err != nil {
-		return err
-	}
-	if created {
-		marker, err := root.OpenFile(sharedMarker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			return errSharedOverlap
-		}
-		_, writeErr := marker.WriteString(f.Marker)
-		if err = errors.Join(writeErr, marker.Sync(), marker.Close(), e.parentSync(filepath.Join(f.Path, sharedMarker))); err != nil {
-			return errSharedUnavailable
-		}
-	} else {
-		marker, err := root.Lstat(sharedMarker)
-		if err != nil || !marker.Mode().IsRegular() || marker.Size() != int64(len(f.Marker)) {
-			return errSharedUnavailable
-		}
-		content, err := root.ReadFile(sharedMarker)
-		if err != nil || string(content) != f.Marker {
-			return errSharedUnavailable
-		}
-	}
-	if f.Root != nil {
-		if identity != *f.Root {
-			return errSharedUnavailable
-		}
-		return nil
-	}
-	f.Root = &identity
-	return e.saveShared(index, f)
 }
 
 // Keep missing or edited copies and block descendants of a colliding directory.

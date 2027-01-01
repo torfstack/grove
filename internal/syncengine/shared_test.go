@@ -225,3 +225,145 @@ func TestSharedShortcutAncestor(t *testing.T) {
 		t.Fatal("trashed ancestor of a shared folder")
 	}
 }
+
+func TestSharedShortcutRecoveryWithoutAccess(t *testing.T) {
+	s, o, r, b, c := sharedFixture(t)
+	ctx := context.Background()
+	if err := s.SetShortcut(ctx, o.ProfileDir, b, c.Key, true); err != nil {
+		t.Fatal(err)
+	}
+	r.data["song"] = "bad"
+	if _, err := s.RunExisting(ctx, o.ProfileDir, b, false); err != nil {
+		t.Fatal(err)
+	}
+	if !testProfileState(t, o).sharedRecovery() {
+		t.Fatal("expected interrupted download")
+	}
+	delete(r.files, "band")
+	if _, err := s.RunExisting(ctx, o.ProfileDir, b, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetShortcut(ctx, o.ProfileDir, b, c.Key, false); err != nil {
+		t.Fatal(err)
+	}
+	if r.mutations != 0 {
+		t.Fatal("unexpected Drive writes during local recovery")
+	}
+}
+
+func TestSharedReplacementOfflineRollback(t *testing.T) {
+	for _, backedUp := range []bool{false, true} {
+		ex, _, _ := interruptedMetadataReplacement(t, backedUp)
+		ex.api = nil
+		ex.shared = true
+		if err := ex.recoverSharedReplacement(context.Background(), *ex.state.Transaction); err != nil {
+			t.Fatal(err)
+		}
+		data, err := ex.root.ReadFile("file.txt")
+		if err != nil || string(data) != "old bytes" || ex.state.Transaction != nil {
+			t.Fatalf("rollback %q %v", data, err)
+		}
+	}
+}
+
+func TestSharedRootPublicationInterruptions(t *testing.T) {
+	for _, stop := range []string{"mkdir", "identified", "marked", "published", "occupied"} {
+		t.Run(stop, func(t *testing.T) {
+			s, o, r, b, c := sharedFixture(t)
+			ctx := context.Background()
+			if err := s.SetShortcut(ctx, o.ProfileDir, b, c.Key, true); err != nil {
+				t.Fatal(err)
+			}
+			state := testProfileState(t, o)
+			f := &state.Shared[0]
+			root, err := os.OpenRoot(o.LocalDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = root.Close() }()
+			stage := f.stagePath()
+			if err = root.Mkdir(stage, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if stop != "mkdir" {
+				info, err := root.Stat(stage)
+				if err != nil {
+					t.Fatal(err)
+				}
+				id, err := fileIdentity(info)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.Stage = &id
+				if err = saveState(o.ProfileDir, state); err != nil {
+					t.Fatal(err)
+				}
+				if stop != "identified" {
+					if err = markSharedRoot(root, stage, id); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if stop == "published" {
+				if err = moveNoReplace(root, stage, f.Path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if stop == "occupied" {
+				if err = root.Mkdir(f.Path, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err = s.RunExisting(ctx, o.ProfileDir, b, true); err != nil {
+				t.Fatal(err)
+			}
+			after := testProfileState(t, o)
+			if r.mutations != 0 {
+				t.Fatal("staging directory uploaded")
+			}
+			if stop == "occupied" {
+				if len(after.SkippedFiles) != 1 || after.Shared[0].Root != nil || r.downloads != 2 {
+					t.Fatal("adopted existing directory")
+				}
+				return
+			}
+			if after.Shared[0].Root == nil || after.Shared[0].Stage != nil || r.downloads != 3 || len(after.SkippedFiles) != 0 {
+				t.Fatal("failed to resume shared folder initialization")
+			}
+		})
+	}
+}
+
+func TestSharedPublishedDownloadAfterRemoteChange(t *testing.T) {
+	s, o, r, b, c := sharedFixture(t)
+	ctx := context.Background()
+	if err := s.SetShortcut(ctx, o.ProfileDir, b, c.Key, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RunExisting(ctx, o.ProfileDir, b, false); err != nil {
+		t.Fatal(err)
+	}
+	state := testProfileState(t, o)
+	f := &state.Shared[0]
+	published := f.Completed[1]
+	f.Completed = f.Completed[:1]
+	f.Pending = &Pending{Phase: "verified", VerifiedSHA256: published.SHA256, TempPath: "Set/.grove-download-stage", Entry: Entry{Path: published.Path, Remote: r.files["song"]}}
+	if err := saveState(o.ProfileDir, state); err != nil {
+		t.Fatal(err)
+	}
+	delete(r.files, "song")
+	if _, err := s.RunExisting(ctx, o.ProfileDir, b, true); err != nil {
+		t.Fatal(err)
+	}
+	state = testProfileState(t, o)
+	if state.sharedRecovery() || len(state.Shared[0].Completed) != 2 || len(state.SkippedFiles) != 1 || r.mutations != 0 {
+		t.Fatal("published copy stranded")
+	}
+	if err := s.SetShortcut(ctx, o.ProfileDir, b, c.Key, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(o.LocalDir, c.Path, published.Path))
+	if err != nil || string(data) != "notes" {
+		t.Fatal("lost published copy")
+	}
+}
