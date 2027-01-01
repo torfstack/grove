@@ -18,7 +18,7 @@ func TestDownloadOmissions(t *testing.T) {
 	blocked.CanDownload = false
 	remote.files["hidden"] = blocked
 	remote.files["form"] = drive.File{ID: "form", Name: "Survey", Parents: []string{"root"}, OwnedByMe: true, MIMEType: "application/vnd.google-apps.form"}
-	want := []SkippedFile{{"Survey", "form"}, {"old/blocked", "permission"}}
+	want := []SkippedFile{{Path: "Survey", Reason: "form"}, {Path: "old/blocked", Reason: "permission"}}
 	if err := service.PrepareDownload(ctx, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -186,9 +186,9 @@ func TestSkippedIdentityCannotCompletePendingDownload(t *testing.T) {
 
 func TestStoredSkipWarningsRequireUniqueSafePaths(t *testing.T) {
 	for _, files := range [][]SkippedFile{
-		{{"a", "form"}, {"a", "permission"}},
-		{{"../outside", "form"}},
-		{{"a", "unexpected"}},
+		{{Path: "a", Reason: "form"}, {Path: "a", Reason: "permission"}},
+		{{Path: "../outside", Reason: "form"}},
+		{{Path: "a", Reason: "unexpected"}},
 	} {
 		if _, err := validateState(State{Version: 2, SkippedFiles: files}, Binding{}); err == nil {
 			t.Fatalf("invalid warning accepted: %+v", files)

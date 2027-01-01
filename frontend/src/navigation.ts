@@ -25,8 +25,8 @@ export function show(page: Page) {
   flushSync(() => {
     ui.page = page;
   });
-  if (previous && (page === "account" || page === "settings" || page === "status")) {
-    animateEntry(page, page === "account" || (page === "settings" && previous === "status"));
+  if (previous && (page === "shared" || page === "account" || page === "settings" || page === "status")) {
+    animateEntry(page, page === "shared" || page === "account" || (page === "settings" && previous === "status"));
   }
   window.scrollTo(0, 0);
   el(page).querySelector("h1")?.focus({ preventScroll: true });

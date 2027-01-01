@@ -13,6 +13,7 @@ import (
 
 // ShortcutChoice keeps Drive IDs and resource keys out of the webview.
 type ShortcutChoice struct {
+	Single, Direct            bool
 	Key, Path, Primary        string
 	ConflictKey, ConflictPath string
 	Retained                  bool
@@ -90,6 +91,11 @@ func (s Service) shortcutLinks(ctx context.Context, opts Options, state State, e
 		return nil, err
 	}
 	defer closeResult(closeAPI, &err)
+	for _, f := range state.Shared {
+		if f.direct() && f.key() == enable {
+			return nil, f.checkPermission(ctx, api, write)
+		}
+	}
 	snapshot, err := state.scanForRun(ctx, api, opts.RemoteRoot, true)
 	if err != nil {
 		return nil, err
@@ -101,18 +107,16 @@ func (s Service) shortcutLinks(ctx context.Context, opts Options, state State, e
 		if newSharedFolder(link).key() != enable {
 			continue
 		}
-		if err = checkSharedTarget(drive.WithTargetKey(ctx, link.Remote), api, link); err != nil {
+		if err = state.checkShortcut(ctx, api, link, write); err != nil {
 			return nil, err
-		}
-		if write {
-			target, err := api.Get(drive.WithTargetKey(ctx, link.Remote), link.Remote.TargetID)
-			if err != nil || target.ID != link.Remote.TargetID || !target.CanAddChildren {
-				return nil, errors.New("your permissions do not allow you to add files to this shared folder")
-			}
 		}
 		return []Entry{link}, nil
 	}
 	return nil, errors.New("shortcut changed, review folders again")
+}
+
+func (s State) canChangeShares() bool {
+	return s.PopulationComplete && s.Pending == nil && s.Transaction == nil && s.ProbePath == "" && len(s.Conflicts) == 0 && !s.Selection.NeedsDownload()
 }
 
 // SetShortcut runs under the desktop settings guard and the profile lock.
@@ -122,15 +126,11 @@ func (s Service) SetShortcut(ctx context.Context, profile string, expected Bindi
 		return err
 	}
 	defer closeResult(lock.Close, &err)
-	if state.Binding != expected || !state.PopulationComplete || state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || len(state.Conflicts) > 0 || state.Selection.NeedsDownload() {
+	if state.Binding != expected || !state.canChangeShares() {
 		return errors.New("verify profile and finish sync before changing shared folders")
 	}
 	if enable {
-		links, err := s.shortcutLinks(ctx, opts, state, key, false)
-		if err != nil {
-			return err
-		}
-		if err = state.reserveShared(newSharedFolder(links[0])); err != nil {
+		if err = s.approveShare(ctx, opts, &state, key); err != nil {
 			return err
 		}
 	}
@@ -183,4 +183,33 @@ func (s *State) reserveShared(f SharedFolder) error {
 	f.StageID = nonce()
 	s.Shared = append(s.Shared, f)
 	return nil
+}
+
+func (s Service) approveShare(ctx context.Context, opts Options, state *State, key string) error {
+	links, err := s.shortcutLinks(ctx, opts, *state, key, false)
+	if err != nil || len(links) == 0 {
+		return err
+	}
+	return state.reserveShared(newSharedFolder(links[0]))
+}
+
+func (s State) checkShortcut(ctx context.Context, api drive.API, link Entry, write bool) error {
+	ctx = drive.WithTargetKey(ctx, link.Remote)
+	if err := checkSharedTarget(ctx, api, link); err != nil {
+		return err
+	}
+	if write {
+		target, err := api.Get(ctx, link.Remote.TargetID)
+		if err != nil || target.ID != link.Remote.TargetID || !target.CanAddChildren {
+			return errors.New("your permissions do not allow you to add files to this shared folder")
+		}
+	}
+	if s.SharedRoot == nil {
+		return nil
+	}
+	scan, err := scanShared(ctx, api, link, s.rules())
+	if err != nil {
+		return err
+	}
+	return scan.checkOverlap(s.Shared, newSharedFolder(link))
 }

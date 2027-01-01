@@ -66,7 +66,7 @@
     </div>
     <button id="open-folder" aria-describedby="folder-path" hidden={ui.view?.Stage !== "ready" || !ui.view.ConnectionKey || !ui.view.Destination}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h8l2 3h10v12H2zM2 11h20"/></svg>Open folder</button>
   </div>
-  {#if ui.view?.Stage === "ready" && ui.view.ConnectionKey && ui.view.Shortcuts?.length}
+  {#if ui.view?.Stage === "ready" && ui.view.ConnectionKey}
     {#key ui.view.ConnectionKey}
       <SharedFolders view={ui.view} />
     {/key}

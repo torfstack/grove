@@ -10,6 +10,7 @@ import (
 // SkippedFile is a desktop warning. Only the current scan can establish
 // identity, so the profile stores no Drive IDs for these entries.
 type SkippedFile struct {
+	Direct bool   `json:"direct,omitempty"`
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
 }
@@ -17,18 +18,23 @@ type SkippedFile struct {
 func (f SkippedFile) valid() bool {
 	switch f.Reason {
 	case "shared-conflict", "shared-permission", "shared-recovery", "nested-shortcut", "shared-unavailable", "shared-changes", "shared-limit", "shortcut", "form", "drawing", "google-file", "permission", "size", "checksum", "version", "type":
-		return safeRelative(f.Path)
+		return safeRelative(f.Path) && (!f.Direct || strings.HasPrefix(f.Path, sharedDirectory+"/"))
 	}
 	return false
 }
 
 func validateSkippedFiles(files []SkippedFile) error {
-	warnings := make(map[string]bool, len(files))
+	type location struct {
+		path   string
+		direct bool
+	}
+	warnings := make(map[location]bool, len(files))
 	for _, skipped := range files {
-		if !skipped.valid() || warnings[skipped.Path] {
+		key := location{skipped.Path, skipped.Direct}
+		if !skipped.valid() || warnings[key] {
 			return errors.New("invalid skipped file warning")
 		}
-		warnings[skipped.Path] = true
+		warnings[key] = true
 	}
 	return nil
 }

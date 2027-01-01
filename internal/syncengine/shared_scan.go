@@ -35,6 +35,7 @@ func checkSharedTarget(ctx context.Context, api drive.API, link Entry) error {
 }
 
 type sharedScan struct {
+	direct   *SharedFolder
 	api      drive.API
 	link     Entry
 	snapshot Snapshot
@@ -119,6 +120,9 @@ func (s *sharedScan) Get(ctx context.Context, id string) (drive.File, error) {
 	if !ok || len(expected.Parents) != 1 {
 		return drive.File{}, errSharedUnavailable
 	}
+	if s.direct != nil && s.direct.single() {
+		return s.direct.verifyTarget(ctx, s.api)
+	}
 	current, err := s.api.Get(ctx, id)
 	if err != nil {
 		return drive.File{}, err
@@ -134,7 +138,7 @@ func (s *sharedScan) Get(ctx context.Context, id string) (drive.File, error) {
 	if current.ID != id || !slices.Equal(current.Parents, expected.Parents) || current.Name != expected.Name || current.DriveID != "" || current.Trashed || current.ExplicitlyTrashed {
 		return drive.File{}, errSharedUnavailable
 	}
-	return current, checkSharedTarget(ctx, s.api, s.link)
+	return current, s.verifyTarget(ctx)
 }
 
 func (s *sharedScan) Download(ctx context.Context, id string, out io.Writer) error {

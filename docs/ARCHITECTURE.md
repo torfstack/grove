@@ -13,6 +13,12 @@ a separate baseline and journal under the profile lock. Duplicate shortcuts
 use relative links. Only the desktop can authorize shared writes. The shared
 writer restricts uploads to checked additions and content edits.
 
+The [Shared with me browser](decisions/0068-shared-browser.md) resolves
+user selections from Drive metadata. Direct files and folders use the
+same shared executor with a separate registered sibling destination.
+The single-file planner restricts local scans and updates to one selected
+file. The browser never grants upload permission by listing or opening items.
+
 [Spec 000004](spec/000004-local-upload-design.md) records the upload and
 conflict-recovery contract. The engine uses a guarded streaming Drive-write
 boundary, private immutable staging, version-3 upload journals, revision

@@ -8,6 +8,9 @@ import (
 const ShortcutMIME = "application/vnd.google-apps.shortcut"
 
 type File struct {
+	Owner                                                       string `json:"-"`
+	ResourceKey                                                 string `json:"-"`
+	CanEdit                                                     bool   `json:"-"`
 	CanAddChildren                                              bool   `json:"can_add_children,omitempty"`
 	CanModifyContent                                            bool   `json:"can_modify_content,omitempty"`
 	TargetID                                                    string `json:"target_id,omitempty"`
@@ -56,7 +59,11 @@ type SyncMutationAPI interface {
 const FolderMIME = "application/vnd.google-apps.folder"
 
 type wireFile struct {
-	Shortcut struct {
+	Owners []struct {
+		DisplayName string `json:"displayName"`
+	} `json:"owners"`
+	ResourceKey string `json:"resourceKey"`
+	Shortcut    struct {
 		TargetID   string `json:"targetId"`
 		TargetMIME string `json:"targetMimeType"`
 		TargetKey  string `json:"targetResourceKey"`
@@ -76,6 +83,7 @@ type wireFile struct {
 	ExplicitlyTrashed bool              `json:"explicitlyTrashed"`
 	Properties        map[string]string `json:"appProperties"`
 	Capabilities      struct {
+		CanEdit          bool `json:"canEdit"`
 		CanDownload      bool `json:"canDownload"`
 		CanModifyContent bool `json:"canModifyContent"`
 		CanAddChildren   bool `json:"canAddChildren"`
@@ -84,6 +92,10 @@ type wireFile struct {
 
 func (w wireFile) file() File {
 	f := File{ID: w.ID, Name: w.Name, MIMEType: w.MIMEType, MD5: w.MD5, Version: w.Version, ModifiedTime: w.ModifiedTime, HeadRevisionID: w.HeadRevisionID, DriveID: w.DriveID, Parents: w.Parents, OwnedByMe: w.OwnedByMe, CanDownload: w.Capabilities.CanDownload, Trashed: w.Trashed, ExplicitlyTrashed: w.ExplicitlyTrashed, Properties: w.Properties}
+	if len(w.Owners) > 0 {
+		f.Owner = w.Owners[0].DisplayName
+	}
+	f.ResourceKey, f.CanEdit = w.ResourceKey, w.Capabilities.CanEdit
 	f.TargetID, f.TargetMIME, f.TargetKey = w.Shortcut.TargetID, w.Shortcut.TargetMIME, w.Shortcut.TargetKey
 	f.CanModifyContent, f.CanAddChildren = w.Capabilities.CanModifyContent, w.Capabilities.CanAddChildren
 	if w.Size != nil {

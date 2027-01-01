@@ -155,6 +155,7 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, errors.New("two-way sync requires a mutation-capable Drive API")
 		}
 	}
+	opts.registry = registry
 	newDiscovery := opts.sharedAccess && !state.DesktopLinks
 	state.DesktopLinks = opts.sharedAccess || state.DesktopLinks
 	snapshot, err := state.scanForRun(ctx, api, opts.RemoteRoot, opts.skipUnsupported)
@@ -283,6 +284,7 @@ func (ex *executor) recoverRun(ctx context.Context, snapshot Snapshot, activity 
 }
 
 type syncRun struct {
+	sharedRoots   map[string]drive.File
 	ex            *executor
 	opts          Options
 	activity      *activityLog

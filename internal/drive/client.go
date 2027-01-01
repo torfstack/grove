@@ -47,7 +47,7 @@ func NewClient(client *http.Client, opts ClientOptions) *Client {
 	return &Client{transfers: opts.Transfers, bandwidth: opts.Bandwidth, http: &httpClient, base: strings.TrimRight(opts.BaseURL, "/"), pageSize: opts.PageSize}
 }
 
-const fields = "id,name,mimeType,parents,size,md5Checksum,version,modifiedTime,headRevisionId,driveId,ownedByMe,trashed,explicitlyTrashed,appProperties,capabilities(canDownload,canModifyContent,canAddChildren),shortcutDetails(targetId,targetMimeType,targetResourceKey)"
+const fields = "id,name,mimeType,parents,size,md5Checksum,version,modifiedTime,headRevisionId,driveId,ownedByMe,trashed,explicitlyTrashed,appProperties,owners(displayName),resourceKey,capabilities(canEdit,canDownload,canModifyContent,canAddChildren),shortcutDetails(targetId,targetMimeType,targetResourceKey)"
 
 var ErrUnauthorized = errors.New("drive request rejected with HTTP 401")
 var ErrPermission = errors.New("drive permission denied")

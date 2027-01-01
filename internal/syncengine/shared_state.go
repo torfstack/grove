@@ -10,6 +10,8 @@ import (
 const sharedMarker = ".grove-shared-folder"
 
 type SharedFolder struct {
+	Direct      []string      `json:"direct,omitempty"`
+	DirectType  string        `json:"direct_type,omitempty"`
 	AliasOf     string        `json:"alias_of,omitempty"`
 	Missing     bool          `json:"missing,omitempty"`
 	Ready       bool          `json:"ready,omitempty"`
@@ -47,21 +49,19 @@ var errSharedOverlap = errors.New("shared folder overlaps another synced item or
 
 func (s State) validateShared() error {
 	for i, f := range s.Shared {
-		if f.AliasOf != "" && !s.validAlias(i) {
+		if !s.validDirect(f) || f.AliasOf != "" && !s.validAlias(i) {
 			return errSharedOverlap
 		}
 		if err := f.validate(); err != nil {
 			return err
 		}
 		for _, other := range s.Shared[:i] {
-			if other.ShortcutID == f.ShortcutID || other.TargetID == f.TargetID && f.AliasOf == "" || containsPath(other.Path, f.Path) || containsPath(f.Path, other.Path) {
+			if other.ShortcutID == f.ShortcutID || other.TargetID == f.TargetID && f.AliasOf == "" || other.direct() == f.direct() && (containsPath(other.Path, f.Path) || containsPath(f.Path, other.Path)) {
 				return errSharedOverlap
 			}
 		}
-		for _, c := range s.Completed {
-			if containsPath(f.Path, c.Path) || c.RemoteID == f.ShortcutID || f.Enabled && c.RemoteID == f.TargetID || c.Kind != "folder" && containsPath(c.Path, f.Path) {
-				return errSharedOverlap
-			}
+		if err := f.checkPersonal(s.Completed); err != nil {
+			return err
 		}
 	}
 	if s.Transaction != nil {
@@ -71,7 +71,7 @@ func (s State) validateShared() error {
 }
 
 func (f SharedFolder) reserved(path string) bool {
-	return containsPath(f.Path, path) || f.Root == nil && containsPath(f.stagePath(), path)
+	return !f.direct() && (containsPath(f.Path, path) || f.Root == nil && containsPath(f.stagePath(), path))
 }
 
 func (s State) excludeShared(include func(string) bool) func(string) bool {
@@ -90,7 +90,7 @@ func (s State) excludeShared(include func(string) bool) func(string) bool {
 
 func (s State) touchesShared(path string) bool {
 	for _, f := range s.Shared {
-		if f.reserved(path) || containsPath(path, f.Path) {
+		if !f.direct() && (f.reserved(path) || containsPath(path, f.Path)) {
 			return true
 		}
 	}
@@ -114,6 +114,9 @@ func (s State) checkSharedOperation(op Operation) error {
 
 func (s State) checkSharedPaths(snapshot Snapshot) error {
 	for _, f := range s.Shared {
+		if f.direct() {
+			continue
+		}
 		for _, item := range snapshot.Entries {
 			if f.reserved(item.Path) || f.Enabled && item.Remote.ID == f.TargetID || item.Remote.ID == f.ShortcutID {
 				return errSharedOverlap
@@ -157,4 +160,16 @@ func (s State) sharedRecovery() bool {
 		}
 	}
 	return false
+}
+
+func (f SharedFolder) checkPersonal(completed []Completed) error {
+	if f.direct() {
+		return nil
+	}
+	for _, c := range completed {
+		if containsPath(f.Path, c.Path) || c.RemoteID == f.ShortcutID || f.Enabled && c.RemoteID == f.TargetID || c.Kind != "folder" && containsPath(c.Path, f.Path) {
+			return errSharedOverlap
+		}
+	}
+	return nil
 }

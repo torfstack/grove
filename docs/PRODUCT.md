@@ -59,6 +59,10 @@ Shared folders start online. Each target has one optional offline copy and a
 separate upload choice. Shared edits and additions require explicit consent.
 Local deletions never trash shared originals.
 
+Users can [browse shared files and folders](decisions/0068-shared-browser.md)
+without a shortcut, open them online and keep eligible items offline. Direct
+selections reuse the same permission and recovery rules as shortcut downloads.
+
 Download verification and recovery accept a metadata-version increase only when
 the same binary revision, modified time, size/checksum, identity, type, parent,
 ownership, active status, and download capability are proven unchanged. If

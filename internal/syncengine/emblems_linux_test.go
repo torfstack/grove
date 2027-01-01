@@ -175,3 +175,41 @@ func TestFileIndexInitialCheckpoint(t *testing.T) {
 		t.Fatal("indexed damaged history")
 	}
 }
+
+func TestDirectSharedRegistration(t *testing.T) {
+	s, o, a, b := browserFixture(t)
+	ctx := t.Context()
+	path := []string{sharedKey(a.remote.files["band"])}
+	preview, err := s.PreviewShared(ctx, o.ProfileDir, b, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.KeepShared(ctx, o.ProfileDir, b, path, preview); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.RunExisting(ctx, o.ProfileDir, b, false); err != nil {
+		t.Fatal(err)
+	}
+	key := testProfileState(t, o).Shared[0].key()
+	if got, err := SharedLocalPath(o.ProfileDir, s.RegistryDir, b, key); err != nil || got != preview.Destination {
+		t.Fatal("invalid folder", err)
+	}
+	if lease, err := registerDestination(s.RegistryDir, t.TempDir(), preview.Destination); err == nil {
+		_ = lease.Close()
+		t.Fatal("shared destination not protected")
+	}
+	lease, err := s.LockForReset(ctx, o.ProfileDir, s.RegistryDir, b, "test-reset", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lease.Close() }()
+	if err = lease.Retire(); err != nil {
+		t.Fatal(err)
+	}
+	if hasRegistration(o.ProfileDir, s.RegistryDir, b.LocalDir) || hasRegistration(o.ProfileDir, s.RegistryDir, sharedDir(b)) {
+		t.Fatal("leaked registration")
+	}
+	if _, err = os.Stat(filepath.Join(preview.Destination, "song.pdf")); err != nil {
+		t.Fatal("reset deleted offline copies")
+	}
+}

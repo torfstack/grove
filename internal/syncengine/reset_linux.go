@@ -68,6 +68,9 @@ func (l *ResetLease) registration() (registryRecord, int, error) {
 			return r, -1, invalid
 		}
 		if e.Profile == l.profile {
+			if e.Destination == sharedDir(Binding{LocalDir: l.destination}) && e.Destination != l.destination {
+				continue
+			}
 			if index != -1 || e.Destination != l.destination {
 				return r, -1, invalid
 			}
@@ -109,6 +112,6 @@ func (l *ResetLease) Retire() (err error) {
 		}
 		return errors.Join(dir.Sync(), dir.Close())
 	}
-	r.Entries = slices.Delete(r.Entries, index, index+1)
+	r.Entries = slices.DeleteFunc(r.Entries, func(e registration) bool { return e.Profile == l.profile })
 	return privatefs.WriteExistingJSON(filepath.Join(l.registry, "registry.json"), r)
 }

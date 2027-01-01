@@ -48,12 +48,17 @@ func (s State) shortcutChoices() []ShortcutChoice {
 	var choices []ShortcutChoice
 	for _, f := range s.Shared {
 		p := s.primary(f)
-		c := ShortcutChoice{Path: f.Path, Key: p.key(), Enabled: p.Enabled, Ready: p.Ready, TwoWay: p.TwoWay, Unavailable: f.Missing || p.Missing}
+		c := ShortcutChoice{Direct: f.direct(), Path: f.displayPath(), Single: f.single(), Key: p.key(), Enabled: p.Enabled, Ready: p.Ready, TwoWay: p.TwoWay, Unavailable: f.Missing || p.Missing}
 		if f.AliasOf != "" {
-			c.Primary = p.Path
+			c.Primary = p.displayPath()
 		} else if len(f.Conflicts) > 0 {
 			c.ConflictKey = f.Conflicts[0].ID
 			c.ConflictPath = f.Conflicts[0].Path
+		}
+		for _, warning := range s.SkippedFiles {
+			if warning.Direct == p.direct() && warning.Path == p.displayPath() && warning.Reason == "shared-unavailable" {
+				c.Unavailable = true
+			}
 		}
 		c.Retained = !p.Enabled && len(p.Completed) > 0
 		choices = append(choices, c)
@@ -73,7 +78,7 @@ func (s *State) discoverShortcuts(links []Entry) (bool, error) {
 				known = true
 				break
 			}
-			if saved.Path == f.Path || saved.ShortcutID == f.ShortcutID {
+			if !saved.direct() && saved.Path == f.Path || saved.ShortcutID == f.ShortcutID {
 				return false, errSharedOverlap
 			}
 			if saved.TargetID == f.TargetID && saved.AliasOf == "" {
@@ -91,7 +96,7 @@ func (s *State) discoverShortcuts(links []Entry) (bool, error) {
 		changed = true
 	}
 	for i, f := range s.Shared {
-		if f.Missing == seen[f.ShortcutID] {
+		if !f.direct() && f.Missing == seen[f.ShortcutID] {
 			s.Shared[i].Missing = !seen[f.ShortcutID]
 			changed = true
 		}
@@ -109,20 +114,12 @@ func (e *executor) publishShortcut(index int) error {
 		return root.Close()
 	}
 	p := e.state.primary(f)
-	if p.Missing || p.Root == nil || rootPath(e.root, p.Path) != nil || rootPath(e.root, filepath.Dir(f.Path)) != nil {
+	if p.Missing || p.Root == nil || rootPath(e.root, filepath.Dir(f.Path)) != nil {
 		return errSharedUnavailable
 	}
-	root, err := openIdentifiedRoot(e.root, p.Path, *p.Root)
+	target, err := e.aliasTarget(f, p)
 	if err != nil {
 		return err
-	}
-	defer func() { _ = root.Close() }()
-	if !markedSharedRoot(root) {
-		return errSharedUnavailable
-	}
-	target, err := filepath.Rel(filepath.Dir(f.Path), p.Path)
-	if err != nil {
-		return errSharedUnavailable
 	}
 	if existing, err := e.root.Readlink(f.Path); err == nil {
 		if existing != target {
@@ -134,4 +131,30 @@ func (e *executor) publishShortcut(index int) error {
 		return errSharedOverlap
 	}
 	return e.parentSync(f.Path)
+}
+
+func (e *executor) aliasTarget(f, p SharedFolder) (string, error) {
+	base := e.root
+	path := p.Path
+	if p.direct() {
+		sibling, err := e.state.openSibling()
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = sibling.Close() }()
+		base = sibling
+		path = filepath.Join("..", sharedDirectory, p.Path)
+	}
+	if rootPath(base, p.Path) != nil {
+		return "", errSharedUnavailable
+	}
+	root, err := openIdentifiedRoot(base, p.Path, *p.Root)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = root.Close() }()
+	if !markedSharedRoot(root) {
+		return "", errSharedUnavailable
+	}
+	return filepath.Rel(filepath.Dir(f.Path), path)
 }

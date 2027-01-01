@@ -3,6 +3,7 @@
   import Header from "./Header.svelte";
   import SignIn from "./SignIn.svelte";
   import Setup from "./Setup.svelte";
+  import SharedBrowser from "./SharedBrowser.svelte";
   import Home from "./Home.svelte";
   import Account from "./Account.svelte";
   import Activity from "./Activity.svelte";
@@ -17,6 +18,13 @@
   <SignIn />
   <Setup />
   <Home />
+  <section id="shared" hidden={ui.page !== "shared"}>
+    {#if ui.page === "shared" && ui.view?.ConnectionKey}
+      {#key ui.view.ConnectionKey}
+        <SharedBrowser view={ui.view} />
+      {/key}
+    {/if}
+  </section>
   <Account />
   <Activity />
   <Conflicts />
