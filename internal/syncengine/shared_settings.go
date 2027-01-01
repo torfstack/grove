@@ -13,8 +13,11 @@ import (
 
 // ShortcutChoice keeps Drive IDs and resource keys out of the webview.
 type ShortcutChoice struct {
-	Key, Path            string
-	Enabled, Unavailable bool
+	Key, Path, Primary        string
+	ConflictKey, ConflictPath string
+	Retained                  bool
+	TwoWay, Ready             bool
+	Enabled, Unavailable      bool
 }
 
 func (f SharedFolder) key() string {
@@ -34,9 +37,22 @@ func (s Service) Shortcuts(ctx context.Context, profile string, expected Binding
 	if state.Binding != expected {
 		return nil, errors.New("profile binding changed")
 	}
-	links, err := s.shortcutLinks(ctx, opts, state, "")
+	links, err := s.shortcutLinks(ctx, opts, state, "", false)
 	if err != nil && (len(state.Shared) == 0 || ctx.Err() != nil) {
 		return nil, err
+	}
+	if state.DesktopLinks && err != nil {
+		choices = state.shortcutChoices()
+		for i := range choices {
+			choices[i].Unavailable = true
+		}
+		return choices, nil
+	}
+	if state.DesktopLinks {
+		if _, err := state.discoverShortcuts(links); err != nil {
+			return nil, err
+		}
+		return state.shortcutChoices(), nil
 	}
 	seen := map[string]bool{}
 	for _, link := range links {
@@ -60,12 +76,16 @@ func (s Service) Shortcuts(ctx context.Context, profile string, expected Binding
 	return choices, nil
 }
 
-func (s Service) shortcutLinks(ctx context.Context, opts Options, state State, enable string) (links []Entry, err error) {
+func (s Service) shortcutLinks(ctx context.Context, opts Options, state State, enable string, write bool) (links []Entry, err error) {
 	open := s.OpenAPI
 	if open == nil {
 		open = s.defaultOpenAPI
 	}
-	api, closeAPI, err := open(ctx, opts.TokenFile, "read-only")
+	access := "read-only"
+	if write {
+		access = "read-write"
+	}
+	api, closeAPI, err := open(ctx, opts.TokenFile, access)
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +104,12 @@ func (s Service) shortcutLinks(ctx context.Context, opts Options, state State, e
 		if err = checkSharedTarget(drive.WithTargetKey(ctx, link.Remote), api, link); err != nil {
 			return nil, err
 		}
+		if write {
+			target, err := api.Get(drive.WithTargetKey(ctx, link.Remote), link.Remote.TargetID)
+			if err != nil || target.ID != link.Remote.TargetID || !target.CanAddChildren {
+				return nil, errors.New("your permissions do not allow you to add files to this shared folder")
+			}
+		}
 		return []Entry{link}, nil
 	}
 	return nil, errors.New("shortcut changed, review folders again")
@@ -100,7 +126,7 @@ func (s Service) SetShortcut(ctx context.Context, profile string, expected Bindi
 		return errors.New("verify profile and finish sync before changing shared folders")
 	}
 	if enable {
-		links, err := s.shortcutLinks(ctx, opts, state, key)
+		links, err := s.shortcutLinks(ctx, opts, state, key, false)
 		if err != nil {
 			return err
 		}
@@ -109,13 +135,20 @@ func (s Service) SetShortcut(ctx context.Context, profile string, expected Bindi
 		}
 	}
 	for i, f := range state.Shared {
-		if f.key() != key {
+		if f.AliasOf != "" || f.key() != key {
 			continue
+		}
+		if enable && f.Enabled {
+			return nil
 		}
 		if !enable && (f.Transaction != nil || f.Pending != nil) {
 			return errors.New("finish shared folder recovery first")
 		}
 		state.Shared[i].Enabled = enable
+		if !enable {
+			state.Shared[i].TwoWay = false
+			state.Shared[i].Ready = false
+		}
 		if err = state.validateShared(); err != nil {
 			return err
 		}

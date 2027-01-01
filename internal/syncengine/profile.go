@@ -11,7 +11,9 @@ import (
 )
 
 type ProfileSummary struct {
-	SkippedFiles       []SkippedFile `json:"-"`
+	Shortcuts          []ShortcutChoice `json:"-"`
+	SharedWrites       bool             `json:"-"`
+	SkippedFiles       []SkippedFile    `json:"-"`
 	Selection          *Selection
 	RecoveryPath       string
 	ConflictIDs        []string
@@ -95,6 +97,8 @@ func (s Service) InspectProfile(ctx context.Context, profileDir string) (summary
 	for _, c := range state.Conflicts[:min(5, len(state.Conflicts))] {
 		summary.ConflictPaths = append(summary.ConflictPaths, c.Path)
 	}
+	summary.Shortcuts = state.shortcutChoices()
+	summary.SharedWrites = state.hasSharedWrites()
 	summary.SkippedFiles = state.SkippedFiles
 	summary.Selection = state.Selection
 	for _, c := range state.Conflicts {
@@ -119,6 +123,7 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 	if twoWay && !state.PopulationComplete {
 		return result, errors.New("two-way sync requires a populated profile")
 	}
+	opts.sharedAccess = s.SharedAccess
 	opts.recordActivity = s.RecordActivity
 	opts.skipUnsupported = s.SkipUnsupportedDownloads && !twoWay
 	opts.progress = s.Progress
@@ -136,7 +141,7 @@ func (s Service) RunExisting(ctx context.Context, profileDir string, expected Bi
 		open = s.defaultOpenAPI
 	}
 	access := "read-only"
-	if opts.TwoWay {
+	if opts.TwoWay || opts.sharedAccess && state.hasSharedWrites() {
 		access = "read-write"
 	}
 	return runLocked(ctx, opts, registry, state, false, false, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })

@@ -66,6 +66,7 @@ type revisionStore interface {
 }
 
 type uploadReplay struct {
+	shared bool
 	uploadJournal
 	profileDir          string
 	snapshot            func() State
@@ -77,7 +78,7 @@ type uploadReplay struct {
 }
 
 func (e *executor) replay() *uploadReplay {
-	return &uploadReplay{uploadJournal: e, profileDir: e.profileDir, snapshot: e.snapshot,
+	return &uploadReplay{shared: e.shared, uploadJournal: e, profileDir: e.profileDir, snapshot: e.snapshot,
 		api: e.api, mutation: e.mutation, resumeUploads: e.resumeUploads,
 		currentUploadRemote: e.currentUploadRemote, verifyWriteParent: e.verifyWriteParent}
 }

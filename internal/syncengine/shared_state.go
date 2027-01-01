@@ -10,6 +10,11 @@ import (
 const sharedMarker = ".grove-shared-folder"
 
 type SharedFolder struct {
+	AliasOf     string        `json:"alias_of,omitempty"`
+	Missing     bool          `json:"missing,omitempty"`
+	Ready       bool          `json:"ready,omitempty"`
+	TwoWay      bool          `json:"two_way,omitempty"`
+	Conflicts   []Conflict    `json:"conflicts,omitempty"`
 	StageID     string        `json:"stage_id"`
 	Stage       *FileIdentity `json:"stage,omitempty"`
 	Path        string        `json:"path"`
@@ -27,7 +32,7 @@ func (f SharedFolder) stagePath() string {
 }
 
 func (f SharedFolder) downloads() State {
-	return State{Version: 2, PopulationComplete: true, Completed: f.Completed, Pending: f.Pending, Transaction: f.Transaction}
+	return State{Version: 3, PopulationComplete: true, Conflicts: f.Conflicts, Completed: f.Completed, Pending: f.Pending, Transaction: f.Transaction}
 }
 
 func folderShortcut(f drive.File) bool {
@@ -42,16 +47,19 @@ var errSharedOverlap = errors.New("shared folder overlaps another synced item or
 
 func (s State) validateShared() error {
 	for i, f := range s.Shared {
+		if f.AliasOf != "" && !s.validAlias(i) {
+			return errSharedOverlap
+		}
 		if err := f.validate(); err != nil {
 			return err
 		}
 		for _, other := range s.Shared[:i] {
-			if other.ShortcutID == f.ShortcutID || other.TargetID == f.TargetID || containsPath(other.Path, f.Path) || containsPath(f.Path, other.Path) {
+			if other.ShortcutID == f.ShortcutID || other.TargetID == f.TargetID && f.AliasOf == "" || containsPath(other.Path, f.Path) || containsPath(f.Path, other.Path) {
 				return errSharedOverlap
 			}
 		}
 		for _, c := range s.Completed {
-			if containsPath(f.Path, c.Path) || c.RemoteID == f.ShortcutID || c.RemoteID == f.TargetID || c.Kind != "folder" && containsPath(c.Path, f.Path) {
+			if containsPath(f.Path, c.Path) || c.RemoteID == f.ShortcutID || f.Enabled && c.RemoteID == f.TargetID || c.Kind != "folder" && containsPath(c.Path, f.Path) {
 				return errSharedOverlap
 			}
 		}
@@ -107,7 +115,7 @@ func (s State) checkSharedOperation(op Operation) error {
 func (s State) checkSharedPaths(snapshot Snapshot) error {
 	for _, f := range s.Shared {
 		for _, item := range snapshot.Entries {
-			if f.reserved(item.Path) || item.Remote.ID == f.TargetID || item.Remote.ID == f.ShortcutID {
+			if f.reserved(item.Path) || f.Enabled && item.Remote.ID == f.TargetID || item.Remote.ID == f.ShortcutID {
 				return errSharedOverlap
 			}
 		}
@@ -129,7 +137,10 @@ func (f SharedFolder) validate() error {
 	if !safeRelative(f.Path) || documentPath(f.Path) || !documentID.MatchString(f.ShortcutID) || !documentID.MatchString(f.TargetID) || f.ShortcutID == f.TargetID || !validHash(f.StageID, 16) || f.Stage != nil && f.Root != nil {
 		return errors.New("invalid shared folder")
 	}
-	if f.Transaction != nil && (f.Transaction.Operation.Kind != OpReplace || f.Transaction.Operation.Conflict != nil) {
+	if f.TwoWay && (!f.Enabled || !f.Ready || f.Root == nil) {
+		return errors.New("shared writes require offline sync")
+	}
+	if f.Transaction != nil && (f.Transaction.Operation.Kind != OpReplace && (!f.TwoWay || !f.uploadPending()) || f.Transaction.Operation.Conflict != nil) {
 		return errors.New("invalid shared download recovery")
 	}
 	if f.Root == nil && (len(f.Completed) > 0 || f.Pending != nil || f.Transaction != nil) {

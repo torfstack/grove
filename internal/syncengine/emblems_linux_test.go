@@ -39,6 +39,23 @@ func fileManagerFixture(t *testing.T, home string) (string, string, Binding) {
 	c := Conflict{RemoteID: "other", Path: "conflict.txt", LocalSize: 7, LocalSHA256: strings.Repeat("a", 64), RemoteVersion: "1", RemoteSize: 7, RemoteMD5: strings.Repeat("b", 32)}
 	c.ID = conflictID(c)
 	state := State{Version: 2, Binding: binding, PopulationComplete: true, Selection: &Selection{Mode: "all", Revision: 1, Ignore: "excluded.txt\ncache/"}, Completed: []Completed{{RemoteID: "one", Path: "synced.txt", Kind: "file", Size: 7, Version: "1", MD5: strings.Repeat("b", 32), SHA256: strings.Repeat("a", 64)}}, Conflicts: []Conflict{c}}
+	path := filepath.Join(root, ".Scores")
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(path, sharedMarker), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := fileIdentity(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.DesktopLinks = true
+	state.Shared = []SharedFolder{{Path: ".Scores", ShortcutID: "link", TargetID: "band", StageID: nonce(), Root: &id}}
 	write(filepath.Join(profile, "state.json"), state)
 	now := time.Now().UTC()
 	write(filepath.Join(profile, "daemon-status.json"), map[string]any{"version": 1, "session_id": "fixture", "mode": "download", "interval": int64(time.Minute), "updated_at": now, "phase": "waiting", "outcome": "completed", "attempt_started_at": now.Add(-time.Second), "attempt_finished_at": now, "next_attempt_at": now.Add(time.Minute)})
@@ -52,6 +69,23 @@ func TestFileIndex(t *testing.T) {
 		t.Fatal("missing index")
 	}
 	root := binding.LocalDir
+	path := filepath.Join(root, ".Scores")
+	choice := idx.Shared(path)
+	if choice.Key == "" || choice.Enabled {
+		t.Fatal("missing online folder")
+	}
+	if url, err := ShortcutURL(profile, registry, binding, choice.Key); err != nil || url != "https://drive.google.com/open?id=link" {
+		t.Fatal("wrong shortcut", err)
+	}
+	if _, err := ShortcutURL(profile, registry, binding, "stale"); err == nil {
+		t.Fatal("stale shortcut")
+	}
+	if err := os.Remove(filepath.Join(path, sharedMarker)); err != nil {
+		t.Fatal(err)
+	}
+	if ReadFileIndex(profile, registry, binding).Shared(path).Key != "" {
+		t.Fatal("trusted unmarked folder")
+	}
 	if err := os.Symlink(filepath.Join(root, "synced.txt"), filepath.Join(root, "link")); err != nil {
 		t.Fatal(err)
 	}

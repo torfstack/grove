@@ -69,6 +69,7 @@ type settingsReader interface {
 	settings(context.Context, record) (daemon.Config, bool, error)
 }
 type Status struct {
+	Shortcuts       []syncengine.ShortcutChoice
 	SkippedFiles    []syncengine.SkippedFile
 	ResetKey        string
 	NeedsDownload   bool
@@ -382,6 +383,7 @@ func (s *Setup) finish(ctx context.Context, saved record) error {
 	}
 	req := saved.Request
 	engine := s.engine
+	engine.SharedAccess = true
 	engine.SkipUnsupportedDownloads = !req.TwoWay
 	engine.RegistryDir = saved.RegistryDir
 	if req.TwoWay {
@@ -544,6 +546,7 @@ func (s *Setup) readServiceStatus(ctx context.Context, saved record, view *Statu
 		view.Message = "Profile status unavailable. Check the user service and Grove recovery status."
 	}
 	if profile := view.Sync.Profile; profile != nil {
+		view.Shortcuts = profile.Shortcuts
 		view.SkippedFiles = profile.SkippedFiles
 		view.NeedsDownload = profile.NeedsDownload
 		view.RecoveryPath = profile.RecoveryPath

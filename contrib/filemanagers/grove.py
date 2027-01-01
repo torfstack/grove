@@ -35,7 +35,7 @@ def request(payload, callback=None):
         process.force_exit()
         return False
 
-    timer = GLib.timeout_source_new_seconds(10)
+    timer = GLib.timeout_source_new_seconds(50 if payload.get("shortcut") else 10)
     timer.set_callback(lambda *_: stop())
     timer.attach(None)
 
@@ -106,6 +106,13 @@ class Grove(GObject.GObject, Nautilus.InfoProvider, Nautilus.MenuProvider):
         if not badge:
             return []
         actions = [("status", "Open Grove status")]
+        if badge.get("shortcut"):
+            actions.append(("open-shared", "Open shared folder in Google Drive"))
+            if badge["canSync"] and not badge.get("sharedWrites"):
+                if badge.get("offline"):
+                    actions.append(("stop-offline", "Stop syncing shared folder"))
+                else:
+                    actions.append(("keep-offline", "Keep shared folder offline"))
         if badge["canSync"]:
             actions.append(("sync", "Sync Grove account now"))
         items = []
@@ -113,7 +120,8 @@ class Grove(GObject.GObject, Nautilus.InfoProvider, Nautilus.MenuProvider):
             label = f"{text} · {badge['account']} ({badge['status']})"
             menu = Nautilus.MenuItem(name="Grove::" + action, label=label, icon=badge["icon"])
             payload = {"paths": [path], "action": action,
-                       "account": badge["account"], "key": badge["key"]}
+                       "account": badge["account"], "key": badge["key"],
+                       "shortcut": badge.get("shortcut", "")}
             menu.connect("activate", lambda _, data: request(data), payload)
             items.append(menu)
         return items

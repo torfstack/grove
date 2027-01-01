@@ -64,6 +64,10 @@ export const Call = {
       case "main.Desktop.Status":
         if (failAfterUpgrade && view.TwoWay) throw new Error("Status unavailable");
         return delayed || structuredClone(view);
+      case "main.Desktop.OpenShortcut":
+        check(request === view.ConnectionKey && chooseFile === "share", "Opened wrong shared folder");
+        openRequests.push("share");
+        return;
       case "main.Desktop.OpenFolder": openRequests.push(request); return;
       case "main.Desktop.OpenOtherAccount": otherAccountRequests++; return;
       case "main.Desktop.ExportDiagnostics": return "/private/grove-diagnostics.json";
@@ -250,6 +254,46 @@ function checkEntry(id, direction) {
   check(frames[0].transform === "translateX(" + direction * 22 + "px)" && frames[0].opacity === "0" &&
     frames.at(-1).opacity === "1", id + " wrong entry direction");
   effects[0].finish();
+}
+
+async function checkSharedFolders() {
+  const folder = {Key: "share", Path: "Scores", Enabled: false, Ready: false, TwoWay: false};
+  view.Shortcuts = [folder, {...folder, Primary: "Scores", Path: "Alias" + "long".repeat(45)}];
+  await home();
+  const list = el("shared-folders");
+  const button = name => list.querySelector(".shared-" + name);
+  check(list.textContent.includes("Online only") && !el("skipped-files") && list.querySelectorAll(".shared-keep").length === 1,
+    "Shared shortcuts should be visible without warnings or duplicate downloads");
+  check(document.documentElement.scrollWidth <= innerWidth, "Shared path overflow");
+  button("open").click();
+  await settle();
+  check(openRequests.pop() === "share", "Did not open Drive");
+  button("keep").click();
+  await settle();
+  check(changes.at(-2).change.KeepOffline && changes.at(-1).change.Action === "sync", "Keep offline did not request sync");
+  folder.Enabled = folder.Ready = true;
+  await home();
+  changes.length = 0;
+  button("review").click();
+  await settle();
+  check(!changes.length && list.textContent.includes("originals"), "Uploaded without explicit confirmation");
+  button("confirm-upload").click();
+  await settle();
+  check(change.Action === "shared-upload" && change.ShortcutKey === "share", "Wrong shared upload consent");
+  folder.TwoWay = true;
+  await home();
+  check(!button("review") && list.textContent.includes("Stop uploads"), "No way to stop shared uploads");
+  folder.TwoWay = false;
+  folder.ConflictKey = "review";
+  folder.ConflictPath = "song.pdf";
+  await home();
+  check(!button("review") && list.textContent.includes("song.pdf"), "Shared conflict missing");
+  button("resume").click();
+  await settle();
+  check(changes.at(-2).change.SharedConflict === "review", "Wrong shared conflict");
+  view.Shortcuts = null;
+  await home();
+  changes.length = 0;
 }
 
 async function checkSkippedFiles() {
@@ -743,6 +787,7 @@ export async function checkDesktop() {
   check(el("headline").textContent.startsWith("Synced"), "Missing completed attempt");
   await checkLandscape();
   await checkSkippedFiles();
+  await checkSharedFolders();
   await checkSettingsDrafts();
   await checkOutagePreferences();
   await checkDiagnosticsAccess();

@@ -234,6 +234,7 @@ func (s Service) ReplaceManagedIgnore(ctx context.Context, profile string, expec
 			next.RestorePaths = append(next.RestorePaths, c.Path)
 		}
 	}
+	state.resetSharedWrites()
 	state.Selection = next
 	if _, err = validateState(state, state.Binding); err != nil {
 		return err

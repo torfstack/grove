@@ -7,9 +7,11 @@ approved deletion contract is in
 [spec 000007](spec/000007-deletion-propagation-design.md). Linux periodic daemon
 orchestration is implemented under [spec 000009](spec/000009-linux-daemon-design.md).
 
-[Shared folder shortcuts](decisions/0066-shared-folder-shortcuts.md) reserve
-local paths outside the writable plan. Each uses its own rooted destination,
-verified downloads and recovery state under the same profile lock.
+[Shared folder shortcuts](decisions/0067-shared-access.md) reserve paths
+outside personal sync planning. Each target has a rooted destination and
+a separate baseline and journal under the profile lock. Duplicate shortcuts
+use relative links. Only the desktop can authorize shared writes. The shared
+writer restricts uploads to checked additions and content edits.
 
 [Spec 000004](spec/000004-local-upload-design.md) records the upload and
 conflict-recovery contract. The engine uses a guarded streaming Drive-write

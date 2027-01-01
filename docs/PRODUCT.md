@@ -49,13 +49,15 @@ according to
 [spec 000007](spec/000007-deletion-propagation-design.md).
 Owned Docs, Sheets and Slides get [local browser links and optional exports](CLI.md#google-docs-sheets-and-slides).
 Desktop download-only sync [reports skipped files](decisions/0065-skipped-downloads.md)
-for other Google-native types, Drive shortcuts and files without the required
+for other Google-native types, file shortcuts and files without the required
 download capability or metadata. Two-way and standalone CLI scans reject them.
-Unsafe names, symlinks, duplicate names or identities, shared drives and
-non-owned entries still fail preflight in the owned tree.
+Unsafe names, arbitrary symlinks, duplicate names or identities, shared drives
+and non-owned entries still fail preflight in the owned tree.
 
-The desktop can [keep selected folder shortcuts offline](decisions/0066-shared-folder-shortcuts.md)
-after setup. These shared downloads stay read-only toward Drive in both modes.
+The desktop [recognizes folder shortcuts](decisions/0067-shared-access.md).
+Shared folders start online. Each target has one optional offline copy and a
+separate upload choice. Shared edits and additions require explicit consent.
+Local deletions never trash shared originals.
 
 Download verification and recovery accept a metadata-version increase only when
 the same binary revision, modified time, size/checksum, identity, type, parent,

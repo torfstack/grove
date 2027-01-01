@@ -32,6 +32,12 @@ These examples use Bash brace expansion. Remove the unwanted extension from the 
 
 ## Use
 
+Right-click the primary folder of a Drive shortcut for **Open shared folder
+in Google Drive**. With the verified service running, choose **Keep shared
+folder offline** or **Stop syncing shared folder**. Stopping leaves existing
+files on disk. Manage two-way sync in [Grove Home](../../docs/DESKTOP.md#share-your-edits).
+Online-only directories show the orange offline emblem until downloaded.
+
 Browse a folder registered through desktop setup for account 1 or 2. Right-click a single local item to open the owning account's status window. **Sync Grove account now** requests a normal sync of the whole account, including configured two-way changes. It requires the running, verified service. Missing or stale services cannot be started by this action. Use Grove's status window to check the result.
 
 | Emblem | Meaning |

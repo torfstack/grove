@@ -7,9 +7,10 @@ import (
 
 func (e *executor) sharedExecutor(index int, root *os.Root) *executor {
 	state := e.state.Shared[index].downloads()
-	child := &executor{root: root, state: &state, downloadSession: downloadSession{shared: true}}
+	child := &executor{profileDir: e.profileDir, root: root, state: &state, downloadSession: downloadSession{shared: true}}
 	child.save = func() error {
 		next := e.state.Shared[index]
+		next.Conflicts = state.Conflicts
 		next.Completed, next.Pending, next.Transaction = state.Completed, state.Pending, state.Transaction
 		return e.saveShared(index, next)
 	}
@@ -20,7 +21,7 @@ func (e *executor) sharedExecutor(index int, root *os.Root) *executor {
 // Drive for access again. A revoked share must not strand a local backup.
 func (e *executor) recoverShared(ctx context.Context, index int) error {
 	f := e.state.Shared[index]
-	if f.Pending == nil && f.Transaction == nil {
+	if f.uploadPending() || f.Pending == nil && f.Transaction == nil {
 		return nil
 	}
 	root, err := e.openShared(index)

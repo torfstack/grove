@@ -13,6 +13,7 @@ import (
 )
 
 type Service struct {
+	SharedAccess             bool
 	SkipUnsupportedDownloads bool
 	Transfers                drive.TransferHooks
 	Bandwidth                *drive.Bandwidth
@@ -53,6 +54,7 @@ func (s Service) run(ctx context.Context, opts Options, prepare bool) (Result, e
 	if opts.TwoWay {
 		access = "read-write"
 	}
+	opts.sharedAccess = s.SharedAccess
 	opts.recordActivity = s.RecordActivity
 	opts.skipUnsupported = s.SkipUnsupportedDownloads && !opts.TwoWay
 	return runProfile(ctx, opts, registry, prepare, func(ctx context.Context) (drive.API, func() error, error) { return open(ctx, opts.TokenFile, access) })
@@ -153,9 +155,18 @@ func runLocked(ctx context.Context, opts Options, registry string, state State, 
 			return result, errors.New("two-way sync requires a mutation-capable Drive API")
 		}
 	}
+	newDiscovery := opts.sharedAccess && !state.DesktopLinks
+	state.DesktopLinks = opts.sharedAccess || state.DesktopLinks
 	snapshot, err := state.scanForRun(ctx, api, opts.RemoteRoot, opts.skipUnsupported)
 	if err != nil {
 		return result, err
+	}
+	if state.DesktopLinks {
+		changed, err := state.discoverShortcuts(snapshot.shortcuts)
+		if err != nil {
+			return result, err
+		}
+		snapshot.linksChanged = newDiscovery || changed
 	}
 	if prepare {
 		state.SkippedFiles = snapshot.skipped
@@ -221,7 +232,7 @@ func runWithDestination(ctx context.Context, opts Options, lease *destinationLea
 	}
 	defer closeResult(root.Close, &err)
 	save := func() error { return saveState(opts.ProfileDir, state) }
-	if isNew {
+	if isNew || snapshot.linksChanged {
 		if err = save(); err != nil {
 			return result, err
 		}

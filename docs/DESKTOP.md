@@ -80,25 +80,39 @@ An existing local copy of a skipped file may be out of date. Grove checks
 again on the next sync. Before enabling two-way sync, resolve the issue or
 exclude the affected paths and run **Sync now** to clear the warning.
 
-### Keep a shared folder offline
+### Open a shared folder or keep it offline
 
-In Google Drive, add a shortcut to a folder shared with you by another
-My Drive account. Put the shortcut in a folder Grove syncs. In Grove, go
-to **Settings → My Drive → Review folder shortcuts** and select **Keep
-offline** beside the path you want. Choose **Sync now** on Home or wait
-for the next check. A shortcut named `Scores` in the root becomes a local
-`Scores/` folder. Its location must be empty of any existing file or folder.
+Add a shortcut in a synced My Drive folder to a folder another My Drive
+account shared with you. Choose **Sync now** in Grove. Under **Shared
+folders** on Home, choose **Open in Drive** to browse online. The local
+folder starts empty. **Keep offline** downloads supported files there.
+The optional Nautilus and Dolphin add-ons offer these actions when you
+right-click the primary folder. Other shortcuts to the same target link
+to that copy. Leave the hidden `.grove-shared-folder` marker in place.
 
-Grove downloads new and changed ordinary files, even if My Drive uses
-two-way sync. Edits inside the shared folder stay local. Keep its hidden
-`.grove-shared-folder` marker in place. If you lose access, move the shortcut
-or select **Stop syncing**, your copies stay on disk. Grove keeps that
-location reserved. To resume, restore the original location and access,
-then enable the same shortcut again if needed.
+### Share your edits
+
+After the first download, choose **Review two-way sync → Allow uploads**
+on Home. Move any private additions or edits outside the folder before
+enabling uploads. Google may prompt for Drive write access. Sign in with
+the same account. My Drive can stay download-only.
+
+New folders, new files and edits through any linked path go to the shared
+originals on the next sync if permissions allow. Local deletions stay
+local. A rename can create a second file. Grove leaves the old one in
+Drive. **Stop uploads** returns to download-only. **Stop syncing** keeps
+local copies. Changing folder selection or ignore rules turns off shared
+uploads. Check each folder again before re-enabling them.
+
+Grove preserves conflicting changes. If someone edits during upload,
+check the file’s versions in Drive, stop uploads, then select **Reviewed ·
+Resume downloads**. Grove verifies the saved versions before clearing its
+private conflict copies. If the original shortcut moves or access changes,
+restore its location and permissions to resume.
 
 Nested shortcuts and Google-native documents stay online. Grove skips
-files over 500 MB and pauses downloads above 5 GB per folder. See the
-[limits and safeguards](decisions/0066-shared-folder-shortcuts.md).
+files over 500 MB and limits each folder to 5 GB of tracked content.
+See [shared folder safeguards](decisions/0067-shared-access.md).
 
 ### Activity
 

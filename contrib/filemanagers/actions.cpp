@@ -38,12 +38,21 @@ public:
                 auto *process = new QProcess(qApp);
                 connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), process, &QObject::deleteLater);
                 connect(process, &QProcess::errorOccurred, process, &QObject::deleteLater);
-                QTimer::singleShot(10000, process, &QProcess::kill);
-                startHelper(process, {{"paths", paths}, {"action", id}, {"account", badge["account"]}, {"key", badge["key"]}});
+                QTimer::singleShot(badge.contains("shortcut") ? 50000 : 10000, process, &QProcess::kill);
+                startHelper(process, {{"paths", paths}, {"action", id}, {"account", badge["account"]}, {"key", badge["key"]}, {"shortcut", badge["shortcut"]}});
             });
             list.append(action);
         };
         add("status", tr("Open Grove status"));
+        if (badge.contains("shortcut")) {
+            add("open-shared", tr("Open shared folder in Google Drive"));
+            if (badge["canSync"].toBool() && !badge["sharedWrites"].toBool()) {
+                if (badge["offline"].toBool())
+                    add("stop-offline", tr("Stop syncing shared folder"));
+                else
+                    add("keep-offline", tr("Keep shared folder offline"));
+            }
+        }
         if (badge["canSync"].toBool())
             add("sync", tr("Sync Grove account now"));
         return list;

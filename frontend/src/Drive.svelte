@@ -37,18 +37,22 @@
   </div>
   <div class="card">
     <strong>Shared folders</strong>
-    <p>Keep a shared folder offline where its shortcut appears in My Drive. These folders are always download only.</p>
+    <p>Keep a shared folder offline where its shortcut appears in My Drive. Shared folders start in download-only mode. Manage uploads on Home. Changing folder selection or ignore rules turns off shared uploads.</p>
     <button id="review-shortcuts">Review folder shortcuts</button>
     {#if ui.shortcuts}
       <div id="shortcut-list">
         {#if ui.shortcuts.choices.length}
           <p>Changes start on the next sync. Stopping keeps local copies on disk. Grove skips nested shortcuts and files over 500 MB. Each folder can hold up to 5 GB.</p>
         {/if}
-        {#each ui.shortcuts.choices as folder (folder.Key)}
+        {#each ui.shortcuts.choices as folder (folder.Path)}
           <div class="shortcut">
             <bdi>{folder.Path}</bdi>
             {#if folder.Unavailable}<span>Unavailable or already linked elsewhere</span>{/if}
-            {#if folder.Enabled || !folder.Unavailable}
+            {#if folder.Primary}
+              <span>Linked to {folder.Primary}</span>
+            {:else if folder.TwoWay}
+              <span>Two-way · Manage on Home</span>
+            {:else if folder.Enabled || !folder.Unavailable}
               <button class="shortcut-save" onclick={() => ui.shortcuts?.save(folder)}>
                 {folder.Enabled ? "Stop syncing" : "Keep offline"}
               </button>

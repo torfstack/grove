@@ -131,6 +131,9 @@ func (d *Desktop) Activity(key string) ([]syncengine.Activity, error) {
 	return d.setup.ActivityForConnection(key)
 }
 
+func (d *Desktop) OpenShortcut(ctx context.Context, key, shortcut string) error {
+	return d.setup.OpenShortcut(ctx, key, shortcut, browser.Open)
+}
 func (d *Desktop) OpenFolder(ctx context.Context, key string) error {
 	var cmd *exec.Cmd
 	err := d.setup.OpenFolder(ctx, key, func(ctx context.Context, path string) (err error) {

@@ -13,6 +13,14 @@ assert subprocess.run([helper], input=json.dumps(query).encode()).returncode == 
 assert not Path("/home/tester/.config/grove/daemons/desktop2.json").exists()
 print("Missing service PASS")
 
+shared = "/home/tester/Files/.Scores"
+request = {"paths": [shared]}
+item = json.loads(subprocess.check_output([helper], input=json.dumps(request).encode()))[shared]
+assert item["shortcut"] and item["canSync"] and not item.get("offline")
+request.update(action="keep-offline", account=2, key=item["key"], shortcut="stale")
+assert subprocess.run([helper], input=json.dumps(request).encode()).returncode == 1
+print("Online folder and stale shortcut action PASS")
+
 pin = Path("/home/tester/.config/grove/accounts.json")
 saved = pin.read_bytes()
 pin.unlink()

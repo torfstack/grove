@@ -27,16 +27,16 @@ func recoveredMIME(j Journal, actual string) bool {
 		!strings.HasPrefix(mediaType, "application/vnd.google-apps.")
 }
 
-func recoveredStructure(j Journal, f drive.File) bool {
+func (e *uploadReplay) recoveredStructure(j Journal, f drive.File) bool {
 	expected := j.Operation.Entry.Remote
-	if f.ID != expected.ID || f.Name != expected.Name || !recoveredMIME(j, f.MIMEType) || !f.OwnedByMe || f.Trashed || f.ExplicitlyTrashed || f.DriveID != "" || len(f.Parents) != 1 || len(expected.Parents) != 1 || f.Parents[0] != expected.Parents[0] {
+	if f.ID != expected.ID || f.Name != expected.Name || !recoveredMIME(j, f.MIMEType) || (!e.shared && !f.OwnedByMe || e.shared && expected.OwnedByMe != f.OwnedByMe) || f.Trashed || f.ExplicitlyTrashed || f.DriveID != "" || len(f.Parents) != 1 || len(expected.Parents) != 1 || f.Parents[0] != expected.Parents[0] {
 		return false
 	}
 	return j.Operation.Kind != OpCreate || f.Properties["grove_operation"] == j.OperationMarker
 }
 
 func (e *uploadReplay) verifyRecoveredRemote(ctx context.Context, j Journal, current drive.File) (Completed, error) {
-	if !recoveredStructure(j, current) {
+	if !e.recoveredStructure(j, current) {
 		return Completed{}, blockedRecovery("remote-changed")
 	}
 	result := Completed{Path: j.Operation.Entry.Path, RemoteID: current.ID, Version: current.Version, ModifiedTime: current.ModifiedTime, HeadRevisionID: current.HeadRevisionID, Kind: j.Operation.Local.Kind}
@@ -58,7 +58,7 @@ func (e *uploadReplay) verifyRecoveredRemote(ctx context.Context, j Journal, cur
 	if err != nil {
 		return Completed{}, err
 	}
-	if !recoveredStructure(j, after) || after.MIMEType != current.MIMEType || after.HeadRevisionID != current.HeadRevisionID || after.ModifiedTime != current.ModifiedTime || after.Size != current.Size || after.MD5 != current.MD5 {
+	if !e.recoveredStructure(j, after) || after.MIMEType != current.MIMEType || after.HeadRevisionID != current.HeadRevisionID || after.ModifiedTime != current.ModifiedTime || after.Size != current.Size || after.MD5 != current.MD5 {
 		return Completed{}, blockedRecovery("remote-changed")
 	}
 	if err = ctx.Err(); err != nil {

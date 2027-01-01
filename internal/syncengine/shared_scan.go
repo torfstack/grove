@@ -13,6 +13,8 @@ import (
 )
 
 const (
+	sharedItemLimit   = 10_000
+	sharedDepthLimit  = 100
 	sharedFolderLimit = 5_000_000_000
 	sharedFileLimit   = 500_000_000
 )
@@ -37,6 +39,7 @@ type sharedScan struct {
 	link     Entry
 	snapshot Snapshot
 	files    map[string]drive.File
+	paths    map[string]drive.File
 	bytes    int64
 	rules    ignoreRules
 }
@@ -45,12 +48,12 @@ func scanShared(ctx context.Context, api drive.API, link Entry, rules ignoreRule
 	if err := checkSharedTarget(ctx, api, link); err != nil {
 		return nil, err
 	}
-	scan := &sharedScan{api: api, link: link, files: map[string]drive.File{link.Remote.TargetID: {}, link.Remote.ID: {}}, rules: rules}
+	scan := &sharedScan{api: api, link: link, paths: map[string]drive.File{}, files: map[string]drive.File{link.Remote.TargetID: {}, link.Remote.ID: {}}, rules: rules}
 	return scan, scan.walk(ctx, link.Remote.TargetID, "", 0)
 }
 
 func (s *sharedScan) walk(ctx context.Context, parent, dir string, depth int) error {
-	if depth > 100 {
+	if depth > sharedDepthLimit {
 		return errSharedLimit
 	}
 	files, err := drive.ListAll(ctx, s.api, drive.ChildrenQuery(parent))
@@ -66,13 +69,14 @@ func (s *sharedScan) walk(ctx context.Context, parent, dir string, depth int) er
 			return errSharedUnavailable
 		}
 		s.files[f.ID] = f
-		if len(s.files) > 10002 {
+		if len(s.paths) >= sharedItemLimit {
 			return errSharedLimit
 		}
 		path := filepath.Join(dir, f.Name)
 		if documentPath(path) || f.Name == sharedMarker || f.Name == documentMarker {
 			return errSharedUnavailable
 		}
+		s.paths[path] = f
 		if err := s.add(ctx, Entry{Path: path, Remote: f}, depth); err != nil {
 			return err
 		}
@@ -126,6 +130,9 @@ func (s *sharedScan) Get(ctx context.Context, id string) (drive.File, error) {
 			return drive.File{}, errSharedUnavailable
 		}
 		parent = old.Parents[0]
+	}
+	if current.ID != id || !slices.Equal(current.Parents, expected.Parents) || current.Name != expected.Name || current.DriveID != "" || current.Trashed || current.ExplicitlyTrashed {
+		return drive.File{}, errSharedUnavailable
 	}
 	return current, checkSharedTarget(ctx, s.api, s.link)
 }

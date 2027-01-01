@@ -260,7 +260,7 @@ func (e *uploadReplay) commitRecoveredUpdate(ctx context.Context, j Journal, id 
 	if err != nil {
 		return err
 	}
-	if !recoveredStructure(j, after) || after.HeadRevisionID != completed.HeadRevisionID || after.ModifiedTime != completed.ModifiedTime || after.MD5 != completed.MD5 || after.Size != completed.Size {
+	if !e.recoveredStructure(j, after) || after.HeadRevisionID != completed.HeadRevisionID || after.ModifiedTime != completed.ModifiedTime || after.MD5 != completed.MD5 || after.Size != completed.Size {
 		return blockedRecovery("remote-changed")
 	}
 	if err = e.commitJournal(j); err != nil {

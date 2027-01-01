@@ -87,6 +87,7 @@ func (j *scheduledJob) runSync(ctx context.Context) (syncengine.Result, error) {
 		return j.deps.RunExisting(ctx, dir, j.binding, twoWay)
 	}
 	service := j.service
+	service.SharedAccess = j.cfg.Desktop
 	service.SkipUnsupportedDownloads = !twoWay
 	var meter transferMeter
 	meter.attach(&service)
