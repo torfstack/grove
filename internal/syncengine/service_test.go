@@ -43,7 +43,7 @@ func TestUnpopulatedSelectionFailsClosedBeforeOpeningDrive(t *testing.T) {
 }
 
 func (r *remoteHTTP) wire(f drive.File) map[string]any {
-	return map[string]any{"shortcutDetails": map[string]string{"targetId": f.TargetID, "targetMimeType": f.TargetMIME, "targetResourceKey": f.TargetKey}, "id": f.ID, "name": f.Name, "mimeType": f.MIMEType, "version": f.Version, "modifiedTime": f.ModifiedTime, "headRevisionId": f.HeadRevisionID, "parents": f.Parents, "size": strconv.FormatInt(f.Size, 10), "md5Checksum": f.MD5, "ownedByMe": f.OwnedByMe, "trashed": f.Trashed, "explicitlyTrashed": f.ExplicitlyTrashed, "capabilities": map[string]bool{"canDownload": f.CanDownload}}
+	return map[string]any{"shortcutDetails": map[string]string{"targetId": f.TargetID, "targetMimeType": f.TargetMIME, "targetResourceKey": f.TargetKey}, "id": f.ID, "name": f.Name, "mimeType": f.MIMEType, "version": f.Version, "modifiedTime": f.ModifiedTime, "headRevisionId": f.HeadRevisionID, "parents": f.Parents, "size": strconv.FormatInt(f.Size, 10), "md5Checksum": f.MD5, "ownedByMe": f.OwnedByMe, "trashed": f.Trashed, "explicitlyTrashed": f.ExplicitlyTrashed, "capabilities": map[string]bool{"canDownload": f.CanDownload, "canAddChildren": f.CanAddChildren, "canModifyContent": f.CanModifyContent}}
 }
 func (r *remoteHTTP) serve(w http.ResponseWriter, q *http.Request) {
 	r.mu.Lock()

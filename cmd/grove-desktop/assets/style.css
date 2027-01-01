@@ -585,3 +585,19 @@ body:has(#status:not([hidden])) header { border: 0; }
   padding: 10px 0;
 }
 #shortcut-list bdi { overflow-wrap: anywhere; font-weight: 600; }
+
+#shared-folders { padding-block: 14px; border-bottom: 1px solid var(--line); }
+#shared-folders h2 { margin: 0 0 .65rem; font-size: 1rem; }
+.shared-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; }
+.shared-item + .shared-item { margin-top: .9rem; }
+.shared-summary { display: flex; align-items: center; gap: .55rem; min-width: 0; }
+.shared-summary svg {
+  flex: none; width: 22px; height: 22px; stroke: currentColor;
+  fill: none; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round;
+}
+.shared-summary div, .shared-confirm { overflow-wrap: anywhere; min-width: 0; }
+.shared-summary bdi { display: block; font-weight: 600; }
+.shared-summary span { font-size: .87rem; }
+#shared-folders .row { margin: 0; flex-wrap: wrap; }
+.shared-confirm { border-left: 3px solid currentColor; padding: .65rem .8rem; }
+.shared-confirm p { margin-block: .5rem; }

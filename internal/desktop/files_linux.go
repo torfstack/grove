@@ -13,11 +13,14 @@ import (
 )
 
 type FileBadge struct {
-	Account int    `json:"account"`
-	Key     string `json:"key"`
-	Status  string `json:"status"`
-	Icon    string `json:"icon"`
-	CanSync bool   `json:"canSync"`
+	Shortcut     string `json:"shortcut,omitempty"`
+	Offline      bool   `json:"offline,omitempty"`
+	SharedWrites bool   `json:"sharedWrites,omitempty"`
+	Account      int    `json:"account"`
+	Key          string `json:"key"`
+	Status       string `json:"status"`
+	Icon         string `json:"icon"`
+	CanSync      bool   `json:"canSync"`
 }
 
 func (s *Setup) FileBadges(paths []string, number int) map[string]FileBadge {
@@ -54,7 +57,11 @@ func (s *Setup) FileBadges(paths []string, number int) map[string]FileBadge {
 	for _, path := range selected {
 		status := idx.Status(path, online, finished)
 		if status != "" {
-			result[path] = FileBadge{Account: number, Key: key, Status: status, Icon: "grove-" + status, CanSync: online && status != "excluded"}
+			share := idx.Shared(path)
+			if share.Key != "" {
+				status = sharedBadge(share, online, !finished.IsZero())
+			}
+			result[path] = FileBadge{Shortcut: share.Key, Offline: share.Enabled, SharedWrites: share.TwoWay, Account: number, Key: key, Status: status, Icon: "grove-" + status, CanSync: online && status != "excluded"}
 		}
 	}
 	return result
@@ -84,4 +91,17 @@ func (s *Setup) RequestFileSync(ctx context.Context, key string) error {
 		return errors.New("missing connection")
 	}
 	return s.Change(ctx, Change{Action: "sync", expectedConnection: key})
+}
+
+func sharedBadge(f syncengine.ShortcutChoice, online, finished bool) string {
+	if f.ConflictKey != "" {
+		return "conflict"
+	}
+	if !online || !f.Enabled {
+		return "offline"
+	}
+	if f.Ready && finished {
+		return "synced"
+	}
+	return "pending"
 }

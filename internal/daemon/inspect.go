@@ -11,13 +11,14 @@ import (
 )
 
 type ProfileView struct {
-	SkippedFiles       []syncengine.SkippedFile `json:"-"`
-	NeedsDownload      bool                     `json:"-"`
-	RecoveryPath       string                   `json:"-"`
-	ConflictPaths      []string                 `json:"-"`
-	PopulationComplete bool                     `json:"population_complete"`
-	ConflictCount      int                      `json:"conflict_count"`
-	RecoveryPending    bool                     `json:"recovery_pending"`
+	Shortcuts          []syncengine.ShortcutChoice `json:"-"`
+	SkippedFiles       []syncengine.SkippedFile    `json:"-"`
+	NeedsDownload      bool                        `json:"-"`
+	RecoveryPath       string                      `json:"-"`
+	ConflictPaths      []string                    `json:"-"`
+	PopulationComplete bool                        `json:"population_complete"`
+	ConflictCount      int                         `json:"conflict_count"`
+	RecoveryPending    bool                        `json:"recovery_pending"`
 }
 
 type OperationCounts struct {
@@ -101,7 +102,7 @@ func Inspect(ctx context.Context, profileDir string, service syncengine.Service)
 		faults = append(faults, failed("profile_unavailable", err))
 	} else {
 		r.ProfileState = "available"
-		r.Profile = &ProfileView{SkippedFiles: summary.SkippedFiles, NeedsDownload: summary.Selection.NeedsDownload(), RecoveryPath: summary.RecoveryPath, ConflictPaths: summary.ConflictPaths, PopulationComplete: summary.PopulationComplete, ConflictCount: summary.ConflictCount, RecoveryPending: summary.RecoveryPending}
+		r.Profile = &ProfileView{Shortcuts: summary.Shortcuts, SkippedFiles: summary.SkippedFiles, NeedsDownload: summary.Selection.NeedsDownload(), RecoveryPath: summary.RecoveryPath, ConflictPaths: summary.ConflictPaths, PopulationComplete: summary.PopulationComplete, ConflictCount: summary.ConflictCount, RecoveryPending: summary.RecoveryPending}
 	}
 	return r, errors.Join(faults...)
 }

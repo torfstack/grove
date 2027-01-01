@@ -11,16 +11,18 @@ import (
 	"time"
 
 	"github.com/torfstack/grove/internal/auth"
+	"github.com/torfstack/grove/internal/browser"
 	"github.com/torfstack/grove/internal/desktop"
 	"github.com/torfstack/grove/internal/syncengine"
 	"github.com/torfstack/grove/internal/userpaths"
 )
 
 type request struct {
-	Paths   []string `json:"paths"`
-	Action  string   `json:"action"`
-	Account int      `json:"account"`
-	Key     string   `json:"key"`
+	Shortcut string   `json:"shortcut"`
+	Paths    []string `json:"paths"`
+	Action   string   `json:"action"`
+	Account  int      `json:"account"`
+	Key      string   `json:"key"`
 }
 
 func main() {
@@ -69,6 +71,8 @@ func handle(input io.Reader, output io.Writer) bool {
 		return false
 	}
 	switch req.Action {
+	case "open-shared", "keep-offline", "stop-offline":
+		return sharedAction(connections[badge.Account], req, badge)
 	case "status":
 		binary := filepath.Join("/usr/bin", "grove-desktop")
 		cmd := exec.Command(binary, "--status", "--account", strconv.Itoa(badge.Account))
@@ -82,4 +86,27 @@ func handle(input io.Reader, output io.Writer) bool {
 		return badge.CanSync && connections[badge.Account].RequestFileSync(ctx, badge.Key) == nil
 	}
 	return false
+}
+
+func sharedAction(setup *desktop.Setup, req request, badge desktop.FileBadge) bool {
+	if req.Shortcut == "" || req.Shortcut != badge.Shortcut {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	if req.Action == "open-shared" {
+		return setup.OpenShortcut(ctx, badge.Key, req.Shortcut, browser.Open) == nil
+	}
+	keep := req.Action == "keep-offline"
+	if !badge.CanSync || badge.SharedWrites || keep == badge.Offline {
+		return false
+	}
+	change := desktop.Change{Action: "shortcut", ShortcutKey: req.Shortcut, KeepOffline: keep}
+	if err := setup.ChangeForConnection(ctx, badge.Key, change); err != nil {
+		return false
+	}
+	if keep {
+		return setup.RequestFileSync(ctx, badge.Key) == nil
+	}
+	return true
 }

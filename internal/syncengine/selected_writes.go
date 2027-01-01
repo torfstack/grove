@@ -54,7 +54,7 @@ func (s State) scanForRun(ctx context.Context, api drive.API, root string, skip 
 
 func (s State) scanTree(ctx context.Context, api drive.API, root string, skip bool) (Snapshot, error) {
 	if !s.filtered() {
-		return scanRemote(ctx, api, root, nil, scanPolicy{shared: s.Shared, skipUnsupported: skip})
+		return scanRemote(ctx, api, root, nil, scanPolicy{discover: s.DesktopLinks, shared: s.Shared, skipUnsupported: skip})
 	}
 	rules := s.rules()
 	snapshot, err := s.scanWithFilter(ctx, api, root, scanPolicy{ignore: rules.matches, skipUnsupported: skip})
@@ -92,6 +92,7 @@ func (s State) scanTree(ctx context.Context, api drive.API, root string, skip bo
 }
 
 func (s State) scanWithFilter(ctx context.Context, api drive.API, root string, policy scanPolicy) (Snapshot, error) {
+	policy.discover = s.DesktopLinks
 	policy.shared = s.Shared
 	if !s.partial() {
 		return scanRemote(ctx, api, root, nil, policy)
@@ -177,6 +178,9 @@ func (s State) verifyRoots(snapshot Snapshot, local []LocalEntry) error {
 // Recheck the parent chain before sending writes. The direct parent of a
 // file can keep its identity while moving outside the selected tree.
 func (e *executor) verifyWriteParent(ctx context.Context, entry Entry) error {
+	if e.shared {
+		return e.checkSharedParent(ctx, entry)
+	}
 	if e.state.touchesShared(entry.Path) {
 		return errSharedOverlap
 	}
@@ -185,6 +189,13 @@ func (e *executor) verifyWriteParent(ctx context.Context, entry Entry) error {
 	}
 	if e.state.rules().matches(entry.Path, entryKind(entry) == "folder") || !e.state.writablePath(entry.Path) || e.state.Selection.NeedsDownload() || len(entry.Remote.Parents) != 1 {
 		return errors.New("write outside active selection")
+	}
+	return e.verifyAncestorChain(ctx, entry)
+}
+
+func (e *executor) verifyAncestorChain(ctx context.Context, entry Entry) error {
+	if len(entry.Remote.Parents) != 1 {
+		return errors.New("invalid write parent")
 	}
 	expected := entry.Remote.Parents[0]
 	for path := filepath.Dir(entry.Path); path != "."; path = filepath.Dir(path) {

@@ -13,9 +13,6 @@ var errSharedSave = errors.New("cannot save shared folder download state")
 
 func (r *syncRun) syncShared(ctx context.Context) error {
 	for i, f := range r.ex.state.Shared {
-		if !f.Enabled {
-			continue
-		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -29,6 +26,15 @@ func (r *syncRun) syncShared(ctx context.Context) error {
 }
 
 func (r *syncRun) syncSharedFolder(ctx context.Context, index int, f SharedFolder) ([]SkippedFile, error) {
+	if !f.Enabled {
+		if !r.ex.state.DesktopLinks || f.Missing {
+			return nil, nil
+		}
+		if err := r.ex.publishShortcut(index); err != nil {
+			return []SkippedFile{{Path: f.Path, Reason: "shared-unavailable"}}, err
+		}
+		return nil, nil
+	}
 	if err := r.ex.recoverShared(ctx, index); err != nil {
 		return []SkippedFile{{Path: f.Path, Reason: "shared-recovery"}}, err
 	}
@@ -42,6 +48,9 @@ func (r *syncRun) syncSharedFolder(ctx context.Context, index int, f SharedFolde
 		warnings, err := r.downloadShared(drive.WithTargetKey(ctx, link.Remote), index, link)
 		if err == nil || errors.Is(err, errSharedSave) {
 			return warnings, err
+		}
+		if errors.Is(err, errSharedReadOnly) {
+			return []SkippedFile{{Path: f.Path, Reason: "shared-permission"}}, nil
 		}
 		if errors.Is(err, errSharedLimit) {
 			return []SkippedFile{{Path: f.Path, Reason: "shared-limit"}}, nil
@@ -78,12 +87,38 @@ func (r *syncRun) downloadShared(ctx context.Context, index int, link Entry) ([]
 	defer func() { _ = root.Close() }()
 	child := r.ex.sharedExecutor(index, root)
 	child.api = scan
-	state := child.state
+	write := f.TwoWay && r.opts.sharedAccess && !r.ex.state.Selection.NeedsDownload()
+	if write {
+		api, ok := r.ex.api.(drive.SyncMutationAPI)
+		if !ok {
+			return nil, errSharedReadOnly
+		}
+		child.mutation = &sharedWriter{sharedScan: scan, writes: api, owner: r.ex, folder: f}
+		child.remoteRoot = f.TargetID
+		child.resumeUploads = true
+	}
+	if f.uploadPending() {
+		if !write {
+			return nil, errSharedReadOnly
+		}
+		if err = child.replay().recoverUpload(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if len(child.state.Conflicts) > 0 {
+		return []SkippedFile{{Path: f.Path, Reason: "shared-conflict"}}, nil
+	}
+	return r.transferShared(ctx, index, child, scan, write)
+}
+
+func (r *syncRun) transferShared(ctx context.Context, index int, child *executor, scan *sharedScan, write bool) ([]SkippedFile, error) {
+	f := r.ex.state.Shared[index]
+	root, state := child.root, child.state
 	local, err := scanLocalScope(ctx, root, map[string]bool{sharedMarker: true}, nil)
 	if err != nil {
 		return nil, err
 	}
-	plan, changed := sharedPlan(scan.snapshot.Entries, local, state.Completed)
+	plan, changed := scan.sharedPlan(local, state.Completed, write)
 	if !fitsSharedLimit(state.Completed, plan) {
 		return nil, errSharedLimit
 	}
@@ -96,10 +131,20 @@ func (r *syncRun) downloadShared(ctx context.Context, index int, link Entry) ([]
 		if err = child.execute(ctx, op); err != nil {
 			return nil, err
 		}
+		if len(state.Conflicts) > 0 {
+			return []SkippedFile{{Path: f.Path, Reason: "shared-conflict"}}, nil
+		}
 		if completed != nil {
 			completed(op)
 		}
 		r.result.recordOperation(op)
+	}
+	if !f.Ready {
+		next := r.ex.state.Shared[index]
+		next.Ready = true
+		if err := r.ex.saveShared(index, next); err != nil {
+			return nil, err
+		}
 	}
 	return warnings, nil
 }
@@ -115,7 +160,7 @@ func (e *executor) saveShared(index int, f SharedFolder) error {
 }
 
 // Keep missing or edited copies and block descendants of a colliding directory.
-func sharedPlan(entries []Entry, local []LocalEntry, previous []Completed) (Plan, bool) {
+func (s *sharedScan) sharedPlan(local []LocalEntry, previous []Completed, write bool) (Plan, bool) {
 	byPath := map[string]Completed{}
 	byID := map[string]Completed{}
 	for _, c := range previous {
@@ -129,22 +174,30 @@ func sharedPlan(entries []Entry, local []LocalEntry, previous []Completed) (Plan
 	parents := map[string]bool{".": true}
 	var plan Plan
 	changed := false
-	for _, entry := range entries {
+	for _, entry := range s.snapshot.Entries {
 		before, known := byID[entry.Remote.ID]
 		item, exists := disk[entry.Path]
-		if !parents[filepath.Dir(entry.Path)] || known && (!sameLocation(entry, before) || !matchesLocal(before, item)) || !known && (exists || byPath[entry.Path].RemoteID != "") {
+		if !parents[filepath.Dir(entry.Path)] || known && !sameLocation(entry, before) || !known && (exists || byPath[entry.Path].RemoteID != "") {
 			changed = true
+			continue
+		}
+		if known && !matchesLocal(before, item) {
+			if write && s.canUploadEdit(entry, before, item) {
+				plan.Operations = append(plan.Operations, Operation{Kind: OpUpload, Entry: entry, Local: item, Before: []Completed{before}})
+				delete(byID, entry.Remote.ID)
+			}
 			continue
 		}
 		if entryKind(entry) == "folder" {
 			parents[entry.Path] = true
 		}
-		if known {
-			delete(byID, entry.Remote.ID)
-		}
+		delete(byID, entry.Remote.ID)
 		if op := sharedOperation(entry, before); op.Kind != OpSkip {
 			plan.Operations = append(plan.Operations, op)
 		}
+	}
+	if write && s.addLocal(&plan, local, byPath, parents) {
+		changed = true
 	}
 	return plan, changed || len(byID) > 0
 }
@@ -158,13 +211,17 @@ func fitsSharedLimit(previous []Completed, plan Plan) bool {
 	}
 	for _, op := range plan.Operations {
 		switch op.Kind {
-		case OpReplace:
+		case OpReplace, OpUpload:
 			size -= op.Before[0].Size
-		case OpDownload:
+		case OpDownload, OpCreate:
 		default:
 			continue
 		}
-		size += op.Entry.Remote.Size
+		if op.Kind == OpCreate || op.Kind == OpUpload {
+			size += op.Local.Size
+		} else {
+			size += op.Entry.Remote.Size
+		}
 		if size > sharedFolderLimit {
 			return false
 		}

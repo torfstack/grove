@@ -4,8 +4,9 @@ The first [Companion](decisions/0062-companion.md) phase delivers
 [the everyday window and settings](implementation-plans/000058-companion-plan.md).
 [Proposed later phases](spec/000058-companion-design.md#proposed-delivery-order-and-acceptance)
 cover review and tray controls, onboarding and disk limits, file explanations
-and broader shared downloads. [Folder shortcuts](decisions/0066-shared-folder-shortcuts.md)
-support opt-in downloads at their existing paths.
+and broader shared downloads. [Folder shortcuts](decisions/0067-shared-access.md)
+now support browser access, one offline copy per target and opt-in
+two-way sync for additions and edits. Filesystem streaming remains open.
 
 [GROV-149](https://torfstack.atlassian.net/browse/GROV-149) extends [local watching](decisions/0060-desktop-watching.md) to Linux desktop two-way accounts.
 

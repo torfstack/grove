@@ -11,6 +11,7 @@ import (
 
 // FileIndex uses atomically published records without taking a writer lock.
 type FileIndex struct {
+	shared    map[string]ShortcutChoice
 	root      string
 	includes  func(string) bool
 	rules     ignoreRules
@@ -25,6 +26,7 @@ func ReadFileIndex(profile, registry string, binding Binding) *FileIndex {
 		return nil
 	}
 	index := &FileIndex{root: binding.LocalDir, includes: state.localScope(), rules: state.rules(), completed: make(map[string]Completed), conflicts: make(map[string]bool), ready: state.PopulationComplete && !state.Selection.NeedsDownload() && state.Transaction == nil && state.Pending == nil}
+	index.indexShared(state)
 	for _, item := range state.Completed {
 		index.completed[item.Path] = item
 	}
@@ -37,6 +39,38 @@ func ReadFileIndex(profile, registry string, binding Binding) *FileIndex {
 		}
 	}
 	return index
+}
+
+func (index *FileIndex) indexShared(state State) {
+	index.shared = map[string]ShortcutChoice{}
+	for i, c := range state.shortcutChoices() {
+		f := state.Shared[i]
+		if f.Root == nil || c.Unavailable || c.Primary != "" {
+			continue
+		}
+		path := filepath.Join(index.root, c.Path)
+		if privatefs.NoSymlinks(path) != nil {
+			continue
+		}
+		info, err := os.Lstat(path)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		if id, err := fileIdentity(info); err != nil || id != *f.Root {
+			continue
+		}
+		marker, err := os.Lstat(filepath.Join(path, sharedMarker))
+		if err != nil || !marker.Mode().IsRegular() || marker.Size() != 0 {
+			continue
+		}
+		for _, warning := range state.SkippedFiles {
+			if containsPath(f.Path, warning.Path) {
+				c.Ready = false
+			}
+		}
+		c.Ready = c.Ready && index.ready && f.Transaction == nil && f.Pending == nil
+		index.shared[path] = c
+	}
 }
 
 func HasRegisteredBinding(profile, registry string, binding Binding) bool {
@@ -74,6 +108,8 @@ func hasRegistration(profile, registry, root string) bool {
 	}
 	return found
 }
+
+func (index *FileIndex) Shared(path string) ShortcutChoice { return index.shared[path] }
 
 func (index *FileIndex) Status(path string, online bool, finished time.Time) string {
 	rel, err := filepath.Rel(index.root, path)
@@ -113,4 +149,16 @@ func (index *FileIndex) Status(path string, online bool, finished time.Time) str
 		return "pending"
 	}
 	return "synced"
+}
+func ShortcutURL(profile, registry string, binding Binding, key string) (string, error) {
+	s, ok := readRegisteredState(profile, registry, binding)
+	if !ok {
+		return "", errSharedUnavailable
+	}
+	for _, f := range s.Shared {
+		if f.key() == key && !f.Missing && documentID.MatchString(f.ShortcutID) {
+			return "https://drive.google.com/open?id=" + f.ShortcutID, nil
+		}
+	}
+	return "", errSharedUnavailable
 }

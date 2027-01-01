@@ -2,6 +2,16 @@
 
 ## Linux Companion
 
+[Issue #199](https://github.com/torfstack/grove/issues/199) adds
+[shared folders on Home](decisions/0067-shared-access.md) and Linux file
+manager actions. The desktop recognizes shortcuts automatically. Keep offline
+downloads one copy per target. Uploads require separate approval even on
+two-way accounts. Simulated Drive tests cover duplicate paths, scope and
+permission checks, nested additions, simultaneous edits, retained revisions,
+review, lost write responses and local-only deletion. The browser fixture
+covers online access, download and upload approval, and conflict review.
+Live shared Drive writes remain untested.
+
 [Issue #197](https://github.com/torfstack/grove/issues/197) adds
 [shared folder shortcuts](decisions/0066-shared-folder-shortcuts.md).
 Use **Settings → My Drive → Review folder shortcuts → Keep offline**.

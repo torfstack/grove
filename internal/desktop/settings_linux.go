@@ -32,6 +32,7 @@ func (m *Systemd) settings(ctx context.Context, saved record) (daemon.Config, bo
 
 type Change struct {
 	ShortcutKey        string
+	SharedConflict     string
 	KeepOffline        bool
 	expectedConnection string
 	SelectionRevision  string
@@ -116,6 +117,7 @@ func (s *Setup) changeProfile(ctx context.Context, c Change, cfg daemon.Config, 
 	defer func() { err = errors.Join(err, guard.Close()) }()
 	engine := s.engine
 	engine.RegistryDir = cfg.RegistryDir
+	engine.SharedAccess = true
 	engine.SkipUnsupportedDownloads = cfg.Mode == daemon.ModeDownload
 	engine.Bandwidth = cfg.Bandwidth()
 	summary, err := engine.InspectProfile(ctx, cfg.ProfileDir)
@@ -123,6 +125,9 @@ func (s *Setup) changeProfile(ctx context.Context, c Change, cfg daemon.Config, 
 		return errors.New("cannot verify the sync profile")
 	}
 	if c.Action == "reauthorize" {
+		if summary.SharedWrites {
+			cfg.Mode = daemon.ModeTwoWay
+		}
 		return s.reauthorize(ctx, cfg, saved)
 	}
 	if c.Action == "restore" {
@@ -156,6 +161,10 @@ func (s *Setup) changePopulatedProfile(ctx context.Context, c Change, cfg daemon
 		return errors.New("finish the initial download and resolve recovery or conflicts first")
 	}
 	switch c.Action {
+	case "shared-reviewed":
+		return engine.ReviewSharedConflict(ctx, cfg.ProfileDir, summary.Binding, c.ShortcutKey, c.SharedConflict)
+	case "shared-upload", "shared-download":
+		return s.changeSharedWrites(ctx, c, cfg, saved, engine, summary.Binding)
 	case "shortcut":
 		return engine.SetShortcut(ctx, cfg.ProfileDir, summary.Binding, c.ShortcutKey, c.KeepOffline)
 	case "ignore":
@@ -184,6 +193,24 @@ func (s *Setup) changePopulatedProfile(ctx context.Context, c Change, cfg daemon
 	default:
 		return errors.New("unknown desktop action")
 	}
+}
+
+func (s *Setup) changeSharedWrites(ctx context.Context, c Change, cfg daemon.Config, saved record, engine syncengine.Service, binding syncengine.Binding) error {
+	enable := c.Action == "shared-upload"
+	if enable {
+		record, err := auth.LoadRecord(s.token(saved))
+		if err != nil {
+			return err
+		}
+		scope, _ := auth.Scope("read-write")
+		if !slices.Contains(record.Scopes, scope) {
+			cfg.Mode = daemon.ModeTwoWay
+			if err = s.reauthorize(ctx, cfg, saved); err != nil {
+				return err
+			}
+		}
+	}
+	return engine.SetSharedWrites(ctx, cfg.ProfileDir, binding, c.ShortcutKey, enable)
 }
 
 func control(cfg daemon.Config, action string) error {

@@ -75,6 +75,7 @@ export interface SkippedFile {
   reason: string;
 }
 export interface View {
+  Shortcuts?: Shortcut[] | null;
   SkippedFiles: SkippedFile[] | null;
   Stage: string;
   Service: string;
@@ -113,6 +114,12 @@ interface Ignore {
   Paths: string[] | null;
 }
 export interface Shortcut {
+  Primary: string;
+  Retained: boolean;
+  ConflictKey: string;
+  ConflictPath: string;
+  TwoWay: boolean;
+  Ready: boolean;
   Key: string;
   Path: string;
   Enabled: boolean;
@@ -121,6 +128,7 @@ export interface Shortcut {
 
 export interface Change {
   ShortcutKey?: string;
+  SharedConflict?: string;
   KeepOffline?: boolean;
   Action:
     | "login-on"
@@ -136,6 +144,9 @@ export interface Change {
     | "hide-unchanged"
     | "two-way"
     | "download"
+    | "shared-upload"
+    | "shared-reviewed"
+    | "shared-download"
     | "shortcut"
     | "folders"
     | "ignore"
@@ -166,6 +177,7 @@ export interface Methods {
   Folders: () => Selection;
   Activity: (key: string) => Activity[] | null;
   Conflicts: () => Conflict[];
+  OpenShortcut: (key: string, shortcut: string) => void;
   OpenFolder: (key: string) => void;
   OpenOtherAccount: () => void;
   ExportDiagnostics: () => string;

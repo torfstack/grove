@@ -182,6 +182,7 @@ func (s Service) ReplaceManagedSelection(ctx context.Context, profile string, ex
 	if state.selectionRevision() == ^uint64(0) {
 		return errors.New("selection revision exhausted")
 	}
+	state.resetSharedWrites()
 	state.Selection = nextSelection(state, ids)
 	if _, err := validateState(state, state.Binding); err != nil {
 		return err
@@ -207,7 +208,7 @@ func (s Service) verifySelection(ctx context.Context, opts Options, ids []string
 		return err
 	}
 	defer closeResult(closeSession, &err)
-	_, err = scanFolders(ctx, api, opts.RemoteRoot, ids, scanPolicy{shared: state.Shared, ignore: state.rules().matches, skipUnsupported: s.SkipUnsupportedDownloads})
+	_, err = scanFolders(ctx, api, opts.RemoteRoot, ids, scanPolicy{discover: state.DesktopLinks, shared: state.Shared, ignore: state.rules().matches, skipUnsupported: s.SkipUnsupportedDownloads})
 	return err
 }
 

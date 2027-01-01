@@ -37,6 +37,7 @@ type sharedScan struct {
 	link     Entry
 	snapshot Snapshot
 	files    map[string]drive.File
+	paths    map[string]drive.File
 	bytes    int64
 	rules    ignoreRules
 }
@@ -45,7 +46,7 @@ func scanShared(ctx context.Context, api drive.API, link Entry, rules ignoreRule
 	if err := checkSharedTarget(ctx, api, link); err != nil {
 		return nil, err
 	}
-	scan := &sharedScan{api: api, link: link, files: map[string]drive.File{link.Remote.TargetID: {}, link.Remote.ID: {}}, rules: rules}
+	scan := &sharedScan{api: api, link: link, paths: map[string]drive.File{}, files: map[string]drive.File{link.Remote.TargetID: {}, link.Remote.ID: {}}, rules: rules}
 	return scan, scan.walk(ctx, link.Remote.TargetID, "", 0)
 }
 
@@ -73,6 +74,7 @@ func (s *sharedScan) walk(ctx context.Context, parent, dir string, depth int) er
 		if documentPath(path) || f.Name == sharedMarker || f.Name == documentMarker {
 			return errSharedUnavailable
 		}
+		s.paths[path] = f
 		if err := s.add(ctx, Entry{Path: path, Remote: f}, depth); err != nil {
 			return err
 		}
@@ -126,6 +128,9 @@ func (s *sharedScan) Get(ctx context.Context, id string) (drive.File, error) {
 			return drive.File{}, errSharedUnavailable
 		}
 		parent = old.Parents[0]
+	}
+	if current.ID != id || !slices.Equal(current.Parents, expected.Parents) || current.Name != expected.Name || current.DriveID != "" || current.Trashed || current.ExplicitlyTrashed {
+		return drive.File{}, errSharedUnavailable
 	}
 	return current, checkSharedTarget(ctx, s.api, s.link)
 }

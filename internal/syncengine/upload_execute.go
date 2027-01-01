@@ -152,7 +152,7 @@ func (e *uploadWriter) prepareUploadWrite(ctx context.Context, op Operation, j *
 	if err = e.journal(*j); err != nil {
 		return err
 	}
-	if e.snapshot().filtered() {
+	if e.shared || e.snapshot().filtered() {
 		if err = e.verifyWriteParent(ctx, op.Entry); err == nil {
 			err = e.currentUploadRemote(ctx, op.Entry)
 		}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Spinner from "./Spinner.svelte";
   import { ui } from "./ui.svelte";
+  import SharedFolders from "./SharedFolders.svelte";
   import Recent from "./Recent.svelte";
   import { modeLabel } from "./preferences";
   import Details from "./Details.svelte";
@@ -65,6 +66,11 @@
     </div>
     <button id="open-folder" aria-describedby="folder-path" hidden={ui.view?.Stage !== "ready" || !ui.view.ConnectionKey || !ui.view.Destination}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h8l2 3h10v12H2zM2 11h20"/></svg>Open folder</button>
   </div>
+  {#if ui.view?.Stage === "ready" && ui.view.ConnectionKey && ui.view.Shortcuts?.length}
+    {#key ui.view.ConnectionKey}
+      <SharedFolders view={ui.view} />
+    {/key}
+  {/if}
   <Recent />
   <details id="sync-details">
     <summary id="details-toggle">Sync details</summary>

@@ -20,6 +20,7 @@ func scanSelectedFolders(ctx context.Context, api drive.API, rootID string, ids 
 type ignoreMatch func(string, bool) bool
 
 type scanPolicy struct {
+	discover        bool
 	shared          []SharedFolder
 	ignore          ignoreMatch
 	skipUnsupported bool
@@ -156,6 +157,9 @@ func (s *remoteScan) addEntry(id, child string, f drive.File, count int) error {
 	if folderShortcut(f) {
 		link := Entry{Path: child, Remote: f}
 		s.out.shortcuts = append(s.out.shortcuts, link)
+		if s.discover {
+			return nil
+		}
 		for _, share := range s.shared {
 			if share.matches(link) {
 				return nil

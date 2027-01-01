@@ -238,7 +238,7 @@ func (e *uploadReplay) finishCapturedConflict(ctx context.Context, j Journal) er
 	if err != nil {
 		return err
 	}
-	if !recoveredStructure(j, current) || current.HeadRevisionID != j.After[0].HeadRevisionID || current.ModifiedTime != j.After[0].ModifiedTime || current.Size != j.After[0].Size || current.MD5 != j.After[0].MD5 {
+	if !e.recoveredStructure(j, current) || current.HeadRevisionID != j.After[0].HeadRevisionID || current.ModifiedTime != j.After[0].ModifiedTime || current.Size != j.After[0].Size || current.MD5 != j.After[0].MD5 {
 		return blockedRecovery("remote-changed")
 	}
 	if err = ctx.Err(); err != nil {

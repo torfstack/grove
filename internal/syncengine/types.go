@@ -12,6 +12,7 @@ type Entry struct {
 	Remote drive.File `json:"remote"`
 }
 type Snapshot struct {
+	linksChanged    bool
 	shortcuts       []Entry
 	skipped         []SkippedFile
 	skippedIDs      map[string]string
@@ -127,6 +128,7 @@ type Selection struct {
 	FolderIDs         []string                    `json:"folder_ids,omitempty"`
 }
 type State struct {
+	DesktopLinks       bool           `json:"desktop_links,omitempty"`
 	Shared             []SharedFolder `json:"shared_folders,omitempty"`
 	SkippedFiles       []SkippedFile  `json:"skipped_files,omitempty"`
 	probeChanges       map[string]FileIdentity
@@ -210,6 +212,7 @@ type CandidateCapture struct {
 }
 type Plan struct{ Operations []Operation }
 type Options struct {
+	sharedAccess                                bool
 	skipUnsupported                             bool
 	InitialReadWindow                           int
 	recordActivity                              bool

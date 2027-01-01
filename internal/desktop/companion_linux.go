@@ -34,6 +34,27 @@ func (s *Setup) OpenFolder(ctx context.Context, key string, open func(context.Co
 	return open(ctx, destination)
 }
 
+func (s *Setup) OpenShortcut(ctx context.Context, key, shortcut string, open func(context.Context, string) error) (err error) {
+	lock, err := privatefs.Acquire(filepath.Join(s.dir, "setup.lock"))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, lock.Close()) }()
+	saved, err := s.savedRecord()
+	if err != nil || !saved.Complete || saved.Disconnecting || key == "" || connectionKey(saved) != key || !s.boundFolderPaths(saved) {
+		return errors.New("desktop account changed")
+	}
+	binding := syncengine.Binding{LocalDir: saved.Request.Destination, TokenFile: s.token(saved), RemoteRoot: saved.Request.RootID}
+	url, err := syncengine.ShortcutURL(saved.ProfileDir, saved.RegistryDir, binding, shortcut)
+	if err != nil {
+		return err
+	}
+	if err = open(ctx, url); err != nil {
+		return errors.New("cannot open shared folder in Google Drive")
+	}
+	return nil
+}
+
 func (s *Setup) ActivityForConnection(key string) ([]syncengine.Activity, error) {
 	saved, err := s.savedRecord()
 	if err != nil || key == "" || !saved.Prepared || saved.Disconnecting || connectionKey(saved) != key {
