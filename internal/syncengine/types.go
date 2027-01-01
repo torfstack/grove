@@ -12,6 +12,8 @@ type Entry struct {
 	Remote drive.File `json:"remote"`
 }
 type Snapshot struct {
+	shortcuts       []Entry
+	shared          bool
 	skipped         []SkippedFile
 	skippedIDs      map[string]string
 	documents       []Entry
@@ -126,7 +128,8 @@ type Selection struct {
 	FolderIDs         []string                    `json:"folder_ids,omitempty"`
 }
 type State struct {
-	SkippedFiles       []SkippedFile `json:"skipped_files,omitempty"`
+	Shared             []SharedFolder `json:"shared_folders,omitempty"`
+	SkippedFiles       []SkippedFile  `json:"skipped_files,omitempty"`
 	probeChanges       map[string]FileIdentity
 	source             *initialSource
 	Documents          string                  `json:"documents,omitempty"`

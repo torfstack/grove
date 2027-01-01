@@ -36,8 +36,8 @@ func walkLocal(ctx context.Context, root *os.Root, ignored map[string]bool, incl
 		if destinationRoot && documentPath(path) {
 			return skipDocuments(root, path, d)
 		}
-		if d.Name() == documentMarker {
-			return errDocumentCollision
+		if err := checkReservedMarker(d.Name(), ignored[path]); err != nil {
+			return err
 		}
 		if includes != nil && !includes(path) {
 			return skipLocal(d)
@@ -106,4 +106,14 @@ func readLocalEntry(root *os.Root, path string, d fs.DirEntry) (LocalEntry, erro
 	}
 	return LocalEntry{Path: path, Kind: "file", Size: info.Size(), SHA256: hex.EncodeToString(hash.Sum(nil))}, nil
 
+}
+
+func checkReservedMarker(name string, ignored bool) error {
+	if name == sharedMarker && !ignored {
+		return errors.New("shared folder moved outside its reserved path")
+	}
+	if name == documentMarker {
+		return errDocumentCollision
+	}
+	return nil
 }

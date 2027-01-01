@@ -11,10 +11,13 @@ import (
 )
 
 func validateDownloadRemote(expected, current drive.File) error {
+	return validateMedia(expected, current, false)
+}
+func validateMedia(expected, current drive.File, shared bool) error {
 	identity := expected.ID != "" && current.ID == expected.ID && expected.Name != "" && current.Name == expected.Name && expected.MIMEType != "" && current.MIMEType == expected.MIMEType && !strings.HasPrefix(expected.MIMEType, "application/vnd.google-apps.")
 	parent := len(expected.Parents) == 1 && len(current.Parents) == 1 && expected.Parents[0] != "" && current.Parents[0] == expected.Parents[0]
 	content := expected.HasSize && current.HasSize && expected.Size >= 0 && current.Size == expected.Size && validHash(expected.MD5, 16) && validHash(current.MD5, 16) && current.MD5 == expected.MD5
-	owned := expected.OwnedByMe && current.OwnedByMe && expected.DriveID == "" && current.DriveID == ""
+	owned := (shared || expected.OwnedByMe) && current.OwnedByMe == expected.OwnedByMe && expected.DriveID == "" && current.DriveID == ""
 	active := !expected.Trashed && !current.Trashed && !expected.ExplicitlyTrashed && !current.ExplicitlyTrashed
 	capability := expected.CanDownload && current.CanDownload
 	revision := current.HeadRevisionID == expected.HeadRevisionID
@@ -50,7 +53,7 @@ func (e *executor) currentDownloadRemote(ctx context.Context, entry Entry) error
 	if err != nil {
 		return err
 	}
-	if err := validateDownloadRemote(entry.Remote, current); err != nil {
+	if err := validateMedia(entry.Remote, current, e.shared); err != nil {
 		return fmt.Errorf("replacement recovery: %w", err)
 	}
 	return nil

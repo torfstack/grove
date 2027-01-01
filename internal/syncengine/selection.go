@@ -176,7 +176,7 @@ func (s Service) ReplaceManagedSelection(ctx context.Context, profile string, ex
 	if expected != nil && state.Binding != *expected {
 		return errors.New("profile binding changed")
 	}
-	if !state.PopulationComplete || state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || len(state.Conflicts) != 0 {
+	if !state.PopulationComplete || state.sharedRecovery() || state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || len(state.Conflicts) != 0 {
 		return errors.New("complete population and resolve pending recovery or conflicts before changing selection")
 	}
 	if state.selectionRevision() == ^uint64(0) {
@@ -187,7 +187,7 @@ func (s Service) ReplaceManagedSelection(ctx context.Context, profile string, ex
 		return err
 	}
 	if len(ids) != 0 {
-		if err := s.verifySelection(ctx, opts, ids, state.rules()); err != nil {
+		if err := s.verifySelection(ctx, opts, ids, state); err != nil {
 			return err
 		}
 	}
@@ -197,7 +197,7 @@ func (s Service) ReplaceManagedSelection(ctx context.Context, profile string, ex
 	return saveState(profile, state)
 }
 
-func (s Service) verifySelection(ctx context.Context, opts Options, ids []string, rules ignoreRules) (err error) {
+func (s Service) verifySelection(ctx context.Context, opts Options, ids []string, state State) (err error) {
 	open := s.OpenAPI
 	if open == nil {
 		open = s.defaultOpenAPI
@@ -207,7 +207,7 @@ func (s Service) verifySelection(ctx context.Context, opts Options, ids []string
 		return err
 	}
 	defer closeResult(closeSession, &err)
-	_, err = scanFolders(ctx, api, opts.RemoteRoot, ids, scanPolicy{ignore: rules.matches, skipUnsupported: s.SkipUnsupportedDownloads})
+	_, err = scanFolders(ctx, api, opts.RemoteRoot, ids, scanPolicy{shared: state.Shared, ignore: state.rules().matches, skipUnsupported: s.SkipUnsupportedDownloads})
 	return err
 }
 

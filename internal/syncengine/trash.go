@@ -70,6 +70,11 @@ func (e *executor) checkTrashDestination(ctx context.Context, op Operation) erro
 	if err != nil {
 		return err
 	}
+	for _, link := range snapshot.shortcuts {
+		if containsPath(op.Entry.Path, link.Path) {
+			return errors.New("cannot trash a folder containing a shortcut")
+		}
+	}
 	for _, doc := range snapshot.documents {
 		if containsPath(op.Entry.Path, doc.Path) {
 			return errors.New("cannot trash a folder containing Google documents")

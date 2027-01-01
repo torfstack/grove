@@ -191,5 +191,5 @@ func (e *downloadPublisher) verifyMedia(ctx context.Context, expected drive.File
 	if err != nil {
 		return err
 	}
-	return validateDownloadRemote(expected, fresh)
+	return validateMedia(expected, fresh, e.shared)
 }

@@ -153,7 +153,7 @@ func (s Service) LockForDisconnect(ctx context.Context, dir string, expected Bin
 		err = errors.New("desktop profile binding changed")
 	case len(state.Conflicts) > 0:
 		err = errors.New("review and resolve sync conflicts before disconnecting")
-	case !state.PopulationComplete || state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || state.Selection.NeedsDownload():
+	case !state.PopulationComplete || state.sharedRecovery() || state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || state.Selection.NeedsDownload():
 		err = errors.New("finish the current download or sync recovery before disconnecting")
 	default:
 		return lock, nil

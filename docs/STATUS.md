@@ -2,6 +2,14 @@
 
 ## Linux Companion
 
+[Issue #197](https://github.com/torfstack/grove/issues/197) adds
+[shared folder shortcuts](decisions/0066-shared-folder-shortcuts.md).
+Use **Settings → My Drive → Review folder shortcuts → Keep offline**.
+Offline tests cover read-only updates in both modes, lost access, retained
+edits, interrupted transfers, collisions and duplicate targets. All seven
+Chromium cases and the WebKitGTK 6 fixture passed. Live shared folders and
+the user’s account were not accessed.
+
 [Issue #195](https://github.com/torfstack/grove/issues/195) lets desktop
 download-only setup and sync [skip unsupported files](decisions/0065-skipped-downloads.md).
 Use **Retry setup** on a saved draft. Home lists the affected paths and reasons.

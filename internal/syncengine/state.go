@@ -55,6 +55,9 @@ func validateState(s State, binding Binding) (State, error) {
 			return State{}, errDocumentCollision
 		}
 	}
+	if err := s.validateShared(); err != nil {
+		return State{}, err
+	}
 	if err := validateSkippedFiles(s.SkippedFiles); err != nil {
 		return State{}, err
 	}

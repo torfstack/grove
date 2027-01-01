@@ -82,6 +82,7 @@ export const Call = {
       case "main.Desktop.Browse":
         return {RootID: "root", Folders: [{ID: "first", Path: "Projects"}, {ID: "child", Path: "Projects/Subfolder"}]};
       case "main.Desktop.Destination": return "/fixture/Drive";
+      case "main.Desktop.Shortcuts": return [{Key: "choice", Path: "Scores", Enabled: false, Unavailable: false}];
       case "main.Desktop.Folders": return structuredClone(folderView);
       case "main.Desktop.Ignore": return {Rules: request ?? "", Revision: 1, Paths: ["example"]};
       case "main.Desktop.Change":
@@ -1145,6 +1146,12 @@ async function checkUnavailableSelection() {
 async function checkSettingsDrafts() {
   changes.length = 0;
   await openSettings("settings-drive");
+  await click("review-shortcuts");
+  check(el("shortcut-list").textContent.includes("Scores") && changes.length === 0, "Shortcut review changed settings");
+  document.querySelector(".shortcut-save").click();
+  await settle();
+  check(change.Action === "shortcut" && change.ShortcutKey === "choice" && change.KeepOffline, "Wrong shortcut selection");
+  changes.length = 0;
   await checkNestedScope();
   await checkUnavailableSelection();
   await click("mode-toggle");

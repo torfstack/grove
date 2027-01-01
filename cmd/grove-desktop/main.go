@@ -116,6 +116,9 @@ func (d *Desktop) Change(ctx context.Context, key string, c desktop.Change) erro
 func (d *Desktop) Ignore(ctx context.Context, draft *string) (syncengine.IgnorePreview, error) {
 	return d.setup.Ignore(ctx, draft)
 }
+func (d *Desktop) Shortcuts(ctx context.Context) ([]syncengine.ShortcutChoice, error) {
+	return d.setup.Shortcuts(ctx)
+}
 func (d *Desktop) Folders(ctx context.Context) (desktop.FolderSettings, error) {
 	return d.setup.Folders(ctx)
 }

@@ -309,6 +309,12 @@ func (r *syncRun) run(ctx context.Context) error {
 	if err := r.transfer(ctx); err != nil {
 		return err
 	}
+	if len(state.Shared) > 0 {
+		r.ex.save = r.save
+		if err := r.syncShared(ctx); err != nil {
+			return err
+		}
+	}
 	if !state.PopulationComplete || r.restoring != nil || !slices.Equal(state.SkippedFiles, r.snapshot.skipped) {
 		next := *state
 		next.SkippedFiles = r.snapshot.skipped
@@ -417,6 +423,9 @@ func (r *syncRun) transfer(ctx context.Context) error {
 	completed := trackTransfers(r.plan, state.Conflicts, r.opts.progress, r.opts.beginTransfers)
 	for index := 0; index < len(r.plan.Operations); index++ {
 		op := r.plan.Operations[index]
+		if err = state.checkSharedOperation(op); err != nil {
+			return err
+		}
 		if err = r.ex.executeNext(ctx, r.activity, r.plan.Operations[index:]); err != nil {
 			return err
 		}

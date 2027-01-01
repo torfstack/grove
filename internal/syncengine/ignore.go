@@ -209,7 +209,7 @@ func (s Service) ReplaceManagedIgnore(ctx context.Context, profile string, expec
 	if state.Binding != expected || state.selectionRevision() != view.Revision || view.Revision == ^uint64(0) {
 		return errors.New("selection changed, preview again")
 	}
-	if !state.PopulationComplete || state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || len(state.Conflicts) != 0 {
+	if !state.PopulationComplete || state.sharedRecovery() || state.Pending != nil || state.Transaction != nil || state.ProbePath != "" || len(state.Conflicts) != 0 {
 		return errors.New("finish recovery and resolve conflicts before editing rules")
 	}
 	rules, err := compileIgnore(view.Rules)

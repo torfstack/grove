@@ -1,4 +1,4 @@
-import type { Activity, Candidate, Conflict, Folder, View } from "./desktop";
+import type { Activity, Candidate, Conflict, Folder, Shortcut, View } from "./desktop";
 import type { homeStatus } from "./companion";
 
 export type Page =
@@ -41,6 +41,7 @@ class Companion {
   showSaving = $state(false);
   details = $state<Record<string, Rows>>({});
   review = $state.raw<Review>();
+  shortcuts = $state.raw<{ choices: Shortcut[]; save: (folder: Shortcut) => void }>();
   choices = $state.raw<Array<Folder & { checked: boolean }>>([]);
   ignorePaths = $state.raw<string[]>([]);
   folders = $state.raw<FolderRow[]>([]);

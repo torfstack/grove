@@ -7,6 +7,10 @@ approved deletion contract is in
 [spec 000007](spec/000007-deletion-propagation-design.md). Linux periodic daemon
 orchestration is implemented under [spec 000009](spec/000009-linux-daemon-design.md).
 
+[Shared folder shortcuts](decisions/0066-shared-folder-shortcuts.md) reserve
+local paths outside the writable plan. Each uses its own rooted destination,
+verified downloads and recovery state under the same profile lock.
+
 [Spec 000004](spec/000004-local-upload-design.md) records the upload and
 conflict-recovery contract. The engine uses a guarded streaming Drive-write
 boundary, private immutable staging, version-3 upload journals, revision

@@ -5,7 +5,12 @@ import (
 	"io"
 )
 
+const ShortcutMIME = "application/vnd.google-apps.shortcut"
+
 type File struct {
+	TargetID                                                    string `json:"target_id,omitempty"`
+	TargetMIME                                                  string `json:"target_mime,omitempty"`
+	TargetKey                                                   string `json:"-"`
 	ID, Name, MIMEType, MD5, Version, ModifiedTime, DriveID     string
 	HeadRevisionID                                              string
 	Parents                                                     []string
@@ -49,6 +54,11 @@ type SyncMutationAPI interface {
 const FolderMIME = "application/vnd.google-apps.folder"
 
 type wireFile struct {
+	Shortcut struct {
+		TargetID   string `json:"targetId"`
+		TargetMIME string `json:"targetMimeType"`
+		TargetKey  string `json:"targetResourceKey"`
+	} `json:"shortcutDetails"`
 	ID                string            `json:"id"`
 	Name              string            `json:"name"`
 	MIMEType          string            `json:"mimeType"`
@@ -70,6 +80,7 @@ type wireFile struct {
 
 func (w wireFile) file() File {
 	f := File{ID: w.ID, Name: w.Name, MIMEType: w.MIMEType, MD5: w.MD5, Version: w.Version, ModifiedTime: w.ModifiedTime, HeadRevisionID: w.HeadRevisionID, DriveID: w.DriveID, Parents: w.Parents, OwnedByMe: w.OwnedByMe, CanDownload: w.Capabilities.CanDownload, Trashed: w.Trashed, ExplicitlyTrashed: w.ExplicitlyTrashed, Properties: w.Properties}
+	f.TargetID, f.TargetMIME, f.TargetKey = w.Shortcut.TargetID, w.Shortcut.TargetMIME, w.Shortcut.TargetKey
 	if w.Size != nil {
 		f.HasSize = true
 		f.Size = *w.Size
@@ -84,4 +95,14 @@ type Update struct {
 type MutationAPI interface {
 	API
 	Update(context.Context, string, Update, io.Reader) (File, error)
+}
+
+type resourceKey struct{}
+
+// WithTargetKey scopes the link's resource key to reads during this traversal.
+func WithTargetKey(ctx context.Context, shortcut File) context.Context {
+	if shortcut.TargetKey == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, resourceKey{}, shortcut.TargetID+"/"+shortcut.TargetKey)
 }

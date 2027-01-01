@@ -47,7 +47,7 @@ func NewClient(client *http.Client, opts ClientOptions) *Client {
 	return &Client{transfers: opts.Transfers, bandwidth: opts.Bandwidth, http: &httpClient, base: strings.TrimRight(opts.BaseURL, "/"), pageSize: opts.PageSize}
 }
 
-const fields = "id,name,mimeType,parents,size,md5Checksum,version,modifiedTime,headRevisionId,driveId,ownedByMe,trashed,explicitlyTrashed,appProperties,capabilities(canDownload)"
+const fields = "id,name,mimeType,parents,size,md5Checksum,version,modifiedTime,headRevisionId,driveId,ownedByMe,trashed,explicitlyTrashed,appProperties,capabilities(canDownload),shortcutDetails(targetId,targetMimeType,targetResourceKey)"
 
 var ErrUnauthorized = errors.New("drive request rejected with HTTP 401")
 var ErrPermission = errors.New("drive permission denied")
@@ -63,6 +63,9 @@ func (c *Client) request(ctx context.Context, method, path string, q url.Values,
 		req, err := http.NewRequestWithContext(ctx, method, path+"?"+q.Encode(), bytes.NewReader(data))
 		if err != nil {
 			return nil, errors.New("cannot build Drive request")
+		}
+		if key, ok := ctx.Value(resourceKey{}).(string); ok && method == http.MethodGet {
+			req.Header.Set("X-Goog-Drive-Resource-Keys", key)
 		}
 		if contentType != "" {
 			req.Header.Set("Content-Type", contentType)

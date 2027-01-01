@@ -38,8 +38,9 @@ func (e *downloadPublisher) recoverPending(ctx context.Context, snapshot Snapsho
 	if p == nil {
 		return nil
 	}
-	if err := validatePendingRemote(snapshot, p); err != nil {
-		return err
+	remoteErr := validatePendingRemote(snapshot, p)
+	if remoteErr != nil && !e.shared {
+		return remoteErr
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -49,11 +50,16 @@ func (e *downloadPublisher) recoverPending(ctx context.Context, snapshot Snapsho
 	}
 	info, err := e.root.Lstat(p.Entry.Path)
 	if err == nil {
+		if remoteErr != nil {
+			return remoteErr
+		}
 		return e.finishPending(ctx, p, info)
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return errors.New("cannot inspect pending destination")
 	}
+	// An unpublished shared download can be discarded on a changed listing.
+	// Only the recorded temporary file is eligible for cleanup.
 	if err = e.removeTemp(ctx, p.TempPath, p.TempIdentity, p.VerifiedSHA256, p.Entry.Remote.Size); err != nil {
 		return err
 	}
@@ -76,7 +82,7 @@ func validatePendingRemote(snapshot Snapshot, p *Pending) error {
 		return fmt.Errorf("initial download recovery: %w (identity_path=false)", errPendingRemoteChanged)
 	}
 	if entryKind(p.Entry) == "file" {
-		if err := validateDownloadRemote(p.Entry.Remote, current.Remote); err != nil {
+		if err := validateMedia(p.Entry.Remote, current.Remote, snapshot.shared); err != nil {
 			return fmt.Errorf("initial download recovery: %w", err)
 		}
 	} else if !same(*current, expected) {

@@ -20,6 +20,7 @@ func scanSelectedFolders(ctx context.Context, api drive.API, rootID string, ids 
 type ignoreMatch func(string, bool) bool
 
 type scanPolicy struct {
+	shared          []SharedFolder
 	ignore          ignoreMatch
 	skipUnsupported bool
 }
@@ -101,7 +102,7 @@ func (s *remoteScan) walk(ctx context.Context, id, path string, full bool) error
 		if !full && !needed {
 			continue
 		}
-		if s.ignore != nil && privatefs.SafeName(f.Name) && s.ignore(child, f.MIMEType == drive.FolderMIME) {
+		if s.ignored(child, f) {
 			if needed {
 				return errors.New("ignore rule would hide a selected folder or its parent")
 			}
@@ -120,6 +121,10 @@ func (s *remoteScan) walk(ctx context.Context, id, path string, full bool) error
 		}
 	}
 	return nil
+}
+
+func (s *remoteScan) ignored(child string, f drive.File) bool {
+	return s.ignore != nil && privatefs.SafeName(f.Name) && s.ignore(child, f.MIMEType == drive.FolderMIME || folderShortcut(f))
 }
 
 func (s *remoteScan) hideFolder(child string) {
@@ -145,8 +150,17 @@ func (s *remoteScan) addEntry(id, child string, f drive.File, count int) error {
 	if !f.OwnedByMe || f.DriveID != "" || f.Trashed || f.ExplicitlyTrashed || len(f.Parents) != 1 || f.Parents[0] != id {
 		return errors.New("unsupported remote ownership or parent")
 	}
-	if documentPath(child) || f.Name == documentMarker {
+	if documentPath(child) || f.Name == documentMarker || f.Name == sharedMarker {
 		return errDocumentCollision
+	}
+	if folderShortcut(f) {
+		link := Entry{Path: child, Remote: f}
+		s.out.shortcuts = append(s.out.shortcuts, link)
+		for _, share := range s.shared {
+			if share.matches(link) {
+				return nil
+			}
+		}
 	}
 	if _, ok := editors[f.MIMEType]; ok {
 		if !documentID.MatchString(f.ID) || !documentVersion.MatchString(f.Version) || f.MD5 != "" {
