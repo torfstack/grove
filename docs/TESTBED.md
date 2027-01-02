@@ -97,6 +97,7 @@ for tool versions and command definitions.
 | `test-ci` | Coverage reporting, metric comparisons and [Git path and workflow job selection](decisions/0039-workflow-tests.md) |
 | `bench` | [Offline sync performance](#offline-sync-benchmarks) |
 | `test-desktop` | [Linux desktop Go tests with native Wails dependencies](#configured-desktop-sign-in) |
+| `test-macos-acceptance` | [Mac Companion with disposable profiles and simulated Drive](#apple-silicon-companion-acceptance) |
 | `test-ui` | [Headless Chromium at 420, 460 and 760 pixels](#desktop-navigation) |
 | `test-systemd` | [Disposable unit on the real Linux user manager](#linux-desktop-setup-acceptance) |
 | `test-reliability` | [Sustained sync, outages and daemon recovery](#sustained-linux-sync) |
@@ -566,13 +567,83 @@ service status unavailable because it could not query that unit on the
 private bus. This run did not verify the normal service indicator, a fully
 mouse-driven setup, a real login cycle, or a mid-stream network outage.
 
+## Apple Silicon Companion acceptance
+
+Run the following from the checkout in a graphical Mac session as an
+ordinary user. Install Command Line Tools including Swift and use the pinned
+mise tools. The task opens and closes real windows and temporarily loads
+fixture jobs in the current GUI domain. Run it outside a presentation.
+
+```sh
+mise run test-macos-acceptance
+```
+
+The task builds the preview, setup and sync apps. It disables live testing
+and isolated-vault mode, uses disposable profiles, a simulated Drive and
+local HTTP servers, and runs the [launchd](#companion-launchd-lifecycle)
+and notification window fixtures. It also draws menu template images with
+AppKit and runs targeted engine, daemon and account tests. Check verbose
+output for skipped cases. A volume that distinguishes a pair of names
+cannot verify rejection of that alias. A root process cannot verify
+ordinary local permission denial.
+
+### Run on 2027-01-02
+
+[GROV-161](https://torfstack.atlassian.net/browse/GROV-161) on Apple
+Silicon, macOS 27.2.1 (26B131), from `fefdf2d` with the acceptance changes
+in [issue #223](https://github.com/torfstack/grove/issues/223). The offline
+task passed in 2 minutes 4 seconds. Native builds emitted deployment-target
+and duplicate library warnings.
+
+| Check | Result and scope |
+| --- | --- |
+| Preview, setup and sync | Passed native navigation and welcome screens. Both sync directions completed against simulated Drive. No Google consent or live Keychain grant. |
+| Login and restart | Passed manual loading from runtime and login plists, reconnect, stop and restart in one session. Actual logout, login and reboot skipped to preserve the active session. |
+| Sleep and wake | Passed simulated sleep gap and dropped-event hints, plus native FSEvents edits. No physical sleep cycle. |
+| Offline recovery | Injected network-down error preserved the baseline and recorded a connection failure. The next scheduled scan downloaded the changed file. |
+| Permissions | Mock HTTP 401 and 403 produced distinct authorization and permission failures. Restored access recovered on the next attempt. An unreadable local file stayed intact until its mode was restored. OS privacy prompts and live revocation skipped. |
+| Case and Unicode | All six file, directory and mixed tests passed for case variants and composed versus decomposed accents. [Cleanup ordering](decisions/0074-validation-probe-aliases.md) fixed stuck probes. Existing bytes survived and retry with distinct names succeeded. |
+| Interrupted transfers | Cancellation left no partial published file. A retry verified the download. An interrupted upload retained its stage and required two-way recovery. Interrupt, termination and forced exit during a fixture transfer all recovered after restart. |
+| Single writer | A second daemon through a profile alias, manual sync, manual recovery and a second token session were excluded while the first writer held the profile. A restarted daemon acquired the released lease. |
+| Two accounts | Concurrent simulated sync used separate credentials, profiles and destinations. With two paused launchd jobs, disconnect, reconnect and reset of the first preserved the second session. |
+| Menu and alerts | Seven template icons produced fourteen distinct AppKit button renders across light and dark appearances. Simulated clicks reopened the two real windows, including during a concurrent denial. Real banners and physical menu interaction skipped. |
+
+The tests closed their HTTP servers and windows, removed temporary profiles,
+icon exports and copied apps, and unloaded the disposable agents. A post-run
+check found zero `com.torfstack.groved.fixture-` jobs. Build outputs remain
+under `bin/`. No live Drive data was created or removed.
+
+### Remaining interactive checks
+
+Use a disposable Mac user session and the [desktop guide](DESKTOP.md#macos-companion-on-apple-silicon).
+For any live sync step, explicitly opt in using the
+[dedicated test profile and fixture rules](#completion-criteria-for-the-first-testbed-implementation).
+Use a new empty local directory outside Git and select only the root
+created by that fixture. Do not share a credential with a running test.
+
+1. Complete the [two-login check](#mac-companion-login-acceptance).
+   Re-enable startup with the fixture paused, reboot the disposable test
+   Mac, then verify the same single paused job before opening the window.
+2. Resume two-way sync with local watching. Sleep the Mac between attempts,
+   wake it and edit a fixture file. Check for one active writer, a completed
+   scan and the expected bytes. Disconnect networking in the test session,
+   make another edit, reconnect and verify recovery on the next scan.
+3. Check both numbered menus in light and dark mode. Pause one account and
+   confirm the other remains active. Run the
+   [real banner check](#mac-companion-notification-acceptance).
+4. Restore network and folder access, turn off startup and stop each test
+   job. Clear test alerts and remove the test connections. Clean up only
+   fixture-owned remote data with its original run record. Preserve private
+   recovery records on failure. Record the OS, result, skips and cleanup
+   without identifiers or credentials.
+
 ## Companion launchd lifecycle
 
 Run `mise run test-macos-agent` in a graphical Mac session. The test
 builds groved inside a temporary bundle, uses simulated Drive discovery,
 pauses the profile before loading it and bootstraps a disposable job in
 the current GUI domain. It checks lease exclusion, restart of a stopped
-job, graceful shutdown, manual reload and cleanup. Login start stays off.
+job, graceful shutdown, manual reload and cleanup. Login plists stay inside the disposable home.
 See [service recovery](decisions/0069-macos-desktop-agent.md).
 
 ## Mac Companion notification acceptance

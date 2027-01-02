@@ -99,6 +99,9 @@ profile and canonical destination lease. Root-confined operations reject symlink
 [Destination validation](decisions/0037-destination-validation.md) uses
 exact names and types from that scan, with full collision probes when
 needed. The engine saves ownership before linking groups of empty probes.
+[Probe cleanup](decisions/0074-validation-probe-aliases.md) removes children
+first and visits siblings in creation order so a failed alias cannot hide
+the verified owner.
 A private journal tracks download intents, exclusive temporary paths, verified
 hashes, and completion. Unix hard-link publication cannot replace a destination;
 verified final files can be adopted after interrupted completion recording.
