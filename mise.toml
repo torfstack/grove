@@ -209,3 +209,23 @@ run = "set -e; for target in ubuntu fedora arch; do bash tests/filemanagers/dist
 [tasks.test-release-signing]
 description = "Rehearse signed updates with a disposable GPG key and synthetic packages"
 run = "bash contrib/linux/check-signing.sh"
+
+[tasks.build-macos-preview]
+description = "Build the isolated macOS Companion preview"
+run = '''
+set -eu
+test "$(uname -s)" = Darwin
+out=bin/preview/Grove.app/Contents
+mkdir -p "$out/MacOS"
+go build -tags grove_preview -o "$out/MacOS/grove-preview" ./cmd/grove-desktop
+cp contrib/macos/Preview-Info.plist "$out/Info.plist"
+plutil -lint "$out/Info.plist"
+'''
+
+[tasks.test-macos-preview]
+description = "Check simulated bindings and navigate the native Companion window"
+depends = ["build-macos-preview"]
+run = [
+  "go test -tags grove_preview ./cmd/grove-desktop",
+  "python3 tests/desktop/mac_preview.py",
+]
