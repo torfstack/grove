@@ -1,5 +1,18 @@
 # Project status
 
+## macOS Companion background sync
+
+[GROV-156](https://torfstack.atlassian.net/browse/GROV-156) and
+[issue #213](https://github.com/torfstack/grove/issues/213) connect the
+[sync build](DEVELOPMENT.md#macos-companion-sync) to the manually loaded
+LaunchAgent. Download-only and two-way simulated Drive tests exercised
+pause, resume, Sync now, incomplete listings and recovery. A disposable
+paused launchd helper retained its session when the desktop connection
+reopened. The native windows and seven Chromium checks passed on Apple
+Silicon with local deployment-target linker warnings. Live Google sync
+and interactive acceptance remain untested. GROV-157 covers menu bar,
+window and login preferences.
+
 ## macOS Companion sign-in
 
 [GROV-155](https://torfstack.atlassian.net/browse/GROV-155) and
@@ -7,8 +20,7 @@
 [Google sign-in and folder review](DEVELOPMENT.md#macos-companion-setup).
 The native setup screen and separate simulated preview opened on Apple
 Silicon. Seven browser fixtures passed. No live OAuth or Drive test was
-run. The local linker warned about deployment targets. GROV-156 connects
-the reviewed choices to background sync.
+run. The local linker warned about deployment targets.
 
 ## macOS Companion service
 

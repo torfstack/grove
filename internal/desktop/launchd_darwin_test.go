@@ -45,7 +45,7 @@ func TestMacSetupRecovery(t *testing.T) {
 	if err := s.Start(ctx, req); !errors.Is(err, ErrManualLoad) {
 		t.Fatalf("setup: %v", err)
 	}
-	if got := s.Status(ctx); got.Stage != "service" || got.Service != "inactive" {
+	if got := s.Status(ctx); got.Stage != "service" || got.Service != "inactive" || !s.NeedsManualLoad(ctx, got) {
 		t.Fatalf("unexpected stage %q service %q", got.Stage, got.Service)
 	}
 	if _, err := os.Lstat(m.login); !errors.Is(err, os.ErrNotExist) {
@@ -62,6 +62,9 @@ func TestMacSetupRecovery(t *testing.T) {
 	}
 	if err := s.Retry(ctx); err == nil || errors.Is(err, ErrManualLoad) {
 		t.Fatal("accepted changed agent")
+	}
+	if s.NeedsManualLoad(ctx, s.Status(ctx)) {
+		t.Fatal("recommended a foreign agent")
 	}
 	if data, err := os.ReadFile(m.plist); err != nil || string(data) != "foreign" {
 		t.Fatal("overwrote changed agent")

@@ -29,10 +29,18 @@ func TestMacSetupBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := d.Status(t.Context())
-	if view.Stage != "setup" || !view.ReviewOnly || view.SignedIn || view.HasGoogleClient {
+	if view.Stage != "setup" || view.ReviewOnly == syncEnabled || view.MacSync != syncEnabled || view.SignedIn || view.HasGoogleClient {
 		t.Fatal("unexpected Mac onboarding state")
 	}
 	typ := reflect.TypeOf(d)
+	if syncEnabled {
+		for _, name := range []string{"Status", "SignIn", "Destination", "Browse", "Start", "Retry", "Change", "Account", "Folders", "Conflicts", "BrowseShared", "Activity", "ExportDiagnostics", "OpenFolder"} {
+			if _, ok := typ.MethodByName(name); !ok {
+				t.Fatalf("missing binding %s", name)
+			}
+		}
+		return
+	}
 	if typ.NumMethod() != 4 {
 		t.Fatalf("unexpected bindings: %d", typ.NumMethod())
 	}

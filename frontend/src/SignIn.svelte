@@ -11,6 +11,8 @@
     <p id="connect-help"></p>
     {#if ui.view?.ReviewOnly}
       <p class="muted">This build saves your sign-in in Keychain and lets you review folders. Sync is unavailable.</p>
+    {:else if ui.view?.MacSync}
+      <p class="muted">Grove saves your sign-in in Keychain. Choose your sync direction now. You can’t change it later in this build.</p>
     {/if}
   </div>
   <fieldset class="card">

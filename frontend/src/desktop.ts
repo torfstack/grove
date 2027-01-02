@@ -90,6 +90,8 @@ export interface View {
   Destination: string;
   HasGoogleClient: boolean;
   ReviewOnly?: boolean;
+  MacSync?: boolean;
+  ManualLoad?: boolean;
   SettingsUnavailable?: boolean;
   Limits?: Limits;
   TwoWay?: boolean;

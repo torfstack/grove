@@ -9,8 +9,8 @@
   <Details id="settings-drive-details" />
   <div class="card">
     <strong id="current-mode"></strong>
-    <p id="mode-help"></p>
-    <button id="mode-toggle">Review direction change</button>
+    <p id="mode-help" hidden={ui.view?.MacSync}></p>
+    <button id="mode-toggle" hidden={ui.view?.MacSync}>Review direction change</button>
     <div id="mode-review" hidden>
       <Details id="mode-scope" />
       <p id="mode-effect"></p>

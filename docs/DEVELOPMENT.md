@@ -4,6 +4,42 @@ Start with [project status](STATUS.md), [product scope](PRODUCT.md),
 [architecture](ARCHITECTURE.md), and [roadmap](ROADMAP.md).
 The [Drive testbed](TESTBED.md) describes live testing.
 
+## macOS Companion sync
+
+Build on a Mac with Command Line Tools, cgo and the pinned Go toolchain.
+Run the checks in a graphical session.
+
+```sh
+mise run test-macos-companion
+mise run test-macos-agent
+```
+
+The first task builds the app, exercises the shared controls against simulated
+Drive and opens the welcome screen with a disposable home. The second runs
+a disposable, paused helper under launchd and verifies reconnection, restart
+and shutdown. Neither check requires Google credentials.
+
+**Opening the built app normally uses your real account.** Keep the app
+at a stable path because launchd records the bundled helper location.
+Run `open bin/companion/Grove.app` and follow the [client and folder
+instructions](#macos-companion-setup). This app shares the setup build’s
+saved sign-in. Choose the sync direction carefully. This build supports one
+account and cannot change direction or remove the account from the UI.
+
+1. Review the folders and choose **Start sync**. Two-way setup downloads
+   the selection before enabling uploads. Keep the window open through
+   preparation.
+2. When Grove shows a [verified launch command](decisions/0069-macos-desktop-agent.md),
+   run it in Terminal. Wait for status to refresh, then choose **Retry setup**
+   to finish. If a sync holds the profile lock, retry after that run finishes.
+3. Use **Pause sync**, **Resume sync** and **Sync now** from Home. Closing
+   the window leaves the helper running. Reopen Grove to inspect progress,
+   activity, shared folders, conflicts and settings. After logging out and
+   back in, use the displayed command again. Login startup is unavailable.
+
+For a build without tests, run `mise run build-macos-companion`. For an
+isolated demo use the [simulated preview](#macos-companion-preview).
+
 ## macOS Companion setup
 
 With Command Line Tools, cgo and the pinned Go toolchain, run the following
