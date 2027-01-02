@@ -80,3 +80,20 @@ func TestLaunchdNotFoundRequiresKnownDiagnostic(t *testing.T) {
 		}
 	}
 }
+
+func TestLaunchctlPID(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "launchctl-print-macos13.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := parseLaunchctlJob(data, "com.torfstack.groved.personal")
+	if err != nil || job.PID != 901 {
+		t.Fatalf("pid %d: %v", job.PID, err)
+	}
+	for _, pid := range []string{"-1", "0", "901\npid = 902", "invalid"} {
+		output := strings.Replace(string(data), "pid = 901", "pid = "+pid, 1)
+		if _, err := parseLaunchctlJob([]byte(output), job.Label); err == nil {
+			t.Fatal("accepted invalid PID")
+		}
+	}
+}

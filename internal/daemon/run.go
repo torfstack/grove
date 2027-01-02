@@ -91,6 +91,13 @@ func Run(ctx context.Context, configPath string, deps Dependencies) (err error) 
 	if err := ValidateProfileConfig(cfg, summary); err != nil {
 		return err
 	}
+	if cfg.Desktop {
+		release, claimErr := claimDesktopOwner(cfg.ProfileDir)
+		if claimErr != nil {
+			return failed("ownership_unavailable", claimErr)
+		}
+		defer func() { err = errors.Join(err, release()) }()
+	}
 	return runSession(ctx, cfg, deps, summary.Binding, service)
 }
 

@@ -4,7 +4,7 @@
 
 [GROV-152](https://torfstack.atlassian.net/browse/GROV-152) starts with
 [a simulated desktop window](DEVELOPMENT.md#macos-companion-preview).
-Verified launchd control (GROV-154) and sign-in (GROV-155) precede background
+[Verified launchd control](decisions/0069-macos-desktop-agent.md) (GROV-154) and sign-in (GROV-155) precede background
 sync (GROV-156). Daily use and acceptance on Apple Silicon come before
 distribution, updates and optional Finder integration.
 

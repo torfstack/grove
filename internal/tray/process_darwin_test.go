@@ -206,3 +206,29 @@ func disposableAgentRoot(t *testing.T, uid uint32, label string) (string, string
 	})
 	return root, plistPath
 }
+
+func TestDesktopAgentRejectsUnrelatedLease(t *testing.T) {
+	base, runner, profile, path := launchdServiceFixture(t, "running", true)
+	lease, err := privatefs.AcquireLease(filepath.Join(profile, "daemon.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := lease.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	job, err := parseLaunchctlJob(runner.output, base.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.output = append([]byte(job.Target+" = {\n pid = 12345\n"), runner.output[len(job.Target+" = {\n"):]...)
+	agent, err := OpenDesktopAgent(Options{ProfileDir: profile, ServiceInstance: "personal"}, path, base.loginPlistPath, job.Program, job.Arguments[2], func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent.(*desktopAgent).runner = runner
+	if state, err := agent.Observe(t.Context()); err == nil || state.CanStop {
+		t.Fatal("unrelated lease treated as launchd ownership")
+	}
+}
