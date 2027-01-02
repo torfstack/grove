@@ -3,12 +3,14 @@ package daemon
 import (
 	"context"
 	"io"
+	"path/filepath"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/torfstack/grove/internal/drive"
+	"github.com/torfstack/grove/internal/privatefs"
 	"github.com/torfstack/grove/internal/syncengine"
 )
 
@@ -64,8 +66,26 @@ func (d slowDownload) Download(_ context.Context, _ string, dst io.Writer) error
 	return err
 }
 
+func daemonProfile(t *testing.T) (string, syncengine.Binding) {
+	t.Helper()
+	tempDir := func() string {
+		t.Helper()
+		dir, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	profile := tempDir()
+	binding := syncengine.Binding{RemoteRoot: "root", LocalDir: tempDir(), TokenFile: filepath.Join(tempDir(), "token.json")}
+	if err := privatefs.WriteJSON(filepath.Join(profile, "state.json"), syncengine.State{Version: 2, Binding: binding, PopulationComplete: true}); err != nil {
+		t.Fatal(err)
+	}
+	return profile, binding
+}
+
 func TestDesktopProgressDuringSync(t *testing.T) {
-	_, profile, binding := daemonFixture(t, "download")
+	profile, binding := daemonProfile(t)
 	service := syncengine.Service{RegistryDir: t.TempDir(), OpenAPI: func(context.Context, string, string) (drive.API, func() error, error) {
 		file := drive.File{ID: "file", Name: "example.txt", MIMEType: "text/plain", Version: "1", ModifiedTime: "2026-01-01T00:00:00Z", HeadRevisionID: "rev", OwnedByMe: true, CanDownload: true, HasSize: true, Size: 3, MD5: "900150983cd24fb0d6963f7d28e17f72", Parents: []string{"root"}}
 		return slowDownload{file: file}, func() error { return nil }, nil

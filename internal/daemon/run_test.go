@@ -31,11 +31,7 @@ func (f closeFunc) Close() error { return f() }
 
 func daemonFixture(t *testing.T, mode string) (string, string, syncengine.Binding) {
 	t.Helper()
-	profile := t.TempDir()
-	binding := syncengine.Binding{RemoteRoot: "root", LocalDir: t.TempDir(), TokenFile: filepath.Join(t.TempDir(), "token.json")}
-	if err := privatefs.WriteJSON(filepath.Join(profile, "state.json"), syncengine.State{Version: 2, Binding: binding, PopulationComplete: true}); err != nil {
-		t.Fatal(err)
-	}
+	profile, binding := daemonProfile(t)
 	return writeConfig(t, configText(profile, mode, "")), profile, binding
 }
 
