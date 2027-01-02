@@ -1,4 +1,4 @@
-//go:build linux && grove_desktop
+//go:build (linux || darwin) && grove_desktop && !grove_preview
 
 package main
 

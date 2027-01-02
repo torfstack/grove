@@ -204,7 +204,7 @@ export function bindSetup() {
           : "Entire root",
       ],
       ["Local destination", destination],
-      ["Start at login", el("login").checked ? "On" : "Off"],
+      ...(ui.view?.ReviewOnly ? [] : [["Start at login", el("login").checked ? "On" : "Off"]]),
     ]);
     show("review");
     el("back").focus();

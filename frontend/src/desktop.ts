@@ -89,6 +89,7 @@ export interface View {
   OtherConfigured: boolean;
   Destination: string;
   HasGoogleClient: boolean;
+  ReviewOnly?: boolean;
   SettingsUnavailable?: boolean;
   Limits?: Limits;
   TwoWay?: boolean;

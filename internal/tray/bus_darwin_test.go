@@ -34,7 +34,7 @@ func (m *fakeNativeMenu) ResetMenu() {
 	m.items = nil
 	m.separators = 0
 }
-func (m *fakeNativeMenu) AddMenuItem(label, _ string) nativeMenuItem {
+func (m *fakeNativeMenu) AddMenuItem(label, _ string) NativeMenuItem {
 	i := &fakeNativeItem{clicked: make(chan struct{}, 1)}
 	m.labels = append(m.labels, label)
 	m.items = append(m.items, i)

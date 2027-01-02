@@ -1,5 +1,15 @@
 # Project status
 
+## macOS Companion sign-in
+
+[GROV-155](https://torfstack.atlassian.net/browse/GROV-155) and
+[issue #211](https://github.com/torfstack/grove/issues/211) add
+[Google sign-in and folder review](DEVELOPMENT.md#macos-companion-setup).
+The native setup screen and separate simulated preview opened on Apple
+Silicon. Seven browser fixtures passed. No live OAuth or Drive test was
+run. The local linker warned about deployment targets. GROV-156 connects
+the reviewed choices to background sync.
+
 ## macOS Companion service
 
 [GROV-154](https://torfstack.atlassian.net/browse/GROV-154) and
@@ -10,8 +20,7 @@ the loaded job, verified graceful stop and repeated manual loading.
 Codex review of a53eca8 on [PR #210](https://github.com/torfstack/grove/pull/210)
 found that cancellation after termination could leave a stopped job loaded.
 Retrying Stop now verifies the stopped job and resumes unloading it.
-No live Drive, actual login or real account was involved. GROV-155 covers
-sign-in and GROV-156 connects the window to background sync.
+No live Drive, actual login or real account was involved.
 
 ## macOS Companion preview
 
