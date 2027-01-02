@@ -12,7 +12,7 @@ import (
 
 func TestMacMenuState(t *testing.T) {
 	var memory tray.Memory
-	status := desktop.Status{Stage: "setup"}
+	status := desktop.MacMenuStatus{Status: desktop.Status{Stage: "setup"}}
 	if state := menuState(&memory, status); state.stop || state.sync || state.toggle != "" {
 		t.Fatal("setup offered controls")
 	}
@@ -40,5 +40,14 @@ func TestMacMenuState(t *testing.T) {
 	state = menuState(&memory, status)
 	if state.stop || state.sync || state.toggle != "" || state.icon != "grove-stopped" {
 		t.Fatal("invalid stopped state")
+	}
+	status.CanUnload = true
+	state = menuState(&memory, status)
+	if !state.stop || state.sync || state.toggle != "" || !state.finishStop {
+		t.Fatal("cannot finish interrupted stop")
+	}
+	status.Sync.Owner = "active"
+	if menuState(&memory, status).stop {
+		t.Fatal("offered unload with conflicting owner")
 	}
 }

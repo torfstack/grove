@@ -42,7 +42,8 @@ account and cannot change direction or remove the account from the UI.
    keeps the current job running. With startup off, follow the displayed
    manual loading instructions after your next login.
 5. **Stop background sync** in the menu bar stops and unloads the current
-   job. To restart in the same login session use the command shown in
+   job. If interrupted after termination, choose **Finish stopping sync**.
+   To restart in the same login session use the command shown in
    Grove. To prevent startup at the next login, turn off the setting too.
 
 For a build without tests, run `mise run build-macos-companion`. For an

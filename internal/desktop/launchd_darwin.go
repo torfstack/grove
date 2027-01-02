@@ -169,16 +169,35 @@ func (m *launchManager) settings(ctx context.Context, saved record) (daemon.Conf
 	return cfg, login, err
 }
 
+type MacMenuStatus struct {
+	Status
+	CanUnload bool
+}
+
 // A hidden setup window must not prompt for Keychain access on every menu refresh.
-func (s *Setup) MenuStatus(ctx context.Context) Status {
+func (s *Setup) MenuStatus(ctx context.Context) MacMenuStatus {
 	saved, err := s.savedRecord()
 	if err != nil {
-		return Status{Stage: "error"}
+		return MacMenuStatus{Status: Status{Stage: "error"}}
 	}
 	if !saved.Prepared {
-		return Status{Stage: "setup"}
+		return MacMenuStatus{Status: Status{Stage: "setup"}}
 	}
-	return s.Status(ctx)
+	view := MacMenuStatus{Status: s.Status(ctx)}
+	m, ok := s.manager.(*launchManager)
+	if !ok || view.Service != "inactive" || view.Sync.Owner != "inactive" || view.ConnectionKey != connectionKey(saved) {
+		return view
+	}
+	agent, err := m.agent(saved.ProfileDir, saved.RegistryDir, saved.Request.mode())
+	if err != nil {
+		return view
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	state, err := agent.Observe(ctx)
+	// Only a verified, loaded job can be started or finish an interrupted Stop.
+	view.CanUnload = err == nil && state.CanStart
+	return view
 }
 
 func (s *Setup) NeedsManualLoad(ctx context.Context, view Status) bool {

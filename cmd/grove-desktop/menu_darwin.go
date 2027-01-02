@@ -16,10 +16,10 @@ import (
 
 type macMenuState struct {
 	key, headline, icon, toggle string
-	sync, stop                  bool
+	sync, stop, finishStop      bool
 }
 
-func menuState(memory *tray.Memory, status desktop.Status) macMenuState {
+func menuState(memory *tray.Memory, status desktop.MacMenuStatus) macMenuState {
 	if status.Stage == "setup" {
 		return macMenuState{headline: "Set up Grove", icon: "grove-idle"}
 	}
@@ -30,6 +30,10 @@ func menuState(memory *tray.Memory, status desktop.Status) macMenuState {
 	*memory = next
 	headline, _, _ := strings.Cut(view.TooltipText, "\n")
 	state := macMenuState{key: status.ConnectionKey, headline: headline, icon: view.IconName}
+	if status.Service == "inactive" && status.Sync.Owner == "inactive" && status.CanUnload {
+		state.stop = true
+		state.finishStop = true
+	}
 	if status.Service != "active" || status.Sync.Owner != "active" {
 		return state
 	}
@@ -117,7 +121,11 @@ func (m *macMenu) display(state macMenuState) {
 	}
 	m.toggle.SetLabel(label).SetEnabled(state.toggle != "")
 	m.now.SetEnabled(state.sync)
-	m.stop.SetEnabled(state.stop)
+	stopLabel := "Stop background sync"
+	if state.finishStop {
+		stopLabel = "Finish stopping sync"
+	}
+	m.stop.SetLabel(stopLabel).SetEnabled(state.stop)
 }
 
 func (m *macMenu) run(ctx context.Context) {

@@ -12,6 +12,11 @@ renders. The disposable helper kept the same session through login changes
 and stopped cleanly from both launch paths. Seven Chromium checks passed
 including reduced motion. The local linker warned about deployment targets.
 
+Codex review of `7de98f1` on [PR #216](https://github.com/torfstack/grove/pull/216)
+found that the menu hid Stop after an interrupted shutdown. The menu now
+offers **Finish stopping sync** for a verified stopped job still loaded in
+launchd. The disposable test covers termination and unloading separately.
+
 **Open acceptance** — run the [two-login check](TESTBED.md#mac-companion-login-acceptance)
 in a disposable macOS user session. The development Mac had only the active
 user session available. No logout or live Google access was performed.

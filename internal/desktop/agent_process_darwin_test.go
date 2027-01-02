@@ -135,6 +135,8 @@ func testAgentSession(t *testing.T, ctx context.Context, s *Setup, m *launchMana
 	}
 	if restart {
 		testLoadedRestart(t, ctx, s, m, domain)
+	} else {
+		terminateLoadedJob(t, ctx, reopened, m, domain)
 	}
 	if err := s.StopForConnection(ctx, "stale"); err == nil {
 		t.Fatal("stale connection stopped the service")
@@ -148,13 +150,16 @@ func testAgentSession(t *testing.T, ctx context.Context, s *Setup, m *launchMana
 		t.Fatal(err)
 	}
 	stopped = true
+	if got := reopened.MenuStatus(ctx); got.CanUnload || got.Service != "inactive" {
+		t.Fatal("unloaded job offered stop")
+	}
 	record, err := daemon.LoadRecord(cfg.ProfileDir)
 	if err != nil || record == nil || record.Phase != "stopped" {
 		t.Fatalf("shutdown record: %v %v", record, err)
 	}
 }
 
-func testLoadedRestart(t *testing.T, ctx context.Context, s *Setup, m *launchManager, domain string) {
+func terminateLoadedJob(t *testing.T, ctx context.Context, s *Setup, m *launchManager, domain string) {
 	t.Helper()
 	target := domain + "/com.torfstack.groved." + m.instance
 	if err := exec.CommandContext(ctx, "/bin/launchctl", "kill", "SIGTERM", target).Run(); err != nil {
@@ -167,6 +172,14 @@ func testLoadedRestart(t *testing.T, ctx context.Context, s *Setup, m *launchMan
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	if got := s.MenuStatus(ctx); !got.CanUnload || got.Sync.Owner != "inactive" {
+		t.Fatal("missing recovery after termination")
+	}
+}
+
+func testLoadedRestart(t *testing.T, ctx context.Context, s *Setup, m *launchManager, domain string) {
+	t.Helper()
+	terminateLoadedJob(t, ctx, s, m, domain)
 	if err := s.Retry(ctx); err != nil {
 		t.Fatal(err)
 	}
