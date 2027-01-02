@@ -32,7 +32,7 @@ class Companion {
   home = $state.raw<ReturnType<typeof homeStatus>>();
   message = $state("");
   progress = $state("");
-  progressLocation = $state<"header" | "account" | "message">("header");
+  progressLocation = $state<"header" | "account" | "message" | symbol>("header");
   checkingAccount = $derived(this.progressLocation === "account" && !!this.progress);
   readonly savedDuration = 1600;
   savedTimer = $state<number>();

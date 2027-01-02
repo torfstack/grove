@@ -1,5 +1,14 @@
 # Project status
 
+## Shared folder progress
+
+[GROV-165](https://torfstack.atlassian.net/browse/GROV-165) and
+[issue #224](https://github.com/torfstack/grove/issues/224) show a spinner
+beside the selected folder while **Allow uploads** checks access. Home
+and Shared with me keep the sign-in announcement and leave other rows
+and the header clear. Seven Chromium cases and six WebKitGTK sizes passed with simulated approval
+and denial. No live Drive permissions changed.
+
 ## Account-specific Mac notifications
 
 [GROV-160](https://torfstack.atlassian.net/browse/GROV-160) and

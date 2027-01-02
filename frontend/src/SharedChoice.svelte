@@ -2,9 +2,13 @@
   import { call, displaySyncPath, type Shortcut, type View } from "./desktop";
   import { action } from "./navigation";
   import { settingsAccess } from "./preferences";
+  import Spinner from "./Spinner.svelte";
+  import { ui } from "./ui.svelte";
   import { status } from "./status";
 
   const { view, folder, allowReview = true }: { view: View; folder: Shortcut; allowReview?: boolean } = $props();
+  const uploadLocation = Symbol("shared-upload");
+  const checking = $derived(ui.progressLocation === uploadLocation && !!ui.progress);
   let review = $state("");
   const editable = $derived(settingsAccess(view).edit && !view.NeedsDownload);
 
@@ -19,7 +23,7 @@
       } finally {
         await status();
       }
-    });
+    }, mode === "shared-upload" ? uploadLocation : "header");
   }
 
   function label(folder: Shortcut) {
@@ -34,13 +38,13 @@
 </script>
 
 <div class="shared-item">
-  <div class="shared-summary">
+  <div class="shared-summary" aria-busy={checking}>
     <svg aria-hidden="true" viewBox="0 0 24 24">
       {#if folder.Single}<path d="M5 2h9l5 5v15H5zM14 2v6h5M8 13h8M8 17h6" />
       {:else}<path d="M3 19V5h7l3 3h8v11H3Z"/><circle cx="12" cy="12" r="1.5"/><path d="M9 17c0-3 6-3 6 0"/>{/if}
     </svg>
     <div>
-      <bdi>{displaySyncPath(folder.Path, folder.Direct)}</bdi>
+      <bdi>{displaySyncPath(folder.Path, folder.Direct)}<Spinner active={checking} /></bdi>
       <span class="muted">{label(folder)}</span>
     </div>
   </div>
