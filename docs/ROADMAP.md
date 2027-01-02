@@ -1,5 +1,13 @@
 # Roadmap
 
+## macOS Companion
+
+[GROV-152](https://torfstack.atlassian.net/browse/GROV-152) starts with
+[a simulated desktop window](DEVELOPMENT.md#macos-companion-preview).
+Verified launchd control (GROV-154) and sign-in (GROV-155) precede background
+sync (GROV-156). Daily use and acceptance on Apple Silicon come before
+distribution, updates and optional Finder integration.
+
 The first [Companion](decisions/0062-companion.md) phase delivers
 [the everyday window and settings](implementation-plans/000058-companion-plan.md).
 [Proposed later phases](spec/000058-companion-design.md#proposed-delivery-order-and-acceptance)

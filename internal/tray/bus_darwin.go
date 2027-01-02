@@ -108,21 +108,7 @@ func (b *nativeBus) Publish(view View) error {
 			if !row.Enabled {
 				item.Disable()
 			}
-			go func(item nativeMenuItem, action Action) {
-				for {
-					select {
-					case _, ok := <-item.Clicked():
-						if !ok {
-							return
-						}
-						enqueueAction(b.actions, &b.actionMu, action)
-					case <-itemCtx.Done():
-						return
-					case <-b.done:
-						return
-					}
-				}
-			}(item, row.Action)
+			go b.forwardClicks(itemCtx, item, row.Action)
 		}
 		b.rows = append([]Row(nil), view.Rows...)
 	}
@@ -133,4 +119,20 @@ func (b *nativeBus) Publish(view View) error {
 	b.menu.SetTemplateIcon(icon, icon)
 	b.menu.SetTooltip(view.TooltipTitle + ": " + view.TooltipText)
 	return nil
+}
+
+func (b *nativeBus) forwardClicks(itemCtx context.Context, item nativeMenuItem, action Action) {
+	for {
+		select {
+		case _, ok := <-item.Clicked():
+			if !ok {
+				return
+			}
+			enqueueAction(b.actions, &b.actionMu, action)
+		case <-itemCtx.Done():
+			return
+		case <-b.done:
+			return
+		}
+	}
 }

@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"embed"
 	"errors"
 	"flag"
 	"fmt"
@@ -24,12 +23,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/oauth2/google"
 )
-
-//go:embed assets/*
-var assets embed.FS
-
-//go:embed launcher.png
-var launcherIcon []byte
 
 type Desktop struct {
 	number     int

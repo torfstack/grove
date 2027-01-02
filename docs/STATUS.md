@@ -1,5 +1,17 @@
 # Project status
 
+## macOS Companion preview
+
+[GROV-153](https://torfstack.atlassian.net/browse/GROV-153) and
+[issue #206](https://github.com/torfstack/grove/issues/206) add an
+[isolated preview](DEVELOPMENT.md#macos-companion-preview) of the shared
+Svelte Companion. On Apple Silicon the native navigation check passed
+directly and through Launch Services. The preview exposes only simulated
+status, account and activity. No live Drive testing or login changes.
+Native checks also required a portable daemon progress fixture and a
+separate tray click handler. GROV-154 and GROV-155 cover real service
+management and sign-in.
+
 ## Linux Companion
 
 [GROV-151](https://torfstack.atlassian.net/browse/GROV-151) and

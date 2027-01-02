@@ -4,6 +4,28 @@ Start with [project status](STATUS.md), [product scope](PRODUCT.md),
 [architecture](ARCHITECTURE.md), and [roadmap](ROADMAP.md).
 The [Drive testbed](TESTBED.md) describes live testing.
 
+## macOS Companion preview
+
+In a graphical Apple Silicon session with Command Line Tools, cgo and
+the pinned Go toolchain, run these commands from the repository root.
+
+```sh
+mise run test-macos-preview
+open bin/preview/Grove.app
+```
+
+The test builds the bundle, checks the simulated bindings and opens a
+window that navigates Home → View all → Back → Settings → Back. It exits
+after the last check. For a build alone, use `mise run build-macos-preview`.
+You can also double-click `bin/preview/Grove.app` in Finder.
+
+The window title identifies the simulated account. Status, account and
+activity come from memory. Actions that require a service, including saving
+sync settings and opening folders, are unavailable and may show errors.
+The theme preference can persist locally. The preview has its own bundle
+identifier and contains no daemon or CLI. The regular Mac build still
+produces the menu-bar app at `bin/Grove.app`.
+
 ## Local checks
 
 Development tools are pinned in [mise.toml](../mise.toml). Install them with

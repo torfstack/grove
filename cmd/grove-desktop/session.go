@@ -45,10 +45,7 @@ func newDesktopSession(setup *desktop.Setup, visible bool) *desktopSession {
 
 func (s *desktopSession) attach(app *application.App) {
 	s.app = app
-	s.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: s.title, URL: "/", Width: 460, Height: 560, MinWidth: 420, MinHeight: 440,
-		Hidden: !s.visible,
-	})
+	s.window = app.Window.NewWithOptions(companionWindow(s.title, s.visible))
 	var ready sync.Once
 	s.window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		ready.Do(func() {
