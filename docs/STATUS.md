@@ -1,5 +1,20 @@
 # Project status
 
+## Local edits on macOS
+
+[GROV-159](https://torfstack.atlassian.net/browse/GROV-159) and
+[issue #219](https://github.com/torfstack/grove/issues/219) add opt-in
+[FSEvents watching](decisions/0072-macos-local-watching.md) to two-way
+Companion accounts. On Apple Silicon an external edit triggered an early
+scan without moving the 15-minute deadline. A helper staging write stayed
+quiet. Tests simulated burst and dropped events, sleep and startup failure.
+The verified stopped service allowed disabling watching before restart.
+No physical sleep cycle or live Google account was used. Seven browser
+checks passed. The tray requires cgo. Portable CLI and daemon builds
+passed without it. Native linker warnings remain.
+
+Next up is account-specific notification delivery (GROV-160).
+
 ## Two Mac accounts and safe removal
 
 [GROV-158](https://torfstack.atlassian.net/browse/GROV-158) and
@@ -13,7 +28,7 @@ service configuration and a new daemon owner, then completed on retry.
 Removal tests used fixture credentials. Live Google and Keychain removal
 remain untested. Native builds still emit linker warnings.
 
-Next up is local watching (GROV-159). The login checks below remain open.
+The login checks below remain open.
 
 ## macOS Companion menu and login startup
 

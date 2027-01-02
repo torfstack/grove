@@ -48,6 +48,13 @@ empty folder. Use the command from the matching window each time.
    To restart in the same login session use the command shown in
    Grove. To prevent startup at the next login, turn off the setting too.
 
+For a two-way account, enable **Watch for local file changes** under
+**Settings → Schedule and startup**. This defaults to off. Edit a file
+in a selected folder and check for a scan before the scheduled interval.
+Pausing releases the watch. Resume starts a new watch and scans the folder.
+If watching fails, choose **Turn off local file watching** on Home and
+restart the helper. The standalone Mac daemon still rejects `watch_local`.
+
 Under **Settings → Account**, review the account and destination before
 confirming disconnect or reset. Both stop that helper, disable its login
 startup and clear its saved sign-in. Disconnect retains the old reservation.

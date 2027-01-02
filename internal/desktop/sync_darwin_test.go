@@ -39,24 +39,9 @@ func (loadedFixture) Ensure(context.Context, string, string, daemon.Mode, bool) 
 func TestMacSyncControls(t *testing.T) {
 	for _, twoWay := range []bool{false, true} {
 		t.Run(fmt.Sprintf("two-way=%t", twoWay), func(t *testing.T) {
-			s, m, req := macFixture(t)
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
-			req.TwoWay = twoWay
-			if twoWay {
-				scope, _ := auth.Scope("read-write")
-				token := auth.Record{Version: 1, ClientID: "test", ClientSecretPath: filepath.Join(s.dir, "client"), Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "test", RefreshToken: "test"}}
-				if err := privatefs.WriteJSON(s.token(record{}), token); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := s.Start(ctx, req); !errors.Is(err, ErrManualLoad) {
-				t.Fatal(err)
-			}
-			s.manager = loadedFixture{m}
-			if err := s.Retry(ctx); err != nil {
-				t.Fatal(err)
-			}
+			s, m, req := preparedMacSync(t, ctx, twoWay)
 			view := s.Status(ctx)
 			if view.Stage != "ready" || view.TwoWay != twoWay || view.ConnectionKey == "" {
 				t.Fatal("missing prepared connection")
@@ -65,7 +50,10 @@ func TestMacSyncControls(t *testing.T) {
 			if err := s.ChangeForConnection(ctx, "stale", Change{Action: "pause"}); err == nil {
 				t.Fatal("accepted stale connection")
 			}
-			for _, action := range []string{"watch-on", "download", "two-way"} {
+			if !twoWay && s.ChangeForConnection(ctx, key, Change{Action: "watch-on"}) == nil {
+				t.Fatal("watch enabled for download-only")
+			}
+			for _, action := range []string{"download", "two-way"} {
 				if err := s.ChangeForConnection(ctx, key, Change{Action: action}); err == nil {
 					t.Fatalf("accepted %s", action)
 				}
@@ -150,4 +138,26 @@ func TestMacSyncControls(t *testing.T) {
 			}
 		})
 	}
+}
+
+func preparedMacSync(t *testing.T, ctx context.Context, twoWay bool) (*Setup, *launchManager, Request) {
+	t.Helper()
+	s, m, req := macFixture(t)
+
+	req.TwoWay = twoWay
+	if twoWay {
+		scope, _ := auth.Scope("read-write")
+		token := auth.Record{Version: 1, ClientID: "test", ClientSecretPath: filepath.Join(s.dir, "client"), Scopes: []string{scope}, Token: &oauth2.Token{AccessToken: "test", RefreshToken: "test"}}
+		if err := privatefs.WriteJSON(s.token(record{}), token); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Start(ctx, req); !errors.Is(err, ErrManualLoad) {
+		t.Fatal(err)
+	}
+	s.manager = loadedFixture{m}
+	if err := s.Retry(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return s, m, req
 }

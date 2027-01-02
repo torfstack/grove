@@ -226,12 +226,12 @@ func (s *Setup) NeedsManualLoad(ctx context.Context, view Status) bool {
 	return err == nil && !active
 }
 
-func (*launchManager) supportsChange(action, state string, _ daemon.Config) bool {
+func (*launchManager) supportsChange(action, state string, cfg daemon.Config) bool {
 	if state != "active" {
-		return state == "inactive" && action == "login-off"
+		return state == "inactive" && (action == "login-off" || action == "watch-off" && cfg.WatchLocal)
 	}
 	switch action {
-	case "watch-on", "watch-off", "download", "two-way":
+	case "download", "two-way":
 		return false
 	}
 	return true

@@ -122,6 +122,9 @@ func (fields configValues) config(path string) (Config, error) {
 	if err := fields.desktopOptions(&cfg); err != nil {
 		return Config{}, err
 	}
+	if cfg.WatchLocal && !localWatchSupported(cfg.Desktop) {
+		return Config{}, configError("watch_local is unavailable for this configuration")
+	}
 	return cfg, nil
 }
 
@@ -152,9 +155,6 @@ func (fields configValues) schedule(cfg *Config) error {
 			return configError("watch_local")
 		}
 		cfg.WatchLocal = string(raw) == "true"
-	}
-	if cfg.WatchLocal && !localWatchSupported() {
-		return configError("watch_local is unavailable on this platform")
 	}
 	cfg.RemotePollInterval, err = fields.duration("remote_poll_interval", 10*time.Second, 0)
 	return err
