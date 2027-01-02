@@ -4,6 +4,7 @@ from contextlib import ExitStack
 import os
 from pathlib import Path
 import plistlib
+import shlex
 import shutil
 import subprocess
 import sys
@@ -15,9 +16,9 @@ build = sys.argv[1] if len(sys.argv) > 1 else "setup"
 binary = f"bin/{build}/Grove.app/Contents/MacOS/grove-desktop"
 
 
-def check_window(home, finder=False):
+def check_window(home, finder=False, alerts=False):
     executable = binary
-    if finder:
+    if finder or alerts:
         bundle = home / "Grove.app"
         shutil.copytree("bin/companion/Grove.app", bundle)
         plist = bundle / "Contents/Info.plist"
@@ -26,6 +27,23 @@ def check_window(home, finder=False):
         plist.write_bytes(plistlib.dumps(info))
         executable = str(bundle / "Contents/MacOS/grove-desktop")
     env = dict(os.environ, HOME=str(home), GROVE_GOOGLE_CLIENT_FILE="")
+    if alerts:
+        helper = bundle / "Contents/Helpers/Grove Alerts.app/Contents/MacOS/grove-alerts"
+        helper_plist = helper.parents[1] / "Info.plist"
+        helper_info = plistlib.loads(helper_plist.read_bytes())
+        helper_info["CFBundleIdentifier"] = info["CFBundleIdentifier"] + ".alerts"
+        helper_plist.write_bytes(plistlib.dumps(helper_info))
+        subprocess.run(["go", "build", "-tags", "grove_alert_fixture", "-o", str(helper), "./cmd/grove-alerts"],
+                       check=True, timeout=90)
+        denied = subprocess.run([helper, "1.failure", "failure"], env=env, timeout=15)
+        if denied.returncode != 1:
+            raise SystemExit("Unexpected permission denial result")
+        # Give LaunchServices launches the same disposable home as the waiting windows.
+        wrapper = Path(executable)
+        executable = str(wrapper.with_name("smoke-desktop"))
+        wrapper.rename(executable)
+        wrapper.write_text(f'#!/bin/sh\nexport HOME={shlex.quote(str(home))}\nexec {shlex.quote(executable)} --smoke "$@"\n')
+        wrapper.chmod(0o700)
     accounts = [1, 2] if build == "companion" and not finder else [1]
     windows = []
     with ExitStack() as stack:
@@ -46,7 +64,14 @@ def check_window(home, finder=False):
             if build == "companion":
                 if app.poll() is not None:
                     raise SystemExit("Another account closed this window")
-                if finder:
+                if alerts:
+                    identifier = "2.conflicts" if args[-1] == "2" else "1.failure"
+                    # One click arrives while the helper handles another account's denied alert.
+                    pending = ["1.failure", "failure"] if args[-1] == "2" else []
+                    result = subprocess.run([helper, *pending], env=dict(env, GROVE_TEST_CLICK=identifier), timeout=15)
+                    if result.returncode != (1 if pending else 0):
+                        raise SystemExit("Notification click changed the delivery result")
+                elif finder:
                     subprocess.run(
                         ["/usr/bin/open", "--env", f"HOME={home}", "-a", str(bundle), "--args", "--smoke"],
                         env=env, check=True, timeout=15,
@@ -59,7 +84,8 @@ def check_window(home, finder=False):
                 source = "LaunchServices" if finder else "second launch"
                 if f"Reopened via {source}" not in output.read_text().splitlines():
                     raise SystemExit(f"Missing reopen via {source}")
-                print(f"Account {args[-1]} reopened via {source}")
+                route = "notification" if alerts else source
+                print(f"Account {args[-1]} reopened via {route}")
 
 
 with tempfile.TemporaryDirectory() as home:
@@ -67,4 +93,6 @@ with tempfile.TemporaryDirectory() as home:
 if build == "companion":
     with tempfile.TemporaryDirectory() as home:
         check_window(Path(home).resolve(), finder=True)
+    with tempfile.TemporaryDirectory() as home:
+        check_window(Path(home).resolve(), alerts=True)
 print("Grove setup ready")

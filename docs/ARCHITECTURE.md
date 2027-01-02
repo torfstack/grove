@@ -368,6 +368,11 @@ The platform manager verifies the service and removes its startup files.
 The common code locks the profile, records cleanup intent and retires only
 the reviewed binding on reset.
 
+The desktop daemon sends [notifications](decisions/0073-macos-notifications.md)
+through a bounded asynchronous worker. The bundled Grove Alerts app uses
+UserNotifications and routes recognized clicks through LaunchServices.
+The sync engine has no notification or window dependency.
+
 The [setup build](DEVELOPMENT.md#macos-companion-setup) exposes status,
 sign-in, folder browsing and destination review through Wails. The separate
 preview uses simulated data. Only the standalone tray links the systray
