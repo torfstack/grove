@@ -21,10 +21,17 @@ exposed a collision recovery bug. [Validation cleanup](decisions/0074-validation
 now visits the owned spelling before its failed alias, preserving identity
 checks. All six case and Unicode combinations passed on retry.
 
-Physical login, reboot and sleep, real banners, manual menu checks and
-live Google acceptance remain open. No live credentials were used.
-Finish the [interactive checks](TESTBED.md#remaining-interactive-checks)
-in a disposable session before treating the Mac build as ready for distribution.
+The [follow-up checks](TESTBED.md#interactive-and-live-results-on-2027-01-02)
+passed login, reboot, both menus and real banner routing in a disposable
+macOS 15.7.7 guest. The build aligns all three deployment targets with
+the plist and ad hoc signs Grove Alerts. Account numbers now precede the
+message so they survive truncation. Live Drive tests on the host passed,
+including watched uploads and recovery with and without a helper restart.
+One subsequent no-op timestamp check failed once. A repeat passed and
+both runs had identical file contents. Capture the affected path if it
+recurs. VM suspension passed. Physical sleep with a watched edit remains
+[open](TESTBED.md#remaining-interactive-checks). Codex reviewed `67613bd`
+on [PR #227](https://github.com/torfstack/grove/pull/227) with no findings.
 
 ## Account-specific Mac notifications
 
@@ -38,9 +45,7 @@ Offline tests covered fixed text, duplicate suppression, recurrence,
 clearing and a successful download from simulated Drive after denial.
 
 The [real banner check](TESTBED.md#mac-companion-notification-acceptance)
-remains for everyday Apple Silicon acceptance (GROV-161). Tests did not
-change notification permissions or access a live Google account.
-The GROV-157 login checks below remain open.
+passed in the disposable GROV-161 guest.
 
 ## Local edits on macOS
 
@@ -68,8 +73,6 @@ service configuration and a new daemon owner, then completed on retry.
 Removal tests used fixture credentials. Live Google and Keychain removal
 remain untested. Native builds still emit linker warnings.
 
-The login checks below remain open.
-
 ## macOS Companion menu and login startup
 
 [GROV-157](https://torfstack.atlassian.net/browse/GROV-157) and
@@ -87,9 +90,8 @@ found that the menu hid Stop after an interrupted shutdown. The menu now
 offers **Finish stopping sync** for a verified stopped job still loaded in
 launchd. The disposable test covers termination and unloading separately.
 
-**Open acceptance** — run the [two-login check](TESTBED.md#mac-companion-login-acceptance)
-in a disposable macOS user session. The development Mac had only the active
-user session available. No logout or live Google access was performed.
+The [two-login check](TESTBED.md#mac-companion-login-acceptance) passed
+with startup enabled and disabled in the disposable macOS guest.
 
 ## macOS Companion background sync
 

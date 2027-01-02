@@ -262,10 +262,16 @@ set -eu
 test "$(uname -s)" = Darwin
 out=bin/companion/Grove.app/Contents
 alerts="$out/Helpers/Grove Alerts.app/Contents"
+MACOSX_DEPLOYMENT_TARGET="$(plutil -extract LSMinimumSystemVersion raw contrib/macos/Setup-Info.plist)"
+export MACOSX_DEPLOYMENT_TARGET
+export CGO_CFLAGS="${CGO_CFLAGS:--O2 -g} -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
+export CGO_LDFLAGS="${CGO_LDFLAGS:--O2 -g} -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
 mkdir -p "$alerts/MacOS"
 go build -o "$alerts/MacOS/grove-alerts" ./cmd/grove-alerts
 cp contrib/macos/Alerts-Info.plist "$alerts/Info.plist"
 plutil -lint "$alerts/Info.plist"
+codesign --force --sign - "$out/Helpers/Grove Alerts.app"
+codesign --verify --strict "$out/Helpers/Grove Alerts.app"
 mkdir -p "$out/MacOS" "$out/Helpers" "$out/Resources"
 go build -tags grove_desktop,grove_sync -o "$out/MacOS/grove-desktop" ./cmd/grove-desktop
 go build -o "$out/Helpers/groved" ./cmd/groved

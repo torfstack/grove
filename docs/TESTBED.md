@@ -613,7 +613,36 @@ icon exports and copied apps, and unloaded the disposable agents. A post-run
 check found zero `com.torfstack.groved.fixture-` jobs. Build outputs remain
 under `bin/`. No live Drive data was created or removed.
 
+### Interactive and live results on 2027-01-02
+
+Follow-up to [issue #223](https://github.com/torfstack/grove/issues/223)
+from `b5d7b47` with the packaging and alert changes. The host ran macOS
+27.2.1 arm64. The disposable Apple Silicon guest ran macOS 15.7.7 (24G720)
+with host-only networking, simulated Drive profiles and no Google credentials.
+
+| Check | Result and scope |
+| --- | --- |
+| Login and reboot | With startup on, one paused helper held the lease before opening Grove. Reopening showed one menu and paused sync. Turning startup off kept the helper connected. After another logout and login there was no job or lease and Grove offered manual loading. Re-enabling and rebooting restored one paused helper. macOS showed a background item notice without requiring approval. |
+| Menus and suspension | Both numbered menus worked in light and dark mode. With the fixture daemon, pausing Account 1 left Account 2 running. The same two processes retained their distinct locks and pause states after VM suspension. Guest macOS rejected sleep. Physical sleep with a watched edit remains unverified. |
+| Notifications | The original helper targeted macOS 26.5 and LaunchServices refused it. Targeting 13.0 and ad hoc signing the nested bundle enabled the permission prompt. After allowing notifications, both account numbers were visible at the start of the titles. Actual clicks opened Account 2 for conflicts, then Account 1 for authorization. Runtime on macOS 13 itself was not tested. |
+| Live Drive on host | After renewing the dedicated grant, `mise run test-live` passed initial and incremental sync, trash, revision pinning, conflict handling and two-way recovery. Documents and performance tests were skipped. |
+| Bundled helper on host | A temporary adaptation of the periodic daemon test used the bundled helper, a private desktop registry and two-way watching. An unreachable proxy for that process alone produced a connection failure. After an offline edit, restarting without the proxy recovered the bytes on Drive. A subsequent watched edit was independently verified in 5.94 seconds. No-op reconciliation and shutdown passed. |
+| Same-session recovery | A loopback proxy scoped to the helper rejected connection requests, then allowed encrypted connections to Google after a local edit. The same daemon session recovered the edited bytes on Drive twice. The first run later reported an unexpected modification time during a no-op check. The path was not captured. The repeat passed, including no-op checks, and both local file sets and contents matched. |
+
+The offline acceptance suite passed again. The Companion test checks
+the minimum OS in all three executables and verifies the Alerts signature.
+Both alerts were cleared, startup disabled and both jobs unloaded. The
+guest had zero helpers or login entries before removal. The VM, image cache,
+temporary tools and successful local runs were removed. All recorded
+remote objects were trashed. The expired grant left one pending create
+without an ID. A complete query for its fixture found no objects. The
+private recovery record was retained.
+
 ### Remaining interactive checks
+
+Physical sleep with a watched edit still needs a disposable Mac. The full
+sequence below repeats the completed login, menu and notification checks
+and uses an interface disconnect in place of the process-only outage.
 
 Use a disposable Mac user session and the [desktop guide](DESKTOP.md#macos-companion-on-apple-silicon).
 For any live sync step, explicitly opt in using the
@@ -671,7 +700,7 @@ and verify focus moves to account 1. Clear the test alerts afterward.
 ## Mac Companion login acceptance
 
 The disposable launchd test loads both copies of the helper job in one
-session. For the remaining GROV-157 check, use a disposable macOS user in
+session. To repeat GROV-157, use a disposable macOS user in
 a graphical session, a fixture-owned profile and a stable app path.
 Use the [Companion setup instructions](DEVELOPMENT.md#macos-companion-sync)
 with the dedicated test account only when live testing is enabled.

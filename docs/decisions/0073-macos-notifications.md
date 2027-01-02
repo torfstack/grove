@@ -15,6 +15,12 @@ The helper constructs all visible text. Each account owns a failure slot
 and a conflict slot. The first healthy snapshot clears stale alerts from
 a previous daemon session. Clearing never requests permission.
 
+For development builds, ad hoc sign the nested Alerts bundle after
+installing its plist. The executable alone did not establish the bundle
+identity needed for the permission prompt on macOS 15.7.7. Keep the
+account number first because Notification Center truncates long titles.
+Distribution signing remains separate.
+
 Install the native delegate before the application finishes launching.
 Accept a default click only for a recognized identifier. Ask LaunchServices
 to start the enclosing Companion with the corresponding account number.

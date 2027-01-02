@@ -8,11 +8,12 @@
 [sign-in and folder review](DEVELOPMENT.md#macos-companion-setup) (GROV-155) support
 [background sync and controls](DEVELOPMENT.md#macos-companion-sync)
 (GROV-156). The [menu bar, window and login preferences](decisions/0070-macos-companion-menu.md)
-(GROV-157) await a real login check. [Two accounts and safe removal](decisions/0071-macos-account-removal.md)
+(GROV-157) passed both login cycles. [Two accounts and safe removal](decisions/0071-macos-account-removal.md)
 are implemented in GROV-158. [Local watching](decisions/0072-macos-local-watching.md)
 is available in GROV-159. [Account-specific notifications](decisions/0073-macos-notifications.md)
 are implemented in GROV-160. The [offline Apple Silicon checks](TESTBED.md#apple-silicon-companion-acceptance)
-passed. Interactive acceptance remains open in GROV-161 before distribution,
+passed. [Physical sleep verification](TESTBED.md#remaining-interactive-checks)
+remains open in GROV-161 before distribution,
 updates and optional Finder integration.
 
 The first [Companion](decisions/0062-companion.md) phase delivers
