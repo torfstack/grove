@@ -1,5 +1,21 @@
 # Project status
 
+## Apple Silicon acceptance
+
+[GROV-161](https://torfstack.atlassian.net/browse/GROV-161) and
+[issue #223](https://github.com/torfstack/grove/issues/223) add a
+[Mac desktop guide](DESKTOP.md#macos-companion-on-apple-silicon) and
+[reproducible checks and results](TESTBED.md#apple-silicon-companion-acceptance).
+`mise run test-macos-acceptance` passed on macOS 27.2.1 arm64. The run
+exposed a collision recovery bug. [Validation cleanup](decisions/0074-validation-probe-aliases.md)
+now visits the owned spelling before its failed alias, preserving identity
+checks. All six case and Unicode combinations passed on retry.
+
+Physical login, reboot and sleep, real banners, manual menu checks and
+live Google acceptance remain open. No live credentials were used.
+Finish the [interactive checks](TESTBED.md#remaining-interactive-checks)
+in a disposable session before treating the Mac build as ready for distribution.
+
 ## Account-specific Mac notifications
 
 [GROV-160](https://torfstack.atlassian.net/browse/GROV-160) and

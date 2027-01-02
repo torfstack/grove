@@ -1,9 +1,26 @@
 package syncengine
 
 import (
+	"cmp"
 	"errors"
 	"os"
+	"strings"
 )
+
+// Remove children first. At equal depth follow probeNames creation order
+// so the verified name is removed before an alias that failed to link.
+func probeCleanupOrder(a, b Entry) int {
+	if depth := cmp.Compare(strings.Count(b.Path, "/"), strings.Count(a.Path, "/")); depth != 0 {
+		return depth
+	}
+	if entryKind(a) != entryKind(b) {
+		if entryKind(a) == "folder" {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(a.Path, b.Path)
+}
 
 func createProbe(root *os.Root, state *State, path, kind string, save func() error) error {
 	var err error
