@@ -1205,6 +1205,18 @@ export async function checkDesktop() {
   const review = el("review-details").textContent;
   check(!el("review").hidden && review.includes("Projects") && !review.includes("Subfolder") &&
     review.includes("/fixture/Drive"), "Review the selected parent and destination");
+  check(!el("confirm").hidden, "Missing full setup confirmation");
+  await click("back");
+  view.ReviewOnly = true;
+  view.TwoWay = true;
+  await home();
+  check(!el("login").getClientRects().length, "Review offered login startup");
+  await click("start");
+  const summary = el("review-details").textContent;
+  check(el("confirm").hidden && summary.includes("Two-way") && summary.includes("Projects") &&
+    !summary.includes("Start at login"), "Review-only setup offered sync or lost direction");
+  await click("back");
+  check(!el("setup").hidden, "Cannot return from review");
 }
 
 async function checkReset() {

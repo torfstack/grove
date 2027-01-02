@@ -233,3 +233,24 @@ run = [
 [tasks.test-macos-agent]
 description = "Exercise a paused disposable desktop daemon under launchd"
 run = "GROVE_TEST_MAC_AGENT=1 go test -count=1 -run '^TestMacDesktopProcess$' ./internal/desktop"
+
+[tasks.build-macos-setup]
+description = "Build the Mac Companion for Google sign-in and folder review"
+run = '''
+set -eu
+test "$(uname -s)" = Darwin
+out=bin/setup/Grove.app/Contents
+mkdir -p "$out/MacOS" "$out/Helpers" "$out/Resources"
+go build -tags grove_desktop -o "$out/MacOS/grove-desktop" ./cmd/grove-desktop
+go build -o "$out/Helpers/groved" ./cmd/groved
+cp contrib/macos/Setup-Info.plist "$out/Info.plist"
+plutil -lint "$out/Info.plist"
+'''
+
+[tasks.test-macos-setup]
+description = "Check Mac sign-in bindings and launch the setup screen with a disposable home"
+depends = ["build-macos-setup"]
+run = [
+  "go test -tags grove_desktop ./cmd/grove-desktop ./internal/desktop",
+  "python3 tests/desktop/mac_setup.py",
+]

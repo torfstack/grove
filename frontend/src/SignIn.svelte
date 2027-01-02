@@ -9,6 +9,9 @@
     <div class="eyebrow">Welcome to Grove</div>
     <h1 tabindex="-1" id="connect-title">Connect Google Drive</h1>
     <p id="connect-help"></p>
+    {#if ui.view?.ReviewOnly}
+      <p class="muted">This build saves your sign-in in Keychain and lets you review folders. Sync is unavailable.</p>
+    {/if}
   </div>
   <fieldset class="card">
     <legend>Sync direction</legend>

@@ -8,42 +8,25 @@ import (
 	"slices"
 	"sync"
 
-	"fyne.io/systray"
 	"github.com/torfstack/grove/internal/privatefs"
 )
 
-type nativeMenu interface {
+type NativeMenu interface {
 	ResetMenu()
-	AddMenuItem(string, string) nativeMenuItem
+	AddMenuItem(string, string) NativeMenuItem
 	AddSeparator()
 	SetTemplateIcon([]byte, []byte)
 	SetTooltip(string)
 	Quit()
 }
 
-type nativeMenuItem interface {
+type NativeMenuItem interface {
 	Disable()
 	Clicked() <-chan struct{}
 }
 
-type systrayMenu struct{}
-
-func (systrayMenu) ResetMenu() { systray.ResetMenu() }
-func (systrayMenu) AddMenuItem(label, tip string) nativeMenuItem {
-	return systrayMenuItem{systray.AddMenuItem(label, tip)}
-}
-func (systrayMenu) AddSeparator()               { systray.AddSeparator() }
-func (systrayMenu) SetTemplateIcon(b, _ []byte) { systray.SetTemplateIcon(b, b) }
-func (systrayMenu) SetTooltip(v string)         { systray.SetTooltip(v) }
-func (systrayMenu) Quit()                       { systray.Quit() }
-
-type systrayMenuItem struct{ item *systray.MenuItem }
-
-func (i systrayMenuItem) Disable()                 { i.item.Disable() }
-func (i systrayMenuItem) Clicked() <-chan struct{} { return i.item.ClickedCh }
-
 type nativeBus struct {
-	menu       nativeMenu
+	menu       NativeMenu
 	actions    chan Action
 	done       chan struct{}
 	cancel     context.CancelFunc
@@ -55,13 +38,17 @@ type nativeBus struct {
 	rows       []Row
 }
 
-func OpenBus(ctx context.Context, opts Options) (TrayBus, error) {
+func defaultBus(context.Context, Options) (TrayBus, error) {
+	return nil, errors.New("native menu required")
+}
+
+func OpenNativeBus(ctx context.Context, opts Options, menu NativeMenu) (TrayBus, error) {
 	lock, err := acquireTrayLease(opts.ProfileDir)
 	if err != nil {
 		return nil, errors.New("tray already running or identity lock unavailable")
 	}
 	life, cancel := context.WithCancel(ctx)
-	b := &nativeBus{menu: systrayMenu{}, actions: make(chan Action, 8), done: make(chan struct{}), cancel: cancel, lock: lock}
+	b := &nativeBus{menu: menu, actions: make(chan Action, 8), done: make(chan struct{}), cancel: cancel, lock: lock}
 	go func() { <-life.Done(); close(b.done) }()
 	return b, nil
 }
@@ -121,7 +108,7 @@ func (b *nativeBus) Publish(view View) error {
 	return nil
 }
 
-func (b *nativeBus) forwardClicks(itemCtx context.Context, item nativeMenuItem, action Action) {
+func (b *nativeBus) forwardClicks(itemCtx context.Context, item NativeMenuItem, action Action) {
 	for {
 		select {
 		case _, ok := <-item.Clicked():

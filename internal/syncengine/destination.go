@@ -151,26 +151,14 @@ func (lease *destinationLease) register(dir, profile, destination string, commit
 		return err
 	}
 	defer func() { _ = guard.Close() }()
-	r := registryRecord{Version: 1}
 	path := filepath.Join(dir, "registry.json")
-	if _, err = os.Lstat(path); err == nil {
-		if err = privatefs.ReadJSON(path, &r); err != nil {
-			return err
-		}
-		if r.Version != 1 {
-			return errors.New("unsupported destination registry")
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return errors.New("cannot inspect destination registry")
+	r, err := readDestinationRegistry(path)
+	if err != nil {
+		return err
 	}
-	found := false
-	for _, entry := range r.Entries {
-		if physicalWithin(entry.Destination, destination) || physicalWithin(destination, entry.Destination) {
-			if entry.Profile != profile || entry.Destination != destination {
-				return errors.New("destination overlaps another registered profile")
-			}
-			found = true
-		}
+	found, err := r.check(profile, destination)
+	if err != nil {
+		return err
 	}
 	if commitProfile != nil {
 		if err := commitProfile(lease); err != nil {
@@ -185,6 +173,62 @@ func (lease *destinationLease) register(dir, profile, destination string, commit
 	}
 	return nil
 
+}
+
+func readDestinationRegistry(path string) (registryRecord, error) {
+	r := registryRecord{Version: 1}
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return r, nil
+	} else if err != nil {
+		return r, errors.New("cannot inspect destination registry")
+	}
+	if err := privatefs.ReadJSON(path, &r); err != nil {
+		return r, err
+	}
+	if r.Version != 1 {
+		return r, errors.New("unsupported destination registry")
+	}
+	return r, nil
+}
+
+func (r registryRecord) check(profile, destination string) (bool, error) {
+	found := false
+	for _, entry := range r.Entries {
+		if physicalWithin(entry.Destination, destination) || physicalWithin(destination, entry.Destination) {
+			if profile == "" || entry.Profile != profile || entry.Destination != destination {
+				return false, errors.New("destination overlaps another registered profile")
+			}
+			found = true
+		}
+	}
+	return found, nil
+}
+
+// Review is read-only. Preparation still takes leases and checks the registry again.
+func (s Service) ReviewDestination(destination string) error {
+	if err := checkInitialDestination(destination); err != nil {
+		return err
+	}
+	cli, err := registryPath()
+	if err != nil {
+		return err
+	}
+	for _, dir := range []string{s.RegistryDir, cli} {
+		if dir == "" {
+			continue
+		}
+		if physicalWithin(dir, destination) || physicalWithin(destination, dir) {
+			return errors.New("destination overlaps Grove registry")
+		}
+		r, err := readDestinationRegistry(filepath.Join(dir, "registry.json"))
+		if err != nil {
+			return err
+		}
+		if _, err := r.check("", destination); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func nonce() string {

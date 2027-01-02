@@ -4,6 +4,34 @@ Start with [project status](STATUS.md), [product scope](PRODUCT.md),
 [architecture](ARCHITECTURE.md), and [roadmap](ROADMAP.md).
 The [Drive testbed](TESTBED.md) describes live testing.
 
+## macOS Companion setup
+
+With Command Line Tools, cgo and the pinned Go toolchain, run the following
+in a graphical Mac session.
+
+```sh
+mise run test-macos-setup
+open bin/setup/Grove.app
+```
+
+The test opens the welcome screen using a disposable home and exits before
+sign-in. For a build alone, use `mise run build-macos-setup`.
+
+**The setup app uses a real Google account.** Choose a Google Desktop app
+client JSON and leave it at a stable path outside the repository and sync
+folder. A developer can set `GROVE_GOOGLE_CLIENT_FILE` to an absolute path
+when launching the executable directly. It takes precedence over an optional
+publisher client in `Contents/Resources/google-client.json`. The build
+does not copy credentials into the bundle.
+
+Choose download only or two-way before authorizing in your browser. Grove
+stores the grant in Keychain. Reopening the window with a saved grant can
+read the Drive folder list. Choose a Drive root, optional subfolders and an
+empty writable local folder. **Review setup** shows the proposed selection.
+Closing the app discards folder choices and keeps the sign-in. This build
+cannot start sync or install a login item. Use the separate preview below
+for simulated data.
+
 ## macOS Companion preview
 
 In a graphical Apple Silicon session with Command Line Tools, cgo and

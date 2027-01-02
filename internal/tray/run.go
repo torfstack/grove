@@ -52,7 +52,7 @@ func Run(ctx context.Context, opts Options, deps Dependencies) (err error) {
 		deps.Clock = trayClock{}
 	}
 	if deps.OpenBus == nil {
-		deps.OpenBus = func(ctx context.Context, o Options) (TrayBus, error) { return OpenBus(ctx, o) }
+		deps.OpenBus = defaultBus
 	}
 	if deps.OpenService == nil {
 		deps.OpenService = func(ctx context.Context, o Options) (Controller, error) {

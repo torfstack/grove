@@ -346,6 +346,15 @@ acceptance is recorded in TESTBED; independent-host compatibility remains unveri
 
 ## macOS desktop integration
 
+The [setup build](DEVELOPMENT.md#macos-companion-setup) exposes status,
+sign-in, folder browsing and destination review through Wails. The separate
+preview uses simulated data. Only the standalone tray links the systray
+library, since both it and Wails define an Objective-C MenuItem class.
+The desktop can reuse [launchd verification](decisions/0069-macos-desktop-agent.md)
+without linking the tray UI. Destination review checks the Mac desktop and
+CLI registries without taking a reservation. Sync preparation must acquire
+the actual leases and check the destination again.
+
 The shared tray presentation and coordinator have Darwin-specific AppKit and launchd adapters in PR #25. The daemon and companion use separate processes and optional LaunchAgents. The controller validates the selected job, private plist and profile lease before exposing controls. [Native macOS checks](TESTBED.md#manual-macos-checks) run locally. Interactive desktop acceptance remains pending.
 
 ## Desktop transfer status

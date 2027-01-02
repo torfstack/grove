@@ -20,7 +20,7 @@ func main() {
 	systray.Run(func() {
 		go func() {
 			cmd := newCommand(func(runCtx context.Context, opts tray.Options) error {
-				return tray.Run(runCtx, opts, tray.Dependencies{})
+				return tray.Run(runCtx, opts, tray.Dependencies{OpenBus: openMenu})
 			})
 			errCh <- cmd.ExecuteContext(ctx)
 			stop()

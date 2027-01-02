@@ -100,6 +100,7 @@ func TestNativeSession(t *testing.T) {
 			}
 		})
 	}
+	checkNativeReauthorization(t, path)
 	session, err := OpenSession(ctx, path, "read-only")
 	if err != nil {
 		t.Fatal(err)
@@ -180,5 +181,33 @@ func TestUncertainFirstWrite(t *testing.T) {
 	v.afterWrite = nil
 	if err = saveNative(t.Context(), v, path, r); err != nil || len(v.items) != 1 {
 		t.Fatal("retry lost the original identity")
+	}
+}
+
+func checkNativeReauthorization(t *testing.T, path string) {
+	t.Helper()
+	prior, err := LoadRecord(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, failure := range []string{"cancel", "denied"} {
+		ctx, cancel := context.WithCancel(t.Context())
+		f := newFlowFixture(t, goodToken, false)
+		f.flow.OpenBrowser = f.open(t, func() {
+			if failure == "cancel" {
+				cancel()
+				return
+			}
+			f.callback(t, url.Values{"state": {f.request.Get("state")}, "error": {"access_denied"}}, "/callback", "GET")
+		})
+		_, err := (Service{Flow: f.flow}).Authenticate(ctx, Options{ClientSecret: writeClient(t), Access: "read-write", Native: true, TokenFile: path})
+		cancel()
+		if err == nil || f.request == nil {
+			t.Fatalf("%s did not interrupt reauthorization", failure)
+		}
+		got, err := LoadRecord(path)
+		if err != nil || got.Token.AccessToken != prior.Token.AccessToken || got.Token.RefreshToken != prior.Token.RefreshToken || got.ClientID != prior.ClientID || got.native != prior.native {
+			t.Fatalf("%s changed the previous credential", failure)
+		}
 	}
 }

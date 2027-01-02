@@ -271,3 +271,7 @@ func (b *Bus) exportIntrospection() error {
 	}
 	return nil
 }
+
+func defaultBus(ctx context.Context, opts Options) (TrayBus, error) {
+	return OpenBus(ctx, opts)
+}

@@ -34,12 +34,15 @@
   <div class="card">
     <div class="row"><strong>Local destination</strong><button id="destination">Choose folder</button></div>
     <p id="destination-path" class="muted">Choose an empty folder.</p>
-    <label><input id="login" type="checkbox" checked> Start sync at login</label>
+    <label hidden={ui.view?.ReviewOnly}><input id="login" type="checkbox" checked> Start sync at login</label>
   </div>
   <button id="start" class="primary" disabled>Review setup</button>
 </section>
 <section id="review" hidden={ui.page !== "review"}>
   <h1 tabindex="-1">Review setup</h1>
   <Details id="review-details" />
-  <div class="row"><button id="back">Back</button><button id="confirm" class="primary">Start sync</button></div>
+  {#if ui.view?.ReviewOnly}
+    <p>This build stops at review. Your sign-in is saved in Keychain. Folder choices last until you close the window.</p>
+  {/if}
+  <div class="row"><button id="back">Back</button><button id="confirm" hidden={ui.view?.ReviewOnly} class="primary">Start sync</button></div>
 </section>
