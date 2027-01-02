@@ -40,5 +40,5 @@ descriptor for the same inode releases a process's POSIX locks.
 In native tests immediate bootout left a paused record behind. Send
 SIGTERM through launchctl to the verified service target, wait for the
 verified stopped job and released lease, then boot out that target.
-Confirm unloading before reporting success. On timeout inspect the job
-again. Do not force-kill or automatically reload it.
+Confirm unloading before reporting success. If interrupted after termination,
+retry Stop to verify and unload the stopped job without another signal. Do not force-kill or automatically reload it.

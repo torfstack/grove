@@ -49,7 +49,9 @@ func OpenDesktopAgent(opts Options, runtimePath, loginPath, binary, config strin
 		}
 		return check()
 	}
-	return &desktopAgent{launchdService: s}, nil
+	return &desktopAgent{launchdService: s, terminate: func(ctx context.Context, target string) error {
+		return runLaunchctl(ctx, "kill", "SIGTERM", target)
+	}}, nil
 }
 
 func (s *launchdService) Unloaded(ctx context.Context) (bool, error) {
@@ -63,7 +65,10 @@ func (s *launchdService) Unloaded(ctx context.Context) (bool, error) {
 	return false, errors.New("cannot inspect desktop launch agent")
 }
 
-type desktopAgent struct{ *launchdService }
+type desktopAgent struct {
+	*launchdService
+	terminate func(context.Context, string) error
+}
 
 // Bootout alone can remove the job before groved records graceful shutdown.
 func (a *desktopAgent) Request(ctx context.Context, action Action, current Sample) error {
@@ -71,10 +76,16 @@ func (a *desktopAgent) Request(ctx context.Context, action Action, current Sampl
 		return a.launchdService.Request(ctx, action, current)
 	}
 	state, err := a.Observe(ctx)
-	if err != nil || !state.CanStop {
+	if err != nil {
+		return err
+	}
+	if state.CanStart {
+		return a.runner.Bootout(ctx, a.target)
+	}
+	if !state.CanStop {
 		return errors.New("cannot stop unverified desktop service")
 	}
-	if err := runLaunchctl(ctx, "kill", "SIGTERM", a.target); err != nil {
+	if err := a.terminate(ctx, a.target); err != nil {
 		return err
 	}
 	ticker := time.NewTicker(100 * time.Millisecond)

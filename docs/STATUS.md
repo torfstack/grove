@@ -7,6 +7,9 @@
 [launchd manager](decisions/0069-macos-desktop-agent.md) for prepared
 Mac accounts. The disposable native check ran a paused groved, restarted
 the loaded job, verified graceful stop and repeated manual loading.
+Codex review of a53eca8 on [PR #210](https://github.com/torfstack/grove/pull/210)
+found that cancellation after termination could leave a stopped job loaded.
+Retrying Stop now verifies the stopped job and resumes unloading it.
 No live Drive, actual login or real account was involved. GROV-155 covers
 sign-in and GROV-156 connects the window to background sync.
 
