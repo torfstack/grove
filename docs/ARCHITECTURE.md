@@ -56,7 +56,7 @@ The [transfer boundaries](decisions/0055-transfer-boundaries.md) separate confli
 - `grove`: one-shot commands, including interactive authentication.
 - `groved`: foreground periodic sync of one existing Linux or macOS profile, sequential
   attempts, cancellation, and graceful shutdown. A distributed systemd user
-  template supplies optional Linux background lifecycle; Linux-only opt-in local watching
+  template supplies optional Linux background lifecycle. Opt-in local watching
   requests debounced sequential attempts while retaining periodic scans.
 - `grove-tray`: Linux graphical-session companion; offline profile observations,
   StatusNotifierItem/D-BusMenu, and optional validated user-service controls.
@@ -268,7 +268,13 @@ and independently locks the profile for its summary. Neither history nor a PID
 is liveness evidence or authority to mutate data. See
 [spec 000009](spec/000009-linux-daemon-design.md).
 
-## Linux local watching
+## Local watching
+
+The [Mac Companion adapter](decisions/0072-macos-local-watching.md) uses
+FSEvents in the daemon for two-way accounts. A serial queue delivers hints
+to the same mailbox as Linux. Dropped events and wake from sleep request
+full scans. The helper ignores its own filesystem events. A root change
+stops the watcher. Shutdown drains callbacks before releasing the handle.
 
 [Spec 000011](spec/000011-local-watching-design.md) adds a Linux inotify adapter
 behind `Watcher`, using pinned x/sys and `/proc/self/fd` to register anchored

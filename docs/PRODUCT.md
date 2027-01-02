@@ -177,7 +177,9 @@ own window, menu and helper. Disconnect keeps local files and reserves
 the old folder. Reset clears the current connection’s settings and history
 and releases its reservation. Both leave local and Drive files in place.
 
-The foreground macOS daemon is merged. An optional per-profile LaunchAgent and independent menu-bar companion are implemented in PR #25 under [spec 000015](spec/000015-macos-desktop-design.md). [Native macOS checks](TESTBED.md#manual-macos-checks) run locally. User desktop acceptance remains pending. Local watching remains Linux-only.
+The foreground macOS daemon is merged. An optional per-profile LaunchAgent and independent menu-bar companion are implemented in PR #25 under [spec 000015](spec/000015-macos-desktop-design.md). [Native macOS checks](TESTBED.md#manual-macos-checks) run locally. User desktop acceptance remains pending. Two-way Companion accounts can enable
+[local watching](decisions/0072-macos-local-watching.md) to sync after edits.
+Scheduled scans remain enabled to catch missed changes.
 
 ## Linux desktop sync
 

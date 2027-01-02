@@ -12,7 +12,7 @@ import (
 )
 
 func (cfg Config) SaveDesktop() error {
-	if !cfg.Limits.Valid() || !cfg.Desktop || cfg.RegistryDir == "" || cfg.Interval < time.Second || (cfg.WatchLocal && (!localWatchSupported() || cfg.Mode != ModeTwoWay)) || cfg.RemotePollInterval != 0 || (cfg.Mode != ModeTwoWay && cfg.Mode != ModeDownload) {
+	if !cfg.Limits.Valid() || !cfg.Desktop || cfg.RegistryDir == "" || cfg.Interval < time.Second || (cfg.WatchLocal && (!localWatchSupported(cfg.Desktop) || cfg.Mode != ModeTwoWay)) || cfg.RemotePollInterval != 0 || (cfg.Mode != ModeTwoWay && cfg.Mode != ModeDownload) {
 		return configError("desktop")
 	}
 	return privatefs.WriteExistingJSON(cfg.ConfigPath, map[string]any{
