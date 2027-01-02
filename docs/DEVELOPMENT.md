@@ -16,16 +16,18 @@ mise run test-macos-agent
 
 The first task builds the app, exercises the shared controls against simulated
 Drive and checks window close, repeat launch, LaunchServices reopen and quit
-with disposable homes. The second runs
-a disposable, paused helper under launchd and verifies reconnection, restart
-and shutdown. Neither check requires Google credentials.
+with disposable homes and two numbered windows. The second checks restart,
+shutdown and account isolation with disposable paused launchd helpers. Neither check requires Google credentials.
 
 **Opening the built app normally uses your real account.** Keep the app
 at a stable path because launchd records the bundled helper location.
 Run `open bin/companion/Grove.app` and follow the [client and folder
 instructions](#macos-companion-setup). This app shares the setup build’s
-saved sign-in. Choose the sync direction carefully. This build supports one
-account and cannot change direction or remove the account from the UI.
+saved sign-in. Choose the sync direction carefully. To open a second
+window choose **Open account 2** in the menu bar or run
+`bin/companion/Grove.app/Contents/MacOS/grove-desktop --account 2`.
+Normal launch opens account 1. Repeat setup for each account with a separate
+empty folder. Use the command from the matching window each time.
 
 1. Review the folders and choose **Start sync**. Two-way setup downloads
    the selection before enabling uploads. Keep the window open through
@@ -45,6 +47,14 @@ account and cannot change direction or remove the account from the UI.
    job. If interrupted after termination, choose **Finish stopping sync**.
    To restart in the same login session use the command shown in
    Grove. To prevent startup at the next login, turn off the setting too.
+
+Under **Settings → Account**, review the account and destination before
+confirming disconnect or reset. Both stop that helper, disable its login
+startup and clear its saved sign-in. Disconnect retains the old reservation.
+Sign in again with a new empty folder. Reset also clears this connection’s
+history and settings, releases its folder and restores the app’s System theme.
+Neither operation deletes synced files. If interrupted, finish the pending
+action in that window before setting up another connection there.
 
 For a build without tests, run `mise run build-macos-companion`. For an
 isolated demo use the [simulated preview](#macos-companion-preview).

@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -96,14 +97,20 @@ func (m *macMenu) install() {
 	app := m.d.app
 	menu := app.Menu.New()
 	m.headline = menu.Add("Grove").SetEnabled(false)
-	menu.Add("Open Grove").OnClick(func(*application.Context) { m.open() })
+	menu.Add("Open account " + strconv.Itoa(m.d.number)).OnClick(func(*application.Context) { m.open() })
 	menu.AddSeparator()
+	menu.Add("Open account " + strconv.Itoa(3-m.d.number)).OnClick(func(*application.Context) {
+		if err := m.d.OpenOtherAccount(app.Context()); err != nil {
+			app.Dialog.Error().SetTitle("Grove").SetMessage("Cannot open the other account.").Show()
+		}
+	})
 	m.now = menu.Add("Sync now").SetEnabled(false).OnClick(m.command("sync"))
 	m.toggle = menu.Add("Pause sync").SetEnabled(false).OnClick(m.command("toggle"))
 	m.stop = menu.Add("Stop background sync").SetEnabled(false).OnClick(m.command("stop"))
 	menu.AddSeparator()
 	menu.Add("Quit Grove (keep syncing)").OnClick(func(*application.Context) { app.Quit() })
 	m.item = app.SystemTray.New().SetTemplateIcon(tray.TemplateIcon("grove-idle")).SetMenu(menu)
+	m.item.SetLabel(strconv.Itoa(m.d.number))
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go m.run(app.Context()) })
 }
 
@@ -113,7 +120,7 @@ func (m *macMenu) display(state macMenuState) {
 		return
 	}
 	m.item.SetTemplateIcon(tray.TemplateIcon(state.icon))
-	m.item.SetTooltip("Grove · " + state.headline)
+	m.item.SetTooltip("Grove · Account " + strconv.Itoa(m.d.number) + " · " + state.headline)
 	m.headline.SetLabel(state.headline)
 	label := "Pause sync"
 	if state.toggle == "resume" {

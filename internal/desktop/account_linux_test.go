@@ -20,15 +20,6 @@ import (
 	"golang.org/x/oauth2"
 )
 
-type accountTransport struct{ email string }
-
-func (a *accountTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.Method != "GET" || req.URL.Path != "/drive/v3/about" || req.URL.Query().Get("fields") != "user(emailAddress)" {
-		return nil, errors.New("unexpected request")
-	}
-	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(fmt.Sprintf(`{"user":{"emailAddress":%q}}`, a.email)))}, nil
-}
-
 type accountFixture struct {
 	*Setup
 	managerFixture            *Systemd

@@ -1168,6 +1168,11 @@ export async function checkDesktop() {
   await home();
   check(el("manual-load").textContent.includes("launchctl bootstrap") && el("retry").hidden, "Mac manual launch instructions");
   check(document.documentElement.scrollWidth <= innerWidth, "Launch command overflow");
+  const previousAccount = view.AccountNumber;
+  view.AccountNumber = 2;
+  await home();
+  check(el("manual-load").textContent.includes("com.torfstack.groved.desktop2.plist") &&
+    el("account-label").textContent === "Account 2" && !el("account-label").hidden, "Mac second account identity");
   view.ManualLoad = false;
   view.Service = "active";
   await home();
@@ -1183,6 +1188,15 @@ export async function checkDesktop() {
   await click("login-toggle");
   check(!view.AtLogin && change.Action === "login-off" && el("login-toggle").disabled, "Mac login preference after stop");
   view.Service = "active";
+  await home();
+  await openSettings("account-open");
+  check(el("disconnect").getClientRects().length && el("reset-open").getClientRects().length &&
+    el("other-account").textContent.includes("account 1"), "Mac account actions");
+  await click("disconnect");
+  await click("account-cancel");
+  await click("reset-open");
+  await click("reset-cancel");
+  view.AccountNumber = previousAccount;
   view.MacSync = false;
   await home();
   await checkReset();

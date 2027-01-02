@@ -46,7 +46,7 @@
     <div class="card" id="manual-load">
       <strong>Start background sync</strong>
       <p>Run this command in Terminal once per login. Closing Grove keeps sync running.</p>
-      <code style="user-select: text; overflow-wrap: anywhere">launchctl bootstrap "gui/$(id -u)" "$HOME/Library/Application Support/Grove/LaunchAgents/com.torfstack.groved.desktop.plist"</code>
+      <code style="user-select: text; overflow-wrap: anywhere">launchctl bootstrap "gui/$(id -u)" "$HOME/Library/Application Support/Grove/LaunchAgents/com.torfstack.groved.desktop{ui.view.AccountNumber === 2 ? "2" : ""}.plist"</code>
       {#if ui.view.Stage === "service"}<p>When the service starts, choose Retry setup.</p>{/if}
     </div>
   {/if}

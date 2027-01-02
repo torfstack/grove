@@ -12,6 +12,7 @@ import (
 
 	"github.com/torfstack/grove/internal/daemon"
 	"github.com/torfstack/grove/internal/privatefs"
+	"github.com/torfstack/grove/internal/tray"
 )
 
 func TestMacDesktopProcess(t *testing.T) {
@@ -185,5 +186,121 @@ func testLoadedRestart(t *testing.T, ctx context.Context, s *Setup, m *launchMan
 	}
 	if view := s.Status(ctx); view.Service != "active" || !view.Paused {
 		t.Fatal("did not restart paused daemon")
+	}
+}
+
+func TestMacTwoAccountProcess(t *testing.T) {
+	if os.Getenv("GROVE_TEST_MAC_AGENT") != "1" {
+		t.Skip("requires a graphical launchd session")
+	}
+	first, m, req := macFixture(t)
+	home := filepath.Dir(filepath.Dir(filepath.Dir(m.root)))
+	second, err := newMacAccount(home, m.binary, m.instance+"2", first.auth, first.engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(m.binary); err != nil {
+		t.Fatal(err)
+	}
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", m.binary, "../../cmd/groved")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	ctx, old, a := macConnected(t, first, req, "one@example.invalid")
+	startPausedFixture(t, first)
+	if _, err := second.ReviewDestination(filepath.Join(req.Destination, "A", "child")); err == nil {
+		t.Fatal("accepted nested destination")
+	}
+	other := req
+	other.Destination += "-second"
+	peerCtx, peer, b := macConnected(t, second, other, "two@example.invalid")
+	startPausedFixture(t, second)
+	if old.RegistryDir != peer.RegistryDir || old.ProfileDir == peer.ProfileDir || first.token(old) == second.token(peer) || a.Email == b.Email {
+		t.Fatal("accounts not isolated")
+	}
+	peerJob, err := daemon.LoadRecord(peer.ProfileDir)
+	if err != nil || peerJob == nil {
+		t.Fatal("missing peer job", err)
+	}
+	assertPeer := func() {
+		t.Helper()
+		got, err := second.Account(peerCtx)
+		if err != nil || got != b {
+			t.Fatal("peer credentials changed", err)
+		}
+		live := second.Status(peerCtx)
+		job, err := daemon.LoadRecord(peer.ProfileDir)
+		if err != nil || job == nil || job.SessionID != peerJob.SessionID || live.Service != "active" || !live.Paused || live.AtLogin {
+			t.Fatal("peer service changed", err)
+		}
+		if _, err := os.Stat(filepath.Join(other.Destination, "A", "child")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := first.ChangeForConnection(ctx, a.ConnectionKey, Change{Action: "login-on"}); err != nil {
+		t.Fatal(err)
+	}
+	if first.ChangeForConnection(ctx, b.ConnectionKey, Change{Action: "resume"}) == nil || first.Disconnect(ctx, b, true) == nil || first.Reset(ctx, b, true) == nil {
+		t.Fatal("accepted peer action")
+	}
+	assertPeer()
+	if err := first.Disconnect(ctx, a, true); err != nil {
+		t.Fatal(err)
+	}
+	assertPeer()
+	next := req
+	next.Destination += "-reconnected"
+	ctx, _, c := macConnected(t, first, next, "three@example.invalid")
+	startPausedFixture(t, first)
+	if err := first.Reset(ctx, c, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, dest := range []string{req.Destination, next.Destination} {
+		if _, err := os.Stat(filepath.Join(dest, "A", "child")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertPeer()
+	if err := second.StopForConnection(peerCtx, b.ConnectionKey); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func startPausedFixture(t *testing.T, s *Setup) {
+	t.Helper()
+	m := s.manager.(*launchManager)
+	cfg, err := daemon.LoadConfig(m.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Paused = true
+	if err := cfg.SaveDesktop(); err != nil {
+		t.Fatal(err)
+	}
+	domain := fmt.Sprintf("gui/%d", os.Geteuid())
+	agent, err := m.agent(cfg.ProfileDir, cfg.RegistryDir, cfg.Mode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	if err := exec.CommandContext(ctx, "/bin/launchctl", "bootstrap", domain, m.plist).Run(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if unloaded, err := agent.Unloaded(context.Background()); err == nil && unloaded {
+			return
+		}
+		cleanup, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := agent.Request(cleanup, tray.ActionStop, tray.Sample{}); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := waitForAgent(ctx, agent, true); err != nil {
+		t.Fatal(err)
+	}
+	if view := s.Status(ctx); view.Service != "active" || !view.Paused {
+		t.Fatal("expected paused job")
 	}
 }

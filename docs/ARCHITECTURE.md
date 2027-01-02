@@ -355,6 +355,13 @@ gets manual bootstrap guidance. The [menu bar and login lifecycle](decisions/007
 uses Wails for an account-specific window and menu. Closing hides the
 window. Quitting exits the UI process. The helper remains under launchd.
 
+Each numbered instance has separate credentials, profile, configuration
+and launchd label. The shared destination registry prevents overlap.
+Linux and macOS share the [removal workflow](decisions/0071-macos-account-removal.md).
+The platform manager verifies the service and removes its startup files.
+The common code locks the profile, records cleanup intent and retires only
+the reviewed binding on reset.
+
 The [setup build](DEVELOPMENT.md#macos-companion-setup) exposes status,
 sign-in, folder browsing and destination review through Wails. The separate
 preview uses simulated data. Only the standalone tray links the systray
