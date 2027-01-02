@@ -1173,7 +1173,16 @@ export async function checkDesktop() {
   await home();
   check(!el("manual-load"), "Stale bootstrap instructions");
   await openSettings("settings-schedule");
-  check(!el("login-toggle").getClientRects().length && !el("watch-toggle").getClientRects().length, "Unavailable Mac preferences");
+  check(el("login-toggle").getClientRects().length && !el("watch-toggle").getClientRects().length, "Mac login and watch preferences");
+  if (!view.AtLogin) await click("login-toggle");
+  check(view.AtLogin, "Mac login preference not enabled");
+  view.Service = "inactive";
+  window.dispatchEvent(new Event("grove-status"));
+  await settle();
+  check(!el("login-toggle").disabled && el("interval").disabled, "Mac login opt-out when stopped");
+  await click("login-toggle");
+  check(!view.AtLogin && change.Action === "login-off" && el("login-toggle").disabled, "Mac login preference after stop");
+  view.Service = "active";
   view.MacSync = false;
   await home();
   await checkReset();

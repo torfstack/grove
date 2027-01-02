@@ -24,14 +24,14 @@ const settingsEditors = [
 ];
 
 export function updateSettingsAccess(view: View) {
-  const { edit, reason } = settingsAccess(view);
+  const { edit, reason, disableLogin } = settingsAccess(view);
   for (const id of ["settings-access", "account-access"]) {
     if (el(id).textContent !== reason) el(id).textContent = reason;
     el(id).hidden = !reason;
   }
   for (const id of settingsEditors) controlElement(id).disabled = !edit;
   el("watch-toggle").disabled = !edit || !view.TwoWay || view.WatchLocal === undefined;
-  el("login-toggle").disabled = !edit || view.AtLogin === undefined;
+  el("login-toggle").disabled = (!edit && !disableLogin) || view.AtLogin === undefined;
   for (const direction of ["upload", "download"] as const) {
     el(`${direction}-rate`).disabled = !edit || el(`${direction}-unlimited`).checked;
   }
@@ -160,9 +160,10 @@ async function readSettingsDraft<K extends "Folders" | "Ignore" | "Shortcuts">(
   return result;
 }
 
-async function verifySettings(view: View) {
+async function verifySettings(view: View, action?: Change["Action"]) {
   const current = await call("Status");
-  if (!settingsAccess(current).edit || !sameSettings(view, current)) {
+  const access = settingsAccess(current);
+  if ((!access.edit && !(action === "login-off" && access.disableLogin)) || !sameSettings(view, current)) {
     throw new Error("Settings or service changed. Review the current settings and try again.");
   }
 }
@@ -200,7 +201,7 @@ export function saveSetting(
     // Keep native controls from flashing their disabled styles during a save.
     settings.inert = true;
     try {
-      await verifySettings(view);
+      await verifySettings(view, Action);
       if (validate) await validate();
       await call("Change", view.ConnectionKey, { Action, ...fields });
     } finally {

@@ -7,7 +7,9 @@
 [Verified launchd control](decisions/0069-macos-desktop-agent.md) (GROV-154) and
 [sign-in and folder review](DEVELOPMENT.md#macos-companion-setup) (GROV-155) support
 [background sync and controls](DEVELOPMENT.md#macos-companion-sync)
-(GROV-156). Next are menu bar, window and login preferences (GROV-157). Daily use and acceptance on Apple Silicon come before
+(GROV-156). The [menu bar, window and login preferences](decisions/0070-macos-companion-menu.md)
+(GROV-157) await a real login check. Multiple accounts and removal follow
+in GROV-158. Daily use and acceptance on Apple Silicon come before
 distribution, updates and optional Finder integration.
 
 The first [Companion](decisions/0062-companion.md) phase delivers

@@ -170,8 +170,10 @@ The [Mac Companion development build](DEVELOPMENT.md#macos-companion-sync)
 supports one account with download-only or two-way sync. A manually loaded
 background service keeps syncing when the window closes. Reopen Grove for
 progress, pause, resume, Sync now, history, settings, diagnostics, shared
-folders and conflict review. Choose direction during setup. Automatic login
-startup and account removal are pending.
+folders and conflict review. Choose direction during setup. The menu bar
+offers controls while the window is hidden. Quitting the UI keeps sync
+running. Login startup is opt-in and applies to sync only. Account removal
+is pending.
 
 The foreground macOS daemon is merged. An optional per-profile LaunchAgent and independent menu-bar companion are implemented in PR #25 under [spec 000015](spec/000015-macos-desktop-design.md). [Native macOS checks](TESTBED.md#manual-macos-checks) run locally. User desktop acceptance remains pending. Local watching remains Linux-only.
 

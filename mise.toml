@@ -271,9 +271,9 @@ plutil -lint "$out/Info.plist"
 '''
 
 [tasks.test-macos-companion]
-description = "Check Mac sync bindings and launch the setup screen with a disposable home"
+description = "Check Mac sync, menu and window reopening with disposable homes"
 depends = ["build-macos-companion"]
 run = [
-  "go test -tags grove_desktop,grove_sync ./cmd/grove-desktop ./internal/desktop",
+  "go test -tags grove_desktop,grove_sync ./cmd/grove-desktop ./internal/desktop ./internal/tray",
   "python3 tests/desktop/mac_setup.py companion",
 ]

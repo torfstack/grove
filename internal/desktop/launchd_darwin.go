@@ -120,7 +120,18 @@ func (m *launchManager) State(ctx context.Context, profile, registry string, mod
 	return "unavailable", errors.New("desktop service is unavailable")
 }
 
-func (s *Setup) StopAgent(ctx context.Context) (err error) {
+func (s *Setup) StopAgent(ctx context.Context) error {
+	return s.stopAgent(ctx, "")
+}
+
+func (s *Setup) StopForConnection(ctx context.Context, key string) error {
+	if key == "" {
+		return errors.New("missing connection")
+	}
+	return s.stopAgent(ctx, key)
+}
+
+func (s *Setup) stopAgent(ctx context.Context, key string) (err error) {
 	lock, err := privatefs.Acquire(filepath.Join(s.dir, "setup.lock"))
 	if err != nil {
 		return err
@@ -128,7 +139,7 @@ func (s *Setup) StopAgent(ctx context.Context) (err error) {
 	defer func() { err = errors.Join(err, lock.Close()) }()
 	saved, err := s.readRecord()
 	m, ok := s.manager.(*launchManager)
-	if err != nil || !ok || !saved.Prepared || saved.Disconnecting {
+	if err != nil || !ok || !saved.Prepared || saved.Disconnecting || (key != "" && connectionKey(saved) != key) {
 		return errors.New("no prepared desktop service")
 	}
 	agent, err := m.agent(saved.ProfileDir, saved.RegistryDir, saved.Request.mode())
@@ -151,11 +162,42 @@ func (m *launchManager) settings(ctx context.Context, saved record) (daemon.Conf
 		return daemon.Config{}, false, err
 	}
 	login, err := m.agentFile(m.login)
-	if err != nil || login != saved.Request.AtLogin {
+	if err != nil || (!saved.Complete && login != saved.Request.AtLogin) {
 		return daemon.Config{}, false, errors.New("desktop login preference changed")
 	}
 	cfg, err := daemon.LoadConfig(m.config)
 	return cfg, login, err
+}
+
+type MacMenuStatus struct {
+	Status
+	CanUnload bool
+}
+
+// A hidden setup window must not prompt for Keychain access on every menu refresh.
+func (s *Setup) MenuStatus(ctx context.Context) MacMenuStatus {
+	saved, err := s.savedRecord()
+	if err != nil {
+		return MacMenuStatus{Status: Status{Stage: "error"}}
+	}
+	if !saved.Prepared {
+		return MacMenuStatus{Status: Status{Stage: "setup"}}
+	}
+	view := MacMenuStatus{Status: s.Status(ctx)}
+	m, ok := s.manager.(*launchManager)
+	if !ok || view.Service != "inactive" || view.Sync.Owner != "inactive" || view.ConnectionKey != connectionKey(saved) {
+		return view
+	}
+	agent, err := m.agent(saved.ProfileDir, saved.RegistryDir, saved.Request.mode())
+	if err != nil {
+		return view
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	state, err := agent.Observe(ctx)
+	// Only a verified, loaded job can be started or finish an interrupted Stop.
+	view.CanUnload = err == nil && state.CanStart
+	return view
 }
 
 func (s *Setup) NeedsManualLoad(ctx context.Context, view Status) bool {
@@ -184,14 +226,13 @@ func (s *Setup) NeedsManualLoad(ctx context.Context, view Status) bool {
 	return err == nil && !active
 }
 
-func (*launchManager) supportsChange(action string) bool {
+func (*launchManager) supportsChange(action, state string, _ daemon.Config) bool {
+	if state != "active" {
+		return state == "inactive" && action == "login-off"
+	}
 	switch action {
 	case "watch-on", "watch-off", "download", "two-way":
 		return false
 	}
 	return true
-}
-
-func (*launchManager) setLogin(context.Context, bool, bool) error {
-	return errors.New("start at login is unavailable")
 }

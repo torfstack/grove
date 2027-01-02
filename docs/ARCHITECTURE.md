@@ -351,8 +351,9 @@ to the `grove_desktop` tag. Linux and Darwin share Wails controls, profile
 checks, settings, activity, shared folders, diagnostics and conflict review.
 The Mac service manager verifies its own job and rejects unsupported changes.
 Only an unloaded job with matching private files and a free daemon lease
-gets manual bootstrap guidance. Closing the window ends the UI process.
-The helper remains under launchd.
+gets manual bootstrap guidance. The [menu bar and login lifecycle](decisions/0070-macos-companion-menu.md)
+uses Wails for an account-specific window and menu. Closing hides the
+window. Quitting exits the UI process. The helper remains under launchd.
 
 The [setup build](DEVELOPMENT.md#macos-companion-setup) exposes status,
 sign-in, folder browsing and destination review through Wails. The separate

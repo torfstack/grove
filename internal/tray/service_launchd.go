@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -105,6 +106,13 @@ func (s *launchdService) observeLoaded(output []byte, state ServiceState) (Servi
 	}
 	if err := validateLaunchInvocation(job.Program, job.Arguments, s.profileDir); err != nil {
 		return state, launchdObservation{}, errors.New("selected launchd job does not match the profile")
+	}
+	// Disabling login removes the login copy while launchd keeps the current
+	// job. Only the desktop verifier also checks the exact helper, config and PID.
+	if s.verify != nil && jobPath == s.loginPlistPath {
+		if _, err := os.Lstat(jobPath); errors.Is(err, os.ErrNotExist) {
+			jobPath = s.plistPath
+		}
 	}
 	plistData, err := readPrivateLaunchAgent(jobPath, s.uid)
 	if err != nil || validateLaunchAgent(plistData, s.label, s.profileDir) != nil {

@@ -9,10 +9,13 @@ export function settingsAccess(view: View) {
     isActive(view) &&
     Boolean(view.IntervalSeconds) &&
     !view.SettingsUnavailable;
+  const disableLogin = inspect && view.MacSync && view.Stage === "ready" && view.AtLogin &&
+    view.Service === "inactive" && !view.SettingsUnavailable;
   return {
     inspect,
+    disableLogin,
     edit,
-    reason: inspect && !edit ? "Editing sync settings requires an active Grove sync service." : "",
+    reason: disableLogin ? "You can turn off login startup. Start sync to edit other settings." : inspect && !edit ? "Editing sync settings requires an active Grove sync service." : "",
   };
 }
 
@@ -59,7 +62,6 @@ export function settingsSummary(view: View) {
       value: view.AccountNumber ? "Account " + view.AccountNumber : "Google Drive",
     },
     { id: "drive", label: "My Drive", value: view.TwoWay ? "Two-way sync" : modeLabel(view.TwoWay) },
-    view.MacSync ? { id: "schedule", label: "Schedule", value: intervalLabel(view.IntervalSeconds) } :
     { id: "schedule", label: "Schedule and startup", value: intervalLabel(view.IntervalSeconds) + " · " + login },
     {
       id: "bandwidth",

@@ -53,8 +53,6 @@ func NewAccount(configHome, stateHome, binary string, number int, authentication
 	return s, nil
 }
 
-func (s *Setup) ConfigDir() string { return s.dir }
-
 func (s *Setup) Instance() string { return s.instance }
 
 type Systemd struct {
