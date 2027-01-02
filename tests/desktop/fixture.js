@@ -428,7 +428,8 @@ function checkInViewport(id) {
 
 function checkHomeWidth() {
   el("status").getAnimations().forEach(animation => animation.finish());
-  const width = document.documentElement.clientWidth;
+  // The root viewport can include the reserved scrollbar gutter.
+  const width = document.body.clientWidth;
   const content = Math.min(width - 40, 800);
   for (const selector of [".bar", "#status .overview", "#controls", "#drive-folder", "#recent-changes"]) {
     const rect = document.querySelector(selector).getBoundingClientRect();
@@ -438,8 +439,38 @@ function checkHomeWidth() {
   }
 }
 
+function headerGeometry() {
+  const brand = document.querySelector(".brand").getBoundingClientRect();
+  const nav = document.querySelector("header nav").getBoundingClientRect();
+  check(brand.right <= nav.left && nav.right <= document.body.clientWidth, "Header navigation overflow");
+  for (const item of document.querySelectorAll(".feedback .pill:not(:empty), .loading .spinner")) {
+    const rect = item.getBoundingClientRect();
+    check(rect.left >= brand.right && rect.right <= nav.left, "Feedback overlaps header controls");
+  }
+  return ["header", ".brand", ".brand img"].map(selector => {
+    const {x, y, width, height} = document.querySelector(selector).getBoundingClientRect();
+    return [x, y, width, height].join(",");
+  }).join(" / ");
+}
+
+async function checkHeaderRoundTrip() {
+  const initial = headerGeometry();
+  await openSettings();
+  check(headerGeometry() === initial, "Header shifted opening Settings: " + initial + " → " + headerGeometry());
+  await home();
+  check(headerGeometry() === initial, "Header shifted returning Home");
+}
+
+async function checkHeader() {
+  await checkHeaderRoundTrip();
+  document.documentElement.style.fontSize = "150%";
+  await checkHeaderRoundTrip();
+  document.documentElement.style.fontSize = "";
+}
+
 async function checkFolderAction() {
   checkHomeWidth();
+  await checkHeader();
   check(el("account-label").hidden, "Single account label visible");
   check(el("folder-path").title === view.Destination, "Missing full folder path");
   check(el("folder-direction").textContent === "Two-way", "Missing sync direction");
@@ -449,6 +480,7 @@ async function checkFolderAction() {
   view.OtherConfigured = true;
   view.AccountNumber = 2;
   await home();
+  await checkHeader();
   check(!el("account-label").hidden && el("account-label").textContent === "Account 2", "Missing header identity");
   check(el("account-open").closest("section").id === "settings", "Other account action outside Settings");
   await openSettings();
@@ -878,6 +910,14 @@ export async function checkDesktop() {
   view.OtherConfigured = true;
   await openSettings("settings-activity");
   check(!el("show-unchanged").checked, "Routine checks enabled by default");
+  function feedbackGeometry() {
+    const normal = headerGeometry();
+    document.documentElement.style.fontSize = "150%";
+    const large = headerGeometry();
+    document.documentElement.style.fontSize = "";
+    return normal + " / " + large;
+  }
+  const headerBeforeSave = feedbackGeometry();
   const toggle = el("show-unchanged");
   const top = toggle.getBoundingClientRect().top;
   delayed = new Promise(resolve => { release = resolve; });
@@ -891,6 +931,7 @@ export async function checkDesktop() {
   check(visible() && saving.textContent === "Saving…" && toggle.getBoundingClientRect().top === top,
     "Slow save needs feedback without a layout shift");
   checkInViewport("save-status");
+  check(feedbackGeometry() === headerBeforeSave, "Saving shifted the header");
   check(saving.querySelector(".spinner") && !el("saved-status").textContent, "Pending save spinner missing");
   check(!el("account-label").hidden && document.documentElement.scrollWidth <= innerWidth,
     "Save feedback overflowed the two-account header");
@@ -902,6 +943,7 @@ export async function checkDesktop() {
   const saved = el("saved-status");
   check(saved.textContent.includes("Saved") && !saving.querySelector(".spinner"), "Save confirmation missing");
   checkInViewport("saved-status");
+  check(feedbackGeometry() === headerBeforeSave, "Saved confirmation shifted the header");
   checkSavedFade(saved);
   check(view.ShowUnchanged, "Missing saved preference");
   view.OtherConfigured = false;
