@@ -26,9 +26,12 @@ passed login, reboot, both menus and real banner routing in a disposable
 macOS 15.7.7 guest. The build aligns all three deployment targets with
 the plist and ad hoc signs Grove Alerts. Account numbers now precede the
 message so they survive truncation. Live Drive tests on the host passed,
-including watched uploads and recovery after restarting the offline helper.
-VM suspension passed. Physical sleep and a network outage without a helper
-restart remain [open](TESTBED.md#remaining-interactive-checks).
+including watched uploads and recovery with and without a helper restart.
+One subsequent no-op timestamp check failed once. A repeat passed and
+both runs had identical file contents. Capture the affected path if it
+recurs. VM suspension passed. Physical sleep with a watched edit remains
+[open](TESTBED.md#remaining-interactive-checks). Codex reviewed `67613bd`
+on [PR #227](https://github.com/torfstack/grove/pull/227) with no findings.
 
 ## Account-specific Mac notifications
 

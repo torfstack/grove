@@ -627,6 +627,7 @@ with host-only networking, simulated Drive profiles and no Google credentials.
 | Notifications | The original helper targeted macOS 26.5 and LaunchServices refused it. Targeting 13.0 and ad hoc signing the nested bundle enabled the permission prompt. After allowing notifications, both account numbers were visible at the start of the titles. Actual clicks opened Account 2 for conflicts, then Account 1 for authorization. Runtime on macOS 13 itself was not tested. |
 | Live Drive on host | After renewing the dedicated grant, `mise run test-live` passed initial and incremental sync, trash, revision pinning, conflict handling and two-way recovery. Documents and performance tests were skipped. |
 | Bundled helper on host | A temporary adaptation of the periodic daemon test used the bundled helper, a private desktop registry and two-way watching. An unreachable proxy for that process alone produced a connection failure. After an offline edit, restarting without the proxy recovered the bytes on Drive. A subsequent watched edit was independently verified in 5.94 seconds. No-op reconciliation and shutdown passed. |
+| Same-session recovery | A loopback proxy scoped to the helper rejected connection requests, then allowed encrypted connections to Google after a local edit. The same daemon session recovered the edited bytes on Drive twice. The first run later reported an unexpected modification time during a no-op check. The path was not captured. The repeat passed, including no-op checks, and both local file sets and contents matched. |
 
 The offline acceptance suite passed again. The Companion test checks
 the minimum OS in all three executables and verifies the Alerts signature.
@@ -639,9 +640,9 @@ private recovery record was retained.
 
 ### Remaining interactive checks
 
-Physical sleep with a watched edit and uninterrupted recovery across a
-network disconnect still need a disposable Mac. The full sequence below
-also repeats the completed login, menu and notification checks.
+Physical sleep with a watched edit still needs a disposable Mac. The full
+sequence below repeats the completed login, menu and notification checks
+and uses an interface disconnect in place of the process-only outage.
 
 Use a disposable Mac user session and the [desktop guide](DESKTOP.md#macos-companion-on-apple-silicon).
 For any live sync step, explicitly opt in using the
