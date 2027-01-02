@@ -346,6 +346,14 @@ acceptance is recorded in TESTBED; independent-host compatibility remains unveri
 
 ## macOS desktop integration
 
+The [sync build](DEVELOPMENT.md#macos-companion-sync) adds `grove_sync`
+to the `grove_desktop` tag. Linux and Darwin share Wails controls, profile
+checks, settings, activity, shared folders, diagnostics and conflict review.
+The Mac service manager verifies its own job and rejects unsupported changes.
+Only an unloaded job with matching private files and a free daemon lease
+gets manual bootstrap guidance. Closing the window ends the UI process.
+The helper remains under launchd.
+
 The [setup build](DEVELOPMENT.md#macos-companion-setup) exposes status,
 sign-in, folder browsing and destination review through Wails. The separate
 preview uses simulated data. Only the standalone tray links the systray

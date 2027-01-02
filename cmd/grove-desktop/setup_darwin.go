@@ -26,12 +26,17 @@ type Desktop struct {
 type SetupView struct {
 	desktop.Status
 	ReviewOnly bool
+	MacSync    bool
+	ManualLoad bool
 }
 
 func (d *Desktop) Status(ctx context.Context) SetupView {
 	view := d.setup.Status(ctx)
+	if !syncEnabled && view.Stage != "setup" && view.Stage != "error" {
+		view = desktop.Status{Stage: "error", Message: "Open the sync-enabled Grove app to manage this connection."}
+	}
 	view.HasGoogleClient = d.clientPath != ""
-	return SetupView{Status: view, ReviewOnly: true}
+	return SetupView{Status: view, ReviewOnly: !syncEnabled, MacSync: syncEnabled, ManualLoad: syncEnabled && d.setup.NeedsManualLoad(ctx, view)}
 }
 
 func (d *Desktop) Destination() (string, error) {
@@ -62,12 +67,12 @@ func main() {
 		log.Fatal(err)
 	}
 	d.app = application.New(application.Options{
-		Name: "Grove Setup", Icon: launcherIcon,
+		Name: appName, Icon: launcherIcon,
 		Mac:      application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		Services: []application.Service{application.NewService(d)},
 	})
-	window := companionWindow("Grove · Account setup", true)
+	window := companionWindow(appName, true)
 	if len(os.Args) == 2 && os.Args[1] == "--smoke" {
 		window.JS = `(async () => {
  const { Events } = await import("/wails/runtime.js");

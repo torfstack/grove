@@ -153,7 +153,7 @@ export async function status(preserveSettings = false) {
   const message = messages.filter(Boolean).join(" ");
   ui.message = message;
   el("edit").hidden = !view.CanEdit;
-  el("retry").hidden = ["disconnect", "reset", "error"].includes(view.Stage) || (view.Stage === "ready" && active);
+  el("retry").hidden = !!view.ManualLoad || ["disconnect", "reset", "error"].includes(view.Stage) || (view.Stage === "ready" && active);
   el("retry").textContent = view.Stage === "ready" ? "Retry service setup" : "Retry setup";
   el("attention").hidden = !message && !el("attention-actions").querySelector("button:not([hidden])");
   if (restoreFocus && !now.closest("[hidden]")) now.focus({ preventScroll: !recover });

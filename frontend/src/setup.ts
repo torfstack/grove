@@ -204,7 +204,7 @@ export function bindSetup() {
           : "Entire root",
       ],
       ["Local destination", destination],
-      ...(ui.view?.ReviewOnly ? [] : [["Start at login", el("login").checked ? "On" : "Off"]]),
+      ...(ui.view?.ReviewOnly || ui.view?.MacSync ? [] : [["Start at login", el("login").checked ? "On" : "Off"]]),
     ]);
     show("review");
     el("back").focus();
@@ -221,7 +221,7 @@ export function bindSetup() {
           RootID: root,
           Destination: destination,
           FolderIDs: partial() ? effectiveSelection().map((folder) => folder.ID) : null,
-          AtLogin: el("login").checked,
+          AtLogin: !ui.view?.MacSync && el("login").checked,
         });
       } finally {
         await status();

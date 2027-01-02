@@ -34,7 +34,7 @@
   <div class="card">
     <div class="row"><strong>Local destination</strong><button id="destination">Choose folder</button></div>
     <p id="destination-path" class="muted">Choose an empty folder.</p>
-    <label hidden={ui.view?.ReviewOnly}><input id="login" type="checkbox" checked> Start sync at login</label>
+    <label hidden={ui.view?.ReviewOnly || ui.view?.MacSync}><input id="login" type="checkbox" checked> Start sync at login</label>
   </div>
   <button id="start" class="primary" disabled>Review setup</button>
 </section>
@@ -43,6 +43,8 @@
   <Details id="review-details" />
   {#if ui.view?.ReviewOnly}
     <p>This build stops at review. Your sign-in is saved in Keychain. Folder choices last until you close the window.</p>
+  {:else if ui.view?.MacSync}
+    <p>Grove will prepare this folder and show a Terminal command to start background sync. Two-way setup downloads your selection first. Closing Grove leaves the service running.</p>
   {/if}
   <div class="row"><button id="back">Back</button><button id="confirm" hidden={ui.view?.ReviewOnly} class="primary">Start sync</button></div>
 </section>

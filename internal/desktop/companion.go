@@ -1,8 +1,11 @@
+//go:build linux || darwin
+
 package desktop
 
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 
 	"github.com/torfstack/grove/internal/privatefs"
@@ -61,4 +64,23 @@ func (s *Setup) ActivityForConnection(key string) ([]syncengine.Activity, error)
 		return nil, errors.New("desktop profile unavailable")
 	}
 	return syncengine.RecentActivity(saved.ProfileDir)
+}
+
+func (s *Setup) boundFolderPaths(saved record) bool {
+	root := saved.Request.Destination
+	var pin struct{ RegistryDir string }
+	if privatefs.ReadJSON(filepath.Join(s.configRoot, "accounts.json"), &pin) != nil || pin.RegistryDir != saved.RegistryDir {
+		return false
+	}
+	for _, dir := range []string{root, saved.RegistryDir, saved.ProfileDir} {
+		if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || privatefs.NoSymlinks(dir) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func isFolder(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir()
 }

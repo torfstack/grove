@@ -5,8 +5,9 @@
 [GROV-152](https://torfstack.atlassian.net/browse/GROV-152) starts with
 [a simulated desktop window](DEVELOPMENT.md#macos-companion-preview).
 [Verified launchd control](decisions/0069-macos-desktop-agent.md) (GROV-154) and
-[sign-in and folder review](DEVELOPMENT.md#macos-companion-setup) (GROV-155) precede background
-sync (GROV-156). Daily use and acceptance on Apple Silicon come before
+[sign-in and folder review](DEVELOPMENT.md#macos-companion-setup) (GROV-155) support
+[background sync and controls](DEVELOPMENT.md#macos-companion-sync)
+(GROV-156). Next are menu bar, window and login preferences (GROV-157). Daily use and acceptance on Apple Silicon come before
 distribution, updates and optional Finder integration.
 
 The first [Companion](decisions/0062-companion.md) phase delivers

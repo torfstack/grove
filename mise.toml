@@ -254,3 +254,26 @@ run = [
   "go test -tags grove_desktop ./cmd/grove-desktop ./internal/desktop",
   "python3 tests/desktop/mac_setup.py",
 ]
+
+[tasks.build-macos-companion]
+description = "Build the Mac Companion for background sync"
+run = '''
+set -eu
+test "$(uname -s)" = Darwin
+out=bin/companion/Grove.app/Contents
+mkdir -p "$out/MacOS" "$out/Helpers" "$out/Resources"
+go build -tags grove_desktop,grove_sync -o "$out/MacOS/grove-desktop" ./cmd/grove-desktop
+go build -o "$out/Helpers/groved" ./cmd/groved
+cp contrib/macos/Setup-Info.plist "$out/Info.plist"
+plutil -replace CFBundleName -string Grove "$out/Info.plist"
+plutil -replace CFBundleIdentifier -string com.torfstack.grove.companion "$out/Info.plist"
+plutil -lint "$out/Info.plist"
+'''
+
+[tasks.test-macos-companion]
+description = "Check Mac sync bindings and launch the setup screen with a disposable home"
+depends = ["build-macos-companion"]
+run = [
+  "go test -tags grove_desktop,grove_sync ./cmd/grove-desktop ./internal/desktop",
+  "python3 tests/desktop/mac_setup.py companion",
+]

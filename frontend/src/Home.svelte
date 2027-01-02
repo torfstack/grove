@@ -42,6 +42,14 @@
       <TransferBar upload direction={attempt.transfers.uploads} left={attempt.pending.uploads} />
     </section>
   {/if}
+  {#if ui.view?.ManualLoad}
+    <div class="card" id="manual-load">
+      <strong>Start background sync</strong>
+      <p>Run this command in Terminal once per login. Closing Grove keeps sync running.</p>
+      <code style="user-select: text; overflow-wrap: anywhere">launchctl bootstrap "gui/$(id -u)" "$HOME/Library/Application Support/Grove/LaunchAgents/com.torfstack.groved.desktop.plist"</code>
+      {#if ui.view.Stage === "service"}<p>When the service starts, choose Retry setup.</p>{/if}
+    </div>
+  {/if}
   <div class="notice" id="attention" hidden>
     <div class="row" id="attention-actions">
       <button id="finish-disconnect" hidden>Finish disconnecting</button>

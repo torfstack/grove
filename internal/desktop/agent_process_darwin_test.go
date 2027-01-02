@@ -35,6 +35,13 @@ func TestMacDesktopProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	summary, err := s.engine.InspectProfile(ctx, cfg.ProfileDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.engine.RunExisting(ctx, cfg.ProfileDir, summary.Binding, false); err != nil {
+		t.Fatal(err)
+	}
 	cfg.Paused = true
 	if err := cfg.SaveDesktop(); err != nil {
 		t.Fatal(err)
@@ -82,6 +89,35 @@ func testAgentSession(t *testing.T, ctx context.Context, s *Setup, m *launchMana
 			_ = lease.Close()
 		}
 		t.Fatalf("missing daemon exclusion: %v", err)
+	}
+	before, err := daemon.LoadRecord(cfg.ProfileDir)
+	if err != nil || before == nil {
+		t.Fatal("missing running job", err)
+	}
+	home := filepath.Dir(filepath.Dir(filepath.Dir(m.root)))
+	reopened, err := newMacAccount(home, m.binary, m.instance, s.auth, s.engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := reopened.Status(ctx)
+	if view.Stage != "ready" || !view.Paused || view.Service != "active" || reopened.NeedsManualLoad(ctx, view) {
+		t.Fatal("failed to reconnect")
+	}
+	if _, err := reopened.ActivityForConnection(view.ConnectionKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.ExportDiagnostics(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.Conflicts(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.BrowseShared(ctx, view.ConnectionKey, nil); err != nil {
+		t.Fatal(err)
+	}
+	after, err := daemon.LoadRecord(cfg.ProfileDir)
+	if err != nil || after == nil || before.SessionID != after.SessionID {
+		t.Fatal("reopening replaced the daemon")
 	}
 	if restart {
 		testLoadedRestart(t, ctx, s, m, domain)

@@ -3,7 +3,7 @@ package desktop
 import (
 	"context"
 	"errors"
-	"os"
+
 	"path/filepath"
 	"time"
 
@@ -65,25 +65,6 @@ func (s *Setup) FileBadges(paths []string, number int) map[string]FileBadge {
 		}
 	}
 	return result
-}
-
-func (s *Setup) boundFolderPaths(saved record) bool {
-	root := saved.Request.Destination
-	var pin struct{ RegistryDir string }
-	if privatefs.ReadJSON(filepath.Join(s.configRoot, "accounts.json"), &pin) != nil || pin.RegistryDir != saved.RegistryDir {
-		return false
-	}
-	for _, dir := range []string{root, saved.RegistryDir, saved.ProfileDir} {
-		if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || privatefs.NoSymlinks(dir) != nil {
-			return false
-		}
-	}
-	return true
-}
-
-func isFolder(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && info.IsDir()
 }
 
 func (s *Setup) RequestFileSync(ctx context.Context, key string) error {

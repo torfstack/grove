@@ -16,7 +16,7 @@
     </label>
     <label>Seconds between scheduled syncs <input id="seconds" type="number" min="1" required></label>
     <button id="interval-save">Save interval</button>
-    <div class="schedule-options">
+    <div class="schedule-options" hidden={ui.view?.MacSync}>
       <div id="watch-settings" hidden={!ui.view?.TwoWay}>
         <PreferenceCheckbox id="watch-toggle" field="WatchLocal" label="Watch for local file changes"
           on="watch-on" off="watch-off" help="watch-help" />

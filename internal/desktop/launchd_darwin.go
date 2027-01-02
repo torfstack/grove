@@ -157,3 +157,41 @@ func (m *launchManager) settings(ctx context.Context, saved record) (daemon.Conf
 	cfg, err := daemon.LoadConfig(m.config)
 	return cfg, login, err
 }
+
+func (s *Setup) NeedsManualLoad(ctx context.Context, view Status) bool {
+	if view.Service != "inactive" || view.ConnectionKey == "" {
+		return false
+	}
+	m, ok := s.manager.(*launchManager)
+	saved, err := s.readRecord()
+	if !ok || err != nil || !saved.Prepared || saved.Disconnecting || connectionKey(saved) != view.ConnectionKey {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if _, _, err := m.settings(ctx, saved); err != nil {
+		return false
+	}
+	agent, err := m.agent(saved.ProfileDir, saved.RegistryDir, saved.Request.mode())
+	if err != nil {
+		return false
+	}
+	unloaded, err := agent.Unloaded(ctx)
+	if err != nil || !unloaded {
+		return false
+	}
+	active, err := privatefs.ProbeLease(filepath.Join(saved.ProfileDir, "daemon.lock"))
+	return err == nil && !active
+}
+
+func (*launchManager) supportsChange(action string) bool {
+	switch action {
+	case "watch-on", "watch-off", "download", "two-way":
+		return false
+	}
+	return true
+}
+
+func (*launchManager) setLogin(context.Context, bool, bool) error {
+	return errors.New("start at login is unavailable")
+}
