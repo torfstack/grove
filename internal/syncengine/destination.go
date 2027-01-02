@@ -268,7 +268,7 @@ func clearProbe(root *os.Root, state *State, save func() error) error {
 		return err
 	}
 	entries := append([]Entry(nil), state.ProbeEntries...)
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Path > entries[j].Path })
+	slices.SortFunc(entries, probeCleanupOrder)
 	for _, e := range entries {
 		p := filepath.Join(state.ProbePath, e.Path)
 		if err := rootPath(root, p); err != nil {

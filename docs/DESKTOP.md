@@ -1,8 +1,70 @@
-# Grove on Linux
+# Grove desktop
 
-On Debian 13, Ubuntu 24.04, Fedora 45 and Arch Linux, optional [Nautilus and Dolphin add-ons](../contrib/filemanagers/README.md) show sync emblems and account actions on local files.
+## macOS Companion on Apple Silicon
+
+This is a development build. To explore the interface without connecting
+Google Drive, use the [simulated preview](DEVELOPMENT.md#macos-companion-preview).
+For a local check with disposable profiles, follow the
+[Mac acceptance guide](TESTBED.md#apple-silicon-companion-acceptance).
+
+### Connect an account
+
+Build from the checkout with Command Line Tools, cgo and the pinned mise
+tools. The following app connects to **real Google Drive**.
+
+```sh
+mise run build-macos-companion
+open bin/companion/Grove.app
+```
+
+1. Keep the bundle in place. The background service records the path to
+   the helper inside it. Select a [Google Desktop app client file](#if-grove-asks-for-a-client-file)
+   if prompted. Grove stores the grant in your Mac Keychain.
+2. Choose **Download only** or **Two-way** before signing in. The Mac build
+   sets the direction during setup. Review the selected Drive folders and
+   choose a new, empty, writable local folder. Choose **Start sync**.
+3. When Grove shows a launch command, run that exact command in Terminal.
+   Return to the same window and choose **Retry setup**. Let the initial
+   download finish before editing files.
+4. For a second account, choose **Open account 2** in the menu bar and
+   repeat setup with a separate folder. Check the number on each window
+   before changing settings or running its launch command.
+
+### Everyday controls
+
+**Cmd-W** hides the window. Use the numbered menu bar item to reopen it,
+pause, resume or sync now. **Cmd-Q** exits that account’s interface and
+leaves background sync running. **Stop background sync** unloads the helper
+for this session. Finish an interrupted stop before restarting it.
+
+In **Settings → Schedule and startup**, enable **Start at login** for each
+helper you want to restart automatically. This leaves the window closed.
+With startup off, follow the launch command again after logging in. Two-way
+accounts can also watch local edits. Scheduled scans still catch missed
+changes. **Grove Alerts** can notify you of failures and conflicts. Choose
+an alert to open its account. Disabling notifications leaves sync running.
+
+### If a sync stops progressing
+
+- After going offline or waking the Mac, reconnect and choose **Sync now**
+  or wait for the next scheduled scan. Keep the same profile and destination
+  when resuming an interrupted transfer.
+- If Google rejects access, use **Settings → Account → Sign in again** with
+  the same account. For a folder permission error, restore access to that
+  folder before retrying.
+- If two Drive names look identical to the Mac filesystem, give one a
+  distinct name on Drive. For example, change `Report` and `report` to
+  `Report` and `Report archive`. Changing only the spelling of an accented
+  character may still collide. Retry after correcting the names.
+- If Grove reports another owner, stop the other sync process and wait
+  for it to exit. Leave lock files and recovery data intact.
+
+Review the [disconnect and reset behavior](DEVELOPMENT.md#macos-companion-sync)
+before removing an account. Both preserve local and Drive files.
 
 ## Linux desktop setup and status
+
+On Debian 13, Ubuntu 24.04, Fedora 45 and Arch Linux, optional [Nautilus and Dolphin add-ons](../contrib/filemanagers/README.md) show sync emblems and account actions on local files.
 
 To install outside the checkout, [build a native package](../contrib/linux/README.md) on Debian, Ubuntu, Fedora or Arch.
 

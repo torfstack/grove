@@ -282,3 +282,20 @@ run = [
   "go test -tags grove_desktop,grove_sync ./cmd/grove-desktop ./internal/desktop ./internal/tray",
   "python3 tests/desktop/mac_setup.py companion",
 ]
+
+[tasks.test-macos-acceptance]
+description = "Exercise Companion on a Mac with disposable profiles and simulated Drive"
+run = '''
+set -eu
+test "$(uname -s)" = Darwin
+sw_vers
+uname -m
+export GROVE_ISOLATED_VAULT=0 GROVE_LIVE_TEST=0
+mise run test-macos-preview
+mise run test-macos-setup
+mise run test-macos-agent
+mise run test-macos-companion
+GROVE_TEST_MAC_RENDER=1 go test -count=1 -v -run '^Test(MacMenuRendering|MenuBarTemplateIconsHaveDistinctMasks)$' ./internal/tray
+go test -count=1 -v -run '^Test(MacDestinationAliases|BandwidthInterruptedDownload|RecoverUploadPreservesStageAndRequiresTwoWayResume|ProbeGroupPreservesUnownedEntry)$' ./internal/syncengine
+go test -count=1 -v -run '^Test(MacDesktopRecovery|MacLocalAccessRestored|MacSyncAfterDeniedAlert|MacNotifications|MacDeniedNotifications|GrovedProcessOwnershipAndSignals|AlertRouting|RejectedRefreshClassified|MacWatchHints|MacWatch|ConcurrentMacSync|MacSyncControls|MacWatchRecovery|MacDisconnectReconnectReset)$' ./cmd/groved ./cmd/grove-alerts ./internal/auth ./internal/daemon ./internal/desktop
+'''
