@@ -1,5 +1,18 @@
 # Project status
 
+## macOS Companion service
+
+[GROV-154](https://torfstack.atlassian.net/browse/GROV-154) and
+[issue #208](https://github.com/torfstack/grove/issues/208) add a
+[launchd manager](decisions/0069-macos-desktop-agent.md) for prepared
+Mac accounts. The disposable native check ran a paused groved, restarted
+the loaded job, verified graceful stop and repeated manual loading.
+Codex review of a53eca8 on [PR #210](https://github.com/torfstack/grove/pull/210)
+found that cancellation after termination could leave a stopped job loaded.
+Retrying Stop now verifies the stopped job and resumes unloading it.
+No live Drive, actual login or real account was involved. GROV-155 covers
+sign-in and GROV-156 connects the window to background sync.
+
 ## macOS Companion preview
 
 [GROV-153](https://torfstack.atlassian.net/browse/GROV-153) and
@@ -9,8 +22,7 @@ Svelte Companion. On Apple Silicon the native navigation check passed
 directly and through Launch Services. The preview exposes only simulated
 status, account and activity. No live Drive testing or login changes.
 Native checks also required a portable daemon progress fixture and a
-separate tray click handler. GROV-154 and GROV-155 cover real service
-management and sign-in.
+separate tray click handler.
 
 ## Linux Companion
 

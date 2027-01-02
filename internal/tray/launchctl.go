@@ -8,6 +8,7 @@ import (
 )
 
 type launchdJob struct {
+	PID       int32
 	Target    string
 	Label     string
 	State     string
@@ -83,6 +84,14 @@ func (job *launchdJob) parseBody(lines []string) error {
 }
 
 func (job *launchdJob) parseField(line string) error {
+	if raw, ok := strings.CutPrefix(line, "pid = "); ok {
+		pid, err := strconv.ParseInt(raw, 10, 32)
+		if err != nil || pid <= 0 || job.PID != 0 {
+			return fmt.Errorf("invalid launchctl pid")
+		}
+		job.PID = int32(pid)
+		return nil
+	}
 	if strings.HasPrefix(line, "state = ") {
 		if job.State != "" {
 			return fmt.Errorf("duplicate launchctl state")

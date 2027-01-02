@@ -566,6 +566,15 @@ service status unavailable because it could not query that unit on the
 private bus. This run did not verify the normal service indicator, a fully
 mouse-driven setup, a real login cycle, or a mid-stream network outage.
 
+## Companion launchd lifecycle
+
+Run `mise run test-macos-agent` in a graphical Mac session. The test
+builds groved inside a temporary bundle, uses simulated Drive discovery,
+pauses the profile before loading it and bootstraps a disposable job in
+the current GUI domain. It checks lease exclusion, restart of a stopped
+job, graceful shutdown, manual reload and cleanup. Login start stays off.
+See [service recovery](decisions/0069-macos-desktop-agent.md).
+
 ## Manual macOS checks
 
 GitHub Actions uses Linux runners for pull requests and pushes to main.

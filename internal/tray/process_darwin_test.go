@@ -3,10 +3,13 @@
 package tray
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -205,4 +208,67 @@ func disposableAgentRoot(t *testing.T, uid uint32, label string) (string, string
 		}
 	})
 	return root, plistPath
+}
+
+func TestDesktopAgentRejectsUnrelatedLease(t *testing.T) {
+	base, runner, profile, path := launchdServiceFixture(t, "running", true)
+	lease, err := privatefs.AcquireLease(filepath.Join(profile, "daemon.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := lease.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	job, err := parseLaunchctlJob(runner.output, base.label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.output = append([]byte(job.Target+" = {\n pid = 12345\n"), runner.output[len(job.Target+" = {\n"):]...)
+	agent, err := OpenDesktopAgent(Options{ProfileDir: profile, ServiceInstance: "personal"}, path, base.loginPlistPath, job.Program, job.Arguments[2], func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent.(*desktopAgent).runner = runner
+	if state, err := agent.Observe(t.Context()); err == nil || state.CanStop {
+		t.Fatal("unrelated lease treated as launchd ownership")
+	}
+}
+
+func TestDesktopStopResumesAfterTermination(t *testing.T) {
+	base, runner, profile, _ := launchdServiceFixture(t, "running", true)
+	lease, err := privatefs.AcquireLease(filepath.Join(profile, "daemon.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := lease.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	signals := 0
+	agent := &desktopAgent{launchdService: base, terminate: func(_ context.Context, target string) error {
+		signals++
+		if target != base.target {
+			t.Fatal("wrong service target")
+		}
+		cancel()
+		return nil
+	}}
+	if err := agent.Request(ctx, ActionStop, Sample{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("interrupted stop: %v", err)
+	}
+	if err := lease.Close(); err != nil {
+		t.Fatal(err)
+	}
+	runner.output = bytes.Replace(runner.output, []byte("state = running"), []byte("state = not running"), 1)
+	if err := agent.Request(t.Context(), ActionStop, Sample{}); err != nil {
+		t.Fatalf("resume stop: %v", err)
+	}
+	if signals != 1 || !slices.Equal(runner.calls, []string{"print:" + base.target, "print:" + base.target, "bootout:" + base.target}) {
+		t.Fatalf("signals %d, calls %v", signals, runner.calls)
+	}
 }

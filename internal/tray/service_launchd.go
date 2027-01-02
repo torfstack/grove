@@ -18,6 +18,7 @@ type launchctlRunner interface {
 }
 
 type launchdService struct {
+	verify         func(launchdJob, bool) error
 	profileDir     string
 	label          string
 	domain         string
@@ -116,6 +117,11 @@ func (s *launchdService) observeLoaded(output []byte, state ServiceState) (Servi
 	active, err := privatefs.ProbeLease(filepath.Join(s.profileDir, "daemon.lock"))
 	if err != nil {
 		return state, launchdObservation{}, errors.New("profile ownership unavailable")
+	}
+	if s.verify != nil {
+		if err := s.verify(job, active); err != nil {
+			return state, launchdObservation{}, err
+		}
 	}
 	state = ServiceState{Unit: s.label, Phase: job.State}
 	state.CanStart = !active && launchdStopped(job.State)

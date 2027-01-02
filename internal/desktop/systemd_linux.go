@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -383,17 +382,11 @@ func (s *Systemd) ensureConfig(profile, registry string, mode daemon.Mode) error
 	if cfg, err := daemon.LoadConfig(s.configPath); err == nil && cfg.Desktop && cfg.ProfileDir == profile && cfg.RegistryDir == registry && cfg.Mode == mode {
 		return nil
 	}
-	data, err := json.MarshalIndent(struct {
-		Desktop  bool        `json:"desktop"`
-		Version  int         `json:"version"`
-		Profile  string      `json:"profile_dir"`
-		Registry string      `json:"registry_dir"`
-		Mode     daemon.Mode `json:"mode"`
-	}{Desktop: true, Version: 1, Profile: profile, Registry: registry, Mode: mode}, "", "  ")
+	data, err := desktopConfig(profile, registry, mode)
 	if err != nil {
-		return errors.New("cannot encode desktop daemon configuration")
+		return err
 	}
-	if err := installFile(s.configPath, append(data, '\n')); err != nil {
+	if err := installFile(s.configPath, data); err != nil {
 		return errors.New("cannot install desktop daemon configuration; check for an existing desktop instance")
 	}
 	cfg, err := daemon.LoadConfig(s.configPath)
@@ -409,46 +402,6 @@ func (s *Systemd) unitContent() []byte {
 	}
 	line := "ExecStart=:" + quote(s.binary) + " --config " + quote(s.configPath)
 	return []byte(strings.Replace(systemd.Template, `ExecStart="/usr/bin/groved" --config "%E/grove/daemons/%i.json"`, line, 1))
-}
-
-func installFile(path string, content []byte) error {
-	if err := privatefs.OutsideGit(path); err != nil {
-		return err
-	}
-	if info, err := os.Lstat(path); err == nil {
-		if info.Mode().IsRegular() {
-			if data, err := os.ReadFile(path); err == nil && bytes.Equal(data, content) {
-				return nil
-			}
-		}
-		return errors.New("another systemd unit is using the desktop instance")
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return errors.New("cannot inspect desktop user unit")
-	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return errors.New("cannot create user unit directory")
-	}
-	file, err := os.CreateTemp(dir, ".grove-desktop-*")
-	if err != nil {
-		return errors.New("cannot stage desktop user unit")
-	}
-	defer func() { _ = os.Remove(file.Name()) }()
-	_, writeErr := file.Write(content)
-	if err := errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
-		return errors.New("cannot save desktop user unit")
-	}
-	if err := os.Link(file.Name(), path); err != nil {
-		return errors.New("cannot install desktop user unit")
-	}
-	parent, err := os.Open(dir)
-	if err != nil {
-		return errors.New("cannot open user unit directory")
-	}
-	if err := errors.Join(parent.Sync(), parent.Close()); err != nil {
-		return errors.New("cannot sync user unit directory")
-	}
-	return nil
 }
 
 func managerCommand(ctx context.Context, action string, args ...string) ([]byte, error) {
