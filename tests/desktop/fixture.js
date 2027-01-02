@@ -37,6 +37,7 @@ let signIn;
 let pendingSignIn = false;
 let delayed;
 let pendingAccount;
+let pendingUpload;
 const sampleTransfers = () => [
   {direction: "upload", path: "Proposal.pdf"},
   {direction: "download", path: "Budget.ods"},
@@ -67,7 +68,7 @@ export const Call = {
       case "main.Desktop.BrowseShared":
         check(request === view.ConnectionKey, "Wrong browser account");
         return chooseFile.length ? [{Name: "Song.pdf", Key: "song", Owner: "Alex", Editable: false}] : [
-          {Name: "Music", Key: "music", Folder: true, Owner: "Band", Editable: true},
+          {Name: "Music", Key: "music", Folder: true, Owner: "Band", Editable: true, Choice: view.Shortcuts?.find(folder => folder.Key === "music")},
           {Name: "Schedule", Key: "schedule", Owner: "Alex", Reason: "Online only"},
         ];
       case "main.Desktop.PreviewShared":
@@ -107,6 +108,7 @@ export const Call = {
         check(request && request === view.ConnectionKey, "Wrong change connection");
         if (rejectChange) throw new Error("Cannot save");
         change = chooseFile;
+        if (change.Action === "shared-upload") return pendingUpload;
         if (change.Action === "two-way") view.TwoWay = true;
         if (change.Action === "login-off") view.AtLogin = false;
         if (change.Action === "login-on") view.AtLogin = true;
@@ -300,6 +302,24 @@ async function checkSharedBrowser() {
   await click("shared-browse");
   await click("status-open");
   check(panel.hidden, "Back did not leave browser");
+  view.Shortcuts = [{Key: "music", Path: "Music", Enabled: true, Ready: true}];
+  await home();
+  await click("shared-browse");
+  await press(".shared-actions");
+  await press(".shared-review");
+  let failUpload;
+  pendingUpload = new Promise((_, reject) => { failUpload = reject; });
+  await press(".shared-confirm-upload");
+  check(panel.querySelector(".shared-summary .spinner") && !document.querySelector("header .spinner, #shared-folders .spinner"),
+    "Browser upload progress appeared outside the selected folder");
+  failUpload(new Error("Access denied"));
+  pendingUpload = undefined;
+  await settle();
+  check(!document.querySelector(".shared-summary .spinner") && el("error").textContent === "Access denied",
+    "Failed upload approval left a spinner or hid the error");
+  view.Shortcuts = null;
+  changes.length = 0;
+  await home();
 }
 
 async function checkSharedFolders() {
@@ -323,9 +343,20 @@ async function checkSharedFolders() {
   button("review").click();
   await settle();
   check(!changes.length && list.textContent.includes("originals"), "Uploaded without explicit confirmation");
+  let finishUpload;
+  pendingUpload = new Promise(resolve => { finishUpload = resolve; });
+  const selected = button("confirm-upload").closest(".shared-item");
   button("confirm-upload").click();
   await settle();
   check(change.Action === "shared-upload" && change.ShortcutKey === "share", "Wrong shared upload consent");
+  const spinner = selected.querySelector('.shared-summary[aria-busy="true"] bdi .spinner');
+  check(spinner?.getClientRects().length && list.querySelectorAll(".spinner").length === 1 &&
+    !document.querySelector("header .spinner"), "Only the selected folder should show upload progress");
+  check(document.querySelector(".loading").textContent.includes("Google sign-in"), "Missing upload announcement");
+  finishUpload();
+  pendingUpload = undefined;
+  await settle();
+  check(!list.querySelector('.spinner, .shared-summary[aria-busy="true"]'), "Upload progress remained after approval");
   folder.TwoWay = true;
   await home();
   check(!button("review") && list.textContent.includes("Stop uploads"), "No way to stop shared uploads");
