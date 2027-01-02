@@ -453,7 +453,7 @@ function headerGeometry() {
   }).join(" / ");
 }
 
-async function checkHeader() {
+async function checkHeaderRoundTrip() {
   const initial = headerGeometry();
   await openSettings();
   check(headerGeometry() === initial, "Header shifted opening Settings: " + initial + " → " + headerGeometry());
@@ -461,11 +461,15 @@ async function checkHeader() {
   check(headerGeometry() === initial, "Header shifted returning Home");
 }
 
+async function checkHeader() {
+  await checkHeaderRoundTrip();
+  document.documentElement.style.fontSize = "150%";
+  await checkHeaderRoundTrip();
+  document.documentElement.style.fontSize = "";
+}
+
 async function checkFolderAction() {
   checkHomeWidth();
-  document.documentElement.style.fontSize = "150%";
-  await checkHeader();
-  document.documentElement.style.fontSize = "";
   await checkHeader();
   check(el("account-label").hidden, "Single account label visible");
   check(el("folder-path").title === view.Destination, "Missing full folder path");
@@ -906,7 +910,14 @@ export async function checkDesktop() {
   view.OtherConfigured = true;
   await openSettings("settings-activity");
   check(!el("show-unchanged").checked, "Routine checks enabled by default");
-  const headerBeforeSave = headerGeometry();
+  function feedbackGeometry() {
+    const normal = headerGeometry();
+    document.documentElement.style.fontSize = "150%";
+    const large = headerGeometry();
+    document.documentElement.style.fontSize = "";
+    return normal + " / " + large;
+  }
+  const headerBeforeSave = feedbackGeometry();
   const toggle = el("show-unchanged");
   const top = toggle.getBoundingClientRect().top;
   delayed = new Promise(resolve => { release = resolve; });
@@ -920,7 +931,7 @@ export async function checkDesktop() {
   check(visible() && saving.textContent === "Saving…" && toggle.getBoundingClientRect().top === top,
     "Slow save needs feedback without a layout shift");
   checkInViewport("save-status");
-  check(headerGeometry() === headerBeforeSave, "Saving shifted the header");
+  check(feedbackGeometry() === headerBeforeSave, "Saving shifted the header");
   check(saving.querySelector(".spinner") && !el("saved-status").textContent, "Pending save spinner missing");
   check(!el("account-label").hidden && document.documentElement.scrollWidth <= innerWidth,
     "Save feedback overflowed the two-account header");
@@ -932,7 +943,7 @@ export async function checkDesktop() {
   const saved = el("saved-status");
   check(saved.textContent.includes("Saved") && !saving.querySelector(".spinner"), "Save confirmation missing");
   checkInViewport("saved-status");
-  check(headerGeometry() === headerBeforeSave, "Saved confirmation shifted the header");
+  check(feedbackGeometry() === headerBeforeSave, "Saved confirmation shifted the header");
   checkSavedFade(saved);
   check(view.ShowUnchanged, "Missing saved preference");
   view.OtherConfigured = false;

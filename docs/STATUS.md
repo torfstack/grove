@@ -19,7 +19,9 @@ management and sign-in.
 Home and Settings header aligned. Shared spacing, a divider inside the
 header and reserved scrollbar space keep the brand in place. Seven
 Chromium cases passed, including large text, two accounts, save feedback
-and reduced motion. Native WebKit appearance remains unverified.
+and reduced motion. WebKitGTK passed at all six sizes under Xvfb.
+Codex reviewed `2a9128c` with no findings. A further large-text check
+led to stacking the account label below Grove when space is tight.
 
 [GROV-151](https://torfstack.atlassian.net/browse/GROV-151) and
 [issue #203](https://github.com/torfstack/grove/issues/203) add the

@@ -222,7 +222,14 @@ header:has(nav:not([hidden])) {
   box-shadow: inset 0 -1px var(--line);
 }
 header nav:not([hidden]) button { line-height: max(18px, 1.25em); }
-.bar:has(nav:not([hidden])) { width: min(100%, var(--content-width) + 40px); padding: 12px 20px; }
+.bar:has(nav:not([hidden])) { container-type: inline-size; width: min(100%, var(--content-width) + 40px); padding: 12px 20px; }
+@container (width < 23rem) {
+  .brand:has(#account-label:not([hidden])) { display: grid; grid-template-columns: auto auto; row-gap: 0; }
+  .brand :is(img, .sync-mark) { grid-row: span 2; }
+  #account-label { grid-column: 2; border: 0; padding: 0; }
+  .feedback { min-width: 1.8rem; }
+  header nav button { padding-inline: .25rem; }
+}
 body:has(#status:not([hidden])) nav button { border-color: transparent; color: var(--ink); }
 body:has(#status:not([hidden])) header { box-shadow: none; }
 #status { display: flex; flex-direction: column; min-height: calc(100vh - 60px); padding-inline: 20px; }
