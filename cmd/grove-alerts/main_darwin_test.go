@@ -9,9 +9,9 @@ func TestAlertRouting(t *testing.T) {
 		id, op, title, body string
 		account             int
 	}{
-		{"1.failure", "failure", "Grove sync failed · Account 1", "Open Grove to check sync status and recovery.", 1},
-		{"2.failure", "authorization", "Grove needs Google Drive access · Account 2", "Check your Google authorization in Grove.", 2},
-		{"2.conflicts", "conflicts", "Grove found conflicting changes · Account 2", "Open Grove to review unresolved conflicts.", 2},
+		{"1.failure", "failure", "Account 1 · Sync failed", "Open Grove to check sync status and recovery.", 1},
+		{"2.failure", "authorization", "Account 2 · Drive access needed", "Check your Google authorization in Grove.", 2},
+		{"2.conflicts", "conflicts", "Account 2 · Conflicting changes", "Open Grove to review unresolved conflicts.", 2},
 		{"1.conflicts", "clear", "", "", 1},
 	} {
 		title, body, ok := alertText(tc.id, tc.op)

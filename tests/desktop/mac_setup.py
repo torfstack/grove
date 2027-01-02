@@ -4,6 +4,7 @@ from contextlib import ExitStack
 import os
 from pathlib import Path
 import plistlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -14,6 +15,22 @@ import uuid
 
 build = sys.argv[1] if len(sys.argv) > 1 else "setup"
 binary = f"bin/{build}/Grove.app/Contents/MacOS/grove-desktop"
+
+
+def check_companion_build():
+    contents = Path(binary).parents[1]
+    alerts = contents / "Helpers/Grove Alerts.app"
+    subprocess.run(["codesign", "--verify", "--strict", alerts], check=True)
+    target = plistlib.loads((contents / "Info.plist").read_bytes())["LSMinimumSystemVersion"]
+    for executable in (Path(binary), contents / "Helpers/groved", alerts / "Contents/MacOS/grove-alerts"):
+        commands = subprocess.check_output(["otool", "-l", executable], text=True)
+        versions = re.findall(r"^\s*minos\s+(\S+)", commands, re.MULTILINE)
+        if not versions or any(version != target for version in versions):
+            raise RuntimeError(f"{executable.name} targets {versions}, expected macOS {target}")
+
+
+if build == "companion":
+    check_companion_build()
 
 
 def check_window(home, finder=False, alerts=False):

@@ -34,21 +34,21 @@ func alertText(id, op string) (string, string, bool) {
 	if account == 0 {
 		return "", "", false
 	}
-	suffix := " · Account " + strconv.Itoa(account)
+	prefix := "Account " + strconv.Itoa(account) + " · "
 	switch op {
 	case "clear":
 		return "", "", true
 	case "failure":
 		if id[2:] == "failure" {
-			return "Grove sync failed" + suffix, "Open Grove to check sync status and recovery.", true
+			return prefix + "Sync failed", "Open Grove to check sync status and recovery.", true
 		}
 	case "authorization":
 		if id[2:] == "failure" {
-			return "Grove needs Google Drive access" + suffix, "Check your Google authorization in Grove.", true
+			return prefix + "Drive access needed", "Check your Google authorization in Grove.", true
 		}
 	case "conflicts":
 		if id[2:] == "conflicts" {
-			return "Grove found conflicting changes" + suffix, "Open Grove to review unresolved conflicts.", true
+			return prefix + "Conflicting changes", "Open Grove to review unresolved conflicts.", true
 		}
 	}
 	return "", "", false

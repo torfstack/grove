@@ -39,10 +39,14 @@ for this session. Finish an interrupted stop before restarting it.
 
 In **Settings → Schedule and startup**, enable **Start at login** for each
 helper you want to restart automatically. This leaves the window closed.
+macOS may show a background item notice for `groved`. Turning startup
+off leaves the current session running.
 With startup off, follow the launch command again after logging in. Two-way
 accounts can also watch local edits. Scheduled scans still catch missed
 changes. **Grove Alerts** can notify you of failures and conflicts. Choose
-an alert to open its account. Disabling notifications leaves sync running.
+**Options → Allow** when macOS asks about Grove Alerts. Each alert starts
+with its account number. Click it to open that account. Disabling
+notifications leaves sync running.
 
 ### If a sync stops progressing
 
