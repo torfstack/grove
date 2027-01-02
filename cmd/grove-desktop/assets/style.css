@@ -215,10 +215,16 @@ p:empty { display: none; }
 #client-options summary { color: var(--muted); cursor: pointer; }
 
 body:has(#status:not([hidden])) { background: var(--surface); }
-body:has(#status:not([hidden])) :is(main, .bar) { width: min(100%, var(--content-width) + 40px); padding: 0; }
-body:has(#status:not([hidden])) .bar { padding: 12px 20px; }
+body:has(#status:not([hidden])) main { width: min(100%, var(--content-width) + 40px); padding: 0; }
+html:has(header nav:not([hidden])) { scrollbar-gutter: stable; }
+header:has(nav:not([hidden])) {
+  border: 0;
+  box-shadow: inset 0 -1px var(--line);
+}
+header nav:not([hidden]) button { line-height: max(18px, 1.25em); }
+.bar:has(nav:not([hidden])) { width: min(100%, var(--content-width) + 40px); padding: 12px 20px; }
 body:has(#status:not([hidden])) nav button { border-color: transparent; color: var(--ink); }
-body:has(#status:not([hidden])) header { border: 0; }
+body:has(#status:not([hidden])) header { box-shadow: none; }
 #status { display: flex; flex-direction: column; min-height: calc(100vh - 60px); padding-inline: 20px; }
 #status .overview { padding: 18px 20px; margin-inline: -20px; border-radius: 0; background: var(--canvas); }
 #status .overview > * { max-width: none; }

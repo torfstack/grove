@@ -18,7 +18,7 @@ two-way sync for additions and edits. Filesystem streaming remains open.
 
 [GROV-151](https://torfstack.atlassian.net/browse/GROV-151) adds
 [direct shared browsing and offline selection](decisions/0068-shared-browser.md).
-[GROV-150](https://torfstack.atlassian.net/browse/GROV-150) tracks keeping
+[GROV-150](https://torfstack.atlassian.net/browse/GROV-150) keeps
 the Home and Settings header aligned.
 
 [GROV-149](https://torfstack.atlassian.net/browse/GROV-149) extends [local watching](decisions/0060-desktop-watching.md) to Linux desktop two-way accounts.

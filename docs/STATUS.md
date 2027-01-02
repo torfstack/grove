@@ -14,6 +14,13 @@ management and sign-in.
 
 ## Linux Companion
 
+[GROV-150](https://torfstack.atlassian.net/browse/GROV-150) and
+[issue #204](https://github.com/torfstack/grove/issues/204) keep the
+Home and Settings header aligned. Shared spacing, a divider inside the
+header and reserved scrollbar space keep the brand in place. Seven
+Chromium cases passed, including large text, two accounts, save feedback
+and reduced motion. Native WebKit appearance remains unverified.
+
 [GROV-151](https://torfstack.atlassian.net/browse/GROV-151) and
 [issue #203](https://github.com/torfstack/grove/issues/203) add the
 [Shared with me browser](decisions/0068-shared-browser.md). Choose
@@ -26,8 +33,7 @@ review of 0521811 on [PR #205](https://github.com/torfstack/grove/pull/205)
 identified one durability gap. Grove now syncs the parent directory before
 saving the sibling identity. The desktop fixture covers navigation, search,
 online open and explicit download approval. Live Drive behavior remains
-unverified. [GROV-150](https://torfstack.atlassian.net/browse/GROV-150)
-tracks the separate Home and Settings header shift.
+unverified.
 
 [Issue #199](https://github.com/torfstack/grove/issues/199) adds
 [shared folders on Home](decisions/0067-shared-access.md) and Linux file
