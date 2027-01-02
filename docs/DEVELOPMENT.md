@@ -16,7 +16,9 @@ mise run test-macos-agent
 
 The first task builds the app, exercises the shared controls against simulated
 Drive and checks window close, repeat launch, LaunchServices reopen and quit
-with disposable homes and two numbered windows. The second checks restart,
+with disposable homes and two numbered windows. A test build of Grove Alerts
+simulates permission denial and clicks without using Notification Center.
+The second task checks restart,
 shutdown and account isolation with disposable paused launchd helpers. Neither check requires Google credentials.
 
 **Opening the built app normally uses your real account.** Keep the app
@@ -47,6 +49,10 @@ empty folder. Use the command from the matching window each time.
    job. If interrupted after termination, choose **Finish stopping sync**.
    To restart in the same login session use the command shown in
    Grove. To prevent startup at the next login, turn off the setting too.
+
+The first sync problem may prompt for notification permission for **Grove
+Alerts**. Manage it under **System Settings → Notifications**. See the
+[manual banner check](TESTBED.md#mac-companion-notification-acceptance).
 
 For a two-way account, enable **Watch for local file changes** under
 **Settings → Schedule and startup**. This defaults to off. Edit a file

@@ -10,8 +10,8 @@
 (GROV-156). The [menu bar, window and login preferences](decisions/0070-macos-companion-menu.md)
 (GROV-157) await a real login check. [Two accounts and safe removal](decisions/0071-macos-account-removal.md)
 are implemented in GROV-158. [Local watching](decisions/0072-macos-local-watching.md)
-is available in GROV-159. Account-specific notifications follow in GROV-160.
-Daily use and acceptance on Apple Silicon come before
+is available in GROV-159. [Account-specific notifications](decisions/0073-macos-notifications.md)
+are implemented in GROV-160. Everyday Apple Silicon acceptance (GROV-161) comes before
 distribution, updates and optional Finder integration.
 
 The first [Companion](decisions/0062-companion.md) phase delivers

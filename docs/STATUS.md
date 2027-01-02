@@ -1,5 +1,21 @@
 # Project status
 
+## Account-specific Mac notifications
+
+[GROV-160](https://torfstack.atlassian.net/browse/GROV-160) and
+[issue #221](https://github.com/torfstack/grove/issues/221) add
+[Grove Alerts](decisions/0073-macos-notifications.md) to the Companion.
+On Apple Silicon, simulated Notification Center clicks reopened both
+numbered windows through LaunchServices. A concurrent permission denial
+initially interrupted a click. The helper now waits for both operations.
+Offline tests covered fixed text, duplicate suppression, recurrence,
+clearing and a successful download from simulated Drive after denial.
+
+The [real banner check](TESTBED.md#mac-companion-notification-acceptance)
+remains for everyday Apple Silicon acceptance (GROV-161). Tests did not
+change notification permissions or access a live Google account.
+The GROV-157 login checks below remain open.
+
 ## Local edits on macOS
 
 [GROV-159](https://torfstack.atlassian.net/browse/GROV-159) and
@@ -12,8 +28,6 @@ The verified stopped service allowed disabling watching before restart.
 No physical sleep cycle or live Google account was used. Seven browser
 checks passed. The tray requires cgo. Portable CLI and daemon builds
 passed without it. Native linker warnings remain.
-
-Next up is account-specific notification delivery (GROV-160).
 
 ## Two Mac accounts and safe removal
 

@@ -181,6 +181,12 @@ The foreground macOS daemon is merged. An optional per-profile LaunchAgent and i
 [local watching](decisions/0072-macos-local-watching.md) to sync after edits.
 Scheduled scans remain enabled to catch missed changes.
 
+With permission, **Grove Alerts** reports sync failures, lost Google
+access and unresolved conflicts even after quitting the Companion.
+Click an alert to open the corresponding numbered account. Notification
+text excludes file names, account addresses and error details. Turning
+off notifications leaves background sync running.
+
 ## Linux desktop sync
 
 Two Google accounts can sync simultaneously with independent controls,

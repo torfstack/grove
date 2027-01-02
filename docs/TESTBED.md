@@ -575,6 +575,28 @@ the current GUI domain. It checks lease exclusion, restart of a stopped
 job, graceful shutdown, manual reload and cleanup. Login start stays off.
 See [service recovery](decisions/0069-macos-desktop-agent.md).
 
+## Mac Companion notification acceptance
+
+Use the Companion build in a disposable graphical Mac user session. These
+commands exercise the real notification service without Drive credentials.
+The first command can trigger a system permission prompt.
+
+```sh
+alerts="bin/companion/Grove.app/Contents/Helpers/Grove Alerts.app/Contents/MacOS/grove-alerts"
+"$alerts" 2.conflicts conflicts
+"$alerts" 1.failure authorization
+```
+
+Allow alerts. Check the two titles for the correct account numbers and
+generic messages. Quit both windows with Cmd-Q, click account 2’s conflict
+alert and verify that account 2 opens. Click account 1’s authorization alert
+and verify focus moves to account 1. Clear the test alerts afterward.
+
+```sh
+"$alerts" 2.conflicts clear
+"$alerts" 1.failure clear
+```
+
 ## Mac Companion login acceptance
 
 The disposable launchd test loads both copies of the helper job in one
