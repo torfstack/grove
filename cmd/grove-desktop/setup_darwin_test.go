@@ -24,7 +24,7 @@ func TestMacSetupBindings(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(helpers, "groved"), []byte("fixture"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	d, err := newSetupDesktop(filepath.Join(contents, "MacOS", "grove-desktop"))
+	d, err := newSetupDesktop(filepath.Join(contents, "MacOS", "grove-desktop"), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,15 @@ func TestMacSetupBindings(t *testing.T) {
 	}
 	typ := reflect.TypeOf(d)
 	if syncEnabled {
-		for _, name := range []string{"Status", "SignIn", "Destination", "Browse", "Start", "Retry", "Change", "Account", "Folders", "Conflicts", "BrowseShared", "Activity", "ExportDiagnostics", "OpenFolder"} {
+		exe := filepath.Join(contents, "MacOS", "grove-desktop")
+		other, err := newSetupDesktop(exe, 2)
+		if err != nil || other.Status(t.Context()).AccountNumber != 2 || view.AccountNumber != 1 || d.setup.ConfigDir() == other.setup.ConfigDir() {
+			t.Fatal("Mac account binding")
+		}
+		if _, err := newSetupDesktop(exe, 3); err == nil {
+			t.Fatal("accepted invalid account")
+		}
+		for _, name := range []string{"Status", "SignIn", "Destination", "Browse", "Start", "Retry", "Change", "Account", "Folders", "Conflicts", "BrowseShared", "Activity", "ExportDiagnostics", "OpenFolder", "OpenOtherAccount", "Disconnect", "Reset"} {
 			if _, ok := typ.MethodByName(name); !ok {
 				t.Fatalf("missing binding %s", name)
 			}

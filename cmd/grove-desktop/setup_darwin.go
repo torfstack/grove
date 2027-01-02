@@ -4,10 +4,12 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/torfstack/grove/internal/auth"
 	"github.com/torfstack/grove/internal/browser"
@@ -18,6 +20,7 @@ import (
 )
 
 type Desktop struct {
+	number     int
 	clientPath string
 	setup      *desktop.Setup
 	app        *application.App
@@ -35,6 +38,9 @@ func (d *Desktop) Status(ctx context.Context) SetupView {
 	if !syncEnabled && view.Stage != "setup" && view.Stage != "error" {
 		view = desktop.Status{Stage: "error", Message: "Open the sync-enabled Grove app to manage this connection."}
 	}
+	if syncEnabled {
+		view.AccountNumber = d.number
+	}
 	view.HasGoogleClient = d.clientPath != ""
 	return SetupView{Status: view, ReviewOnly: !syncEnabled, MacSync: syncEnabled, ManualLoad: syncEnabled && d.setup.NeedsManualLoad(ctx, view)}
 }
@@ -47,14 +53,14 @@ func (d *Desktop) Destination() (string, error) {
 	return d.setup.ReviewDestination(path)
 }
 
-func newSetupDesktop(executable string) (*Desktop, error) {
+func newSetupDesktop(executable string, number int) (*Desktop, error) {
 	flow := auth.Flow{Endpoint: google.Endpoint, OpenBrowser: browser.Open, RequireBrowser: true}
-	setup, err := desktop.NewMacAccount(executable, 1, auth.Service{Flow: flow}, syncengine.Service{})
+	setup, err := desktop.NewMacAccount(executable, number, auth.Service{Flow: flow}, syncengine.Service{})
 	if err != nil {
 		return nil, err
 	}
 	client := filepath.Join(filepath.Dir(executable), "..", "Resources", "google-client.json")
-	return &Desktop{setup: setup, clientPath: configuredClient(os.Getenv("GROVE_GOOGLE_CLIENT_FILE"), client)}, nil
+	return &Desktop{number: number, setup: setup, clientPath: configuredClient(os.Getenv("GROVE_GOOGLE_CLIENT_FILE"), client)}, nil
 }
 
 func main() {
@@ -62,7 +68,13 @@ func main() {
 	if err != nil {
 		log.Fatal("Cannot locate Grove Setup")
 	}
-	d, err := newSetupDesktop(exe)
+	account := flag.Int("account", 1, "desktop account (1 or 2)")
+	smoke := flag.Bool("smoke", false, "verify the Mac window and exit")
+	flag.Parse()
+	if flag.NArg() != 0 || (!syncEnabled && *account != 1) {
+		log.Fatal("invalid Grove launch options")
+	}
+	d, err := newSetupDesktop(exe, *account)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -72,16 +84,19 @@ func main() {
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		Services: []application.Service{application.NewService(d)},
 	}
-	window := companionWindow(appName, true)
-	smoke := len(os.Args) == 2 && os.Args[1] == "--smoke"
-	if smoke {
-		window.JS = `(async () => {
+	title := appName
+	if syncEnabled {
+		title += " · Account " + strconv.Itoa(d.number)
+	}
+	window := companionWindow(title, true)
+	if *smoke {
+		window.JS = fmt.Sprintf(`(async () => {
  const { Events } = await import("/wails/runtime.js");
- while (!document.getElementById("connect")?.getClientRects().length || !document.getElementById("signin").textContent.includes("Keychain")) {
+ while ((%t && document.getElementById("account-label")?.textContent !== "Account %d") || !document.getElementById("connect")?.getClientRects().length || !document.getElementById("signin").textContent.includes("Keychain")) {
  await new Promise(resolve => setTimeout(resolve, 50));
  }
  await Events.Emit("setup-ready");
- })();`
+ })();`, syncEnabled, d.number)
 	}
 	ready := func() {
 		fmt.Println("Grove setup ready")
@@ -91,7 +106,7 @@ func main() {
 			d.app.Quit()
 		}
 	}
-	d.attach(opts, window, smoke, ready)
+	d.attach(opts, window, *smoke, ready)
 	if err := d.app.Run(); err != nil {
 		log.Fatal(err)
 	}

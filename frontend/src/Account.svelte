@@ -15,7 +15,6 @@
     <button id="cancel-reauthorize" hidden>Cancel sign-in</button>
   </div>
   <p id="reauthorize-result" role="status"></p>
-  <div hidden={ui.view?.MacSync}>
   <p>Disconnecting stops background sync, turns off start at login and removes this desktop connection’s saved Google credentials. Your local files, sync history and Drive files stay in place.</p>
   <p>To switch accounts, disconnect first. Then sign in with Google and choose a new empty folder. Canceling the new sign-in leaves Grove disconnected.</p>
   <div class="row">
@@ -31,7 +30,6 @@
     <h2>Start over</h2>
     <p>Clear this connection’s settings and history. Keep your local files and everything in Google Drive.</p>
     <button id="reset-open">Reset Grove…</button>
-  </div>
   </div>
   <dialog id="reset-review" aria-labelledby="reset-title" aria-describedby="reset-impact">
     <h2 id="reset-title">Reset Grove for this account?</h2>

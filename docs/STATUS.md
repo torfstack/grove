@@ -1,5 +1,20 @@
 # Project status
 
+## Two Mac accounts and safe removal
+
+[GROV-158](https://torfstack.atlassian.net/browse/GROV-158) and
+[issue #217](https://github.com/torfstack/grove/issues/217) add
+[numbered Companion windows and per-account cleanup](decisions/0071-macos-account-removal.md).
+Two simulated Drive accounts synced concurrently on Apple Silicon. In a
+separate test with two paused launchd helpers, the second kept its session,
+credentials and files while the first disconnected, reconnected and reset.
+Both windows reopened independently. Recovery tests rejected a changed
+service configuration and a new daemon owner, then completed on retry.
+Removal tests used fixture credentials. Live Google and Keychain removal
+remain untested. Native builds still emit linker warnings.
+
+Next up is local watching (GROV-159). The login checks below remain open.
+
 ## macOS Companion menu and login startup
 
 [GROV-157](https://torfstack.atlassian.net/browse/GROV-157) and

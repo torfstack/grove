@@ -8,8 +8,8 @@
 [sign-in and folder review](DEVELOPMENT.md#macos-companion-setup) (GROV-155) support
 [background sync and controls](DEVELOPMENT.md#macos-companion-sync)
 (GROV-156). The [menu bar, window and login preferences](decisions/0070-macos-companion-menu.md)
-(GROV-157) await a real login check. Multiple accounts and removal follow
-in GROV-158. Daily use and acceptance on Apple Silicon come before
+(GROV-157) await a real login check. [Two accounts and safe removal](decisions/0071-macos-account-removal.md)
+are implemented in GROV-158. Local watching follows in GROV-159. Daily use and acceptance on Apple Silicon come before
 distribution, updates and optional Finder integration.
 
 The first [Companion](decisions/0062-companion.md) phase delivers

@@ -19,7 +19,7 @@
         </g>
       </svg>
       Grove
-      <span id="account-label" hidden={!ui.view?.OtherConfigured || !ui.view.AccountNumber}>Account {ui.view?.AccountNumber}</span>
+      <span id="account-label" hidden={!ui.view?.AccountNumber || (!ui.view.MacSync && !ui.view.OtherConfigured)}>Account {ui.view?.AccountNumber}</span>
     </strong>
     <div class="feedback">
       <span role="status" class="loading" title={ui.progress}>
