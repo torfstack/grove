@@ -20,7 +20,7 @@ import (
 
 type settingsManager interface {
 	settingsReader
-	supportsChange(string) bool
+	supportsChange(string, string, daemon.Config) bool
 	setLogin(context.Context, bool, bool) error
 }
 
@@ -66,20 +66,19 @@ func (s *Setup) Change(ctx context.Context, c Change) (err error) {
 		saved.ShowUnchanged = c.Action == "show-unchanged"
 		return privatefs.WriteExistingJSON(s.recordPath(), saved)
 	}
-	if !m.supportsChange(c.Action) {
-		return errors.New("this setting is unavailable on this platform")
-	}
 	cfg, login, err := m.settings(ctx, saved)
 	if err != nil {
 		return err
 	}
 	state, err := s.manager.State(ctx, cfg.ProfileDir, cfg.RegistryDir, cfg.Mode)
-	if err == nil && c.Action == "watch-off" && cfg.WatchLocal && (state == "failed" || state == "inactive") {
-		cfg.WatchLocal = false
-		return cfg.SaveDesktop()
-	}
-	if err != nil || state != "active" {
+	if err != nil {
 		return errors.New("start the verified Grove service first")
+	}
+	if !m.supportsChange(c.Action, state, cfg) {
+		if state != "active" {
+			return errors.New("start the verified Grove service first")
+		}
+		return errors.New("this setting is unavailable on this platform")
 	}
 	switch c.Action {
 	case "login-on", "login-off":

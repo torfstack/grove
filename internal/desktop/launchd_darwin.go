@@ -120,7 +120,18 @@ func (m *launchManager) State(ctx context.Context, profile, registry string, mod
 	return "unavailable", errors.New("desktop service is unavailable")
 }
 
-func (s *Setup) StopAgent(ctx context.Context) (err error) {
+func (s *Setup) StopAgent(ctx context.Context) error {
+	return s.stopAgent(ctx, "")
+}
+
+func (s *Setup) StopForConnection(ctx context.Context, key string) error {
+	if key == "" {
+		return errors.New("missing connection")
+	}
+	return s.stopAgent(ctx, key)
+}
+
+func (s *Setup) stopAgent(ctx context.Context, key string) (err error) {
 	lock, err := privatefs.Acquire(filepath.Join(s.dir, "setup.lock"))
 	if err != nil {
 		return err
@@ -128,7 +139,7 @@ func (s *Setup) StopAgent(ctx context.Context) (err error) {
 	defer func() { err = errors.Join(err, lock.Close()) }()
 	saved, err := s.readRecord()
 	m, ok := s.manager.(*launchManager)
-	if err != nil || !ok || !saved.Prepared || saved.Disconnecting {
+	if err != nil || !ok || !saved.Prepared || saved.Disconnecting || (key != "" && connectionKey(saved) != key) {
 		return errors.New("no prepared desktop service")
 	}
 	agent, err := m.agent(saved.ProfileDir, saved.RegistryDir, saved.Request.mode())
@@ -151,11 +162,23 @@ func (m *launchManager) settings(ctx context.Context, saved record) (daemon.Conf
 		return daemon.Config{}, false, err
 	}
 	login, err := m.agentFile(m.login)
-	if err != nil || login != saved.Request.AtLogin {
+	if err != nil || (!saved.Complete && login != saved.Request.AtLogin) {
 		return daemon.Config{}, false, errors.New("desktop login preference changed")
 	}
 	cfg, err := daemon.LoadConfig(m.config)
 	return cfg, login, err
+}
+
+// A hidden setup window must not prompt for Keychain access on every menu refresh.
+func (s *Setup) MenuStatus(ctx context.Context) Status {
+	saved, err := s.savedRecord()
+	if err != nil {
+		return Status{Stage: "error"}
+	}
+	if !saved.Prepared {
+		return Status{Stage: "setup"}
+	}
+	return s.Status(ctx)
 }
 
 func (s *Setup) NeedsManualLoad(ctx context.Context, view Status) bool {
@@ -184,14 +207,13 @@ func (s *Setup) NeedsManualLoad(ctx context.Context, view Status) bool {
 	return err == nil && !active
 }
 
-func (*launchManager) supportsChange(action string) bool {
+func (*launchManager) supportsChange(action, state string, _ daemon.Config) bool {
+	if state != "active" {
+		return state == "inactive" && action == "login-off"
+	}
 	switch action {
 	case "watch-on", "watch-off", "download", "two-way":
 		return false
 	}
 	return true
-}
-
-func (*launchManager) setLogin(context.Context, bool, bool) error {
-	return errors.New("start at login is unavailable")
 }

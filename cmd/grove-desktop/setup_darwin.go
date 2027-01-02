@@ -66,14 +66,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	d.app = application.New(application.Options{
+	opts := application.Options{
 		Name: appName, Icon: launcherIcon,
-		Mac:      application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Mac:      application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: !syncEnabled},
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		Services: []application.Service{application.NewService(d)},
-	})
+	}
 	window := companionWindow(appName, true)
-	if len(os.Args) == 2 && os.Args[1] == "--smoke" {
+	smoke := len(os.Args) == 2 && os.Args[1] == "--smoke"
+	if smoke {
 		window.JS = `(async () => {
  const { Events } = await import("/wails/runtime.js");
  while (!document.getElementById("connect")?.getClientRects().length || !document.getElementById("signin").textContent.includes("Keychain")) {
@@ -81,12 +82,16 @@ func main() {
  }
  await Events.Emit("setup-ready");
  })();`
-		d.app.Event.On("setup-ready", func(*application.CustomEvent) {
-			fmt.Println("Grove setup ready")
-			d.app.Quit()
-		})
 	}
-	d.app.Window.NewWithOptions(window)
+	ready := func() {
+		fmt.Println("Grove setup ready")
+		if syncEnabled {
+			d.app.KeyBinding.Process("Cmd+Q", nil)
+		} else {
+			d.app.Quit()
+		}
+	}
+	d.attach(opts, window, smoke, ready)
 	if err := d.app.Run(); err != nil {
 		log.Fatal(err)
 	}

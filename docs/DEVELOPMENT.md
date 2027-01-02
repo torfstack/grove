@@ -15,7 +15,8 @@ mise run test-macos-agent
 ```
 
 The first task builds the app, exercises the shared controls against simulated
-Drive and opens the welcome screen with a disposable home. The second runs
+Drive and checks window close, repeat launch, LaunchServices reopen and quit
+with disposable homes. The second runs
 a disposable, paused helper under launchd and verifies reconnection, restart
 and shutdown. Neither check requires Google credentials.
 
@@ -32,10 +33,17 @@ account and cannot change direction or remove the account from the UI.
 2. When Grove shows a [verified launch command](decisions/0069-macos-desktop-agent.md),
    run it in Terminal. Wait for status to refresh, then choose **Retry setup**
    to finish. If a sync holds the profile lock, retry after that run finishes.
-3. Use **Pause sync**, **Resume sync** and **Sync now** from Home. Closing
-   the window leaves the helper running. Reopen Grove to inspect progress,
-   activity, shared folders, conflicts and settings. After logging out and
-   back in, use the displayed command again. Login startup is unavailable.
+3. Use **Pause sync**, **Resume sync** and **Sync now** from Home or the
+   menu bar. **Cmd-W** hides the window. Open Grove again from the menu
+   bar or Finder to return to the same window. **Cmd-Q** exits the UI
+   and leaves the helper running.
+4. To launch the helper at future logins, enable **Start at login** under
+   **Settings → Schedule and startup**. This defaults to off. Disabling it
+   keeps the current job running. With startup off, follow the displayed
+   manual loading instructions after your next login.
+5. **Stop background sync** in the menu bar stops and unloads the current
+   job. To restart in the same login session use the command shown in
+   Grove. To prevent startup at the next login, turn off the setting too.
 
 For a build without tests, run `mise run build-macos-companion`. For an
 isolated demo use the [simulated preview](#macos-companion-preview).

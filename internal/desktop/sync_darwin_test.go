@@ -65,7 +65,7 @@ func TestMacSyncControls(t *testing.T) {
 			if err := s.ChangeForConnection(ctx, "stale", Change{Action: "pause"}); err == nil {
 				t.Fatal("accepted stale connection")
 			}
-			for _, action := range []string{"login-on", "watch-on", "download", "two-way"} {
+			for _, action := range []string{"watch-on", "download", "two-way"} {
 				if err := s.ChangeForConnection(ctx, key, Change{Action: action}); err == nil {
 					t.Fatalf("accepted %s", action)
 				}
@@ -75,6 +75,14 @@ func TestMacSyncControls(t *testing.T) {
 				if err := s.ChangeForConnection(ctx, key, Change{Action: action, Seconds: 900}); err != nil {
 					t.Fatal(action, err)
 				}
+			}
+			change("login-on")
+			if !s.Status(ctx).AtLogin {
+				t.Fatal("missing login preference")
+			}
+			change("login-off")
+			if s.Status(ctx).AtLogin {
+				t.Fatal("login remains enabled")
 			}
 			change("interval")
 			change("pause")

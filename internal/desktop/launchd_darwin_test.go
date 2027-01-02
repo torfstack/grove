@@ -41,6 +41,9 @@ func macFixture(t *testing.T) (*Setup, *launchManager, Request) {
 
 func TestMacSetupRecovery(t *testing.T) {
 	s, m, req := macFixture(t)
+	if got := s.MenuStatus(t.Context()); got.Stage != "setup" || got.ConnectionKey != "" {
+		t.Fatal("unexpected menu before setup")
+	}
 	ctx := t.Context()
 	if err := s.Start(ctx, req); !errors.Is(err, ErrManualLoad) {
 		t.Fatalf("setup: %v", err)
@@ -146,5 +149,54 @@ func TestMacRejectsChangedBinding(t *testing.T) {
 	}
 	if got, err := daemon.LoadConfig(m.config); err != nil || got.RegistryDir != cfg.RegistryDir {
 		t.Fatal("overwrote changed configuration")
+	}
+}
+
+func TestMacDisableLoginAfterStop(t *testing.T) {
+	s, m, req := macFixture(t)
+	ctx := t.Context()
+	req.AtLogin = true
+	if err := s.Start(ctx, req); !errors.Is(err, ErrManualLoad) {
+		t.Fatal(err)
+	}
+	s.manager = loadedFixture{m}
+	if err := s.Retry(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.manager = m
+	view := s.Status(ctx)
+	if !view.AtLogin || view.Service != "inactive" {
+		t.Fatal("missing inactive job")
+	}
+	if err := s.ChangeForConnection(ctx, view.ConnectionKey, Change{Action: "login-off"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Status(ctx); got.AtLogin || !s.NeedsManualLoad(ctx, got) {
+		t.Fatal("disable changed runtime job")
+	}
+	if err := s.ChangeForConnection(ctx, view.ConnectionKey, Change{Action: "login-on"}); err == nil {
+		t.Fatal("enabled login while inactive")
+	}
+}
+
+func TestMacLoginChangeRejectsForeignFile(t *testing.T) {
+	s, m, req := macFixture(t)
+	ctx := t.Context()
+	if err := s.Start(ctx, req); !errors.Is(err, ErrManualLoad) {
+		t.Fatal(err)
+	}
+	if err := m.setLogin(ctx, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(m.login, []byte("foreign"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []bool{false, true} {
+		if err := m.setLogin(ctx, true, next); err == nil {
+			t.Fatal("accepted changed login item")
+		}
+	}
+	if data, err := os.ReadFile(m.login); err != nil || string(data) != "foreign" {
+		t.Fatal("changed another login item")
 	}
 }

@@ -610,3 +610,5 @@ func hasSelectedParent(path string, chosen map[string]string) bool {
 	}
 	return false
 }
+
+func (s *Setup) ConfigDir() string { return s.dir }

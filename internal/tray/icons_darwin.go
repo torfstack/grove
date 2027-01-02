@@ -62,3 +62,5 @@ func templateIcon(data []byte) []byte {
 	}
 	return output.Bytes()
 }
+
+func TemplateIcon(name string) []byte { return iconFor(name) }

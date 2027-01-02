@@ -575,6 +575,25 @@ the current GUI domain. It checks lease exclusion, restart of a stopped
 job, graceful shutdown, manual reload and cleanup. Login start stays off.
 See [service recovery](decisions/0069-macos-desktop-agent.md).
 
+## Mac Companion login acceptance
+
+The disposable launchd test loads both copies of the helper job in one
+session. For the remaining GROV-157 check, use a disposable macOS user in
+a graphical session, a fixture-owned profile and a stable app path.
+Use the [Companion setup instructions](DEVELOPMENT.md#macos-companion-sync)
+with the dedicated test account only when live testing is enabled.
+
+1. Pause the helper. Enable **Start at login** and quit the UI. Log out of
+   the disposable user, then log back in.
+2. Before opening Grove, check the job’s exit status with
+   `launchctl print "gui/$(id -u)/com.torfstack.groved.desktop" >/dev/null`.
+   Expect success. Reopen Grove and verify one menu item and paused status.
+3. Disable **Start at login**. Confirm the paused helper stays connected.
+   Log out and back in. The same check should now report a missing job.
+   Open Grove and confirm it offers manual loading and shows startup off.
+4. Record the OS, result and any login approval prompts. Keep launchctl
+   output and account details out of the report.
+
 ## Manual macOS checks
 
 GitHub Actions uses Linux runners for pull requests and pushes to main.

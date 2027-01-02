@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"os"
@@ -151,6 +152,54 @@ func (m *launchManager) install(profile, registry string, mode daemon.Mode, atLo
 	}
 	if atLogin {
 		return installFile(m.login, m.content)
+	}
+	return nil
+}
+
+func (m *launchManager) setLogin(ctx context.Context, old, next bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := m.checkPaths(); err != nil {
+		return err
+	}
+	current, err := m.agentFile(m.login)
+	if err != nil || current != old {
+		return errors.New("desktop login preference changed")
+	}
+	if current == next {
+		return nil
+	}
+	if next {
+		err = installFile(m.login, m.content)
+	} else {
+		err = m.removeLogin()
+	}
+	if err != nil {
+		return err
+	}
+	if enabled, err := m.agentFile(m.login); err != nil || enabled != next {
+		return errors.New("cannot verify Grove login preference")
+	}
+	return nil
+}
+
+func (m *launchManager) removeLogin() error {
+	if err := privatefs.OutsideGit(m.login); err != nil {
+		return err
+	}
+	if enabled, err := m.agentFile(m.login); err != nil || !enabled {
+		return errors.New("desktop login preference changed")
+	}
+	if err := os.Remove(m.login); err != nil {
+		return errors.New("cannot remove Grove login item")
+	}
+	dir, err := os.Open(filepath.Dir(m.login))
+	if err != nil {
+		return errors.New("cannot verify login item directory")
+	}
+	if err := errors.Join(dir.Sync(), dir.Close()); err != nil {
+		return errors.New("cannot save login preference")
 	}
 	return nil
 }

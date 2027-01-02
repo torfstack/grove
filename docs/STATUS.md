@@ -1,5 +1,21 @@
 # Project status
 
+## macOS Companion menu and login startup
+
+[GROV-157](https://torfstack.atlassian.net/browse/GROV-157) and
+[issue #215](https://github.com/torfstack/grove/issues/215) add the
+[menu bar and login preference](decisions/0070-macos-companion-menu.md).
+On Apple Silicon, the native test hid the window, reopened and focused it
+through both a second process and LaunchServices, and quit via the registered
+shortcut. Seven template icons produced distinct light and dark AppKit
+renders. The disposable helper kept the same session through login changes
+and stopped cleanly from both launch paths. Seven Chromium checks passed
+including reduced motion. The local linker warned about deployment targets.
+
+**Open acceptance** — run the [two-login check](TESTBED.md#mac-companion-login-acceptance)
+in a disposable macOS user session. The development Mac had only the active
+user session available. No logout or live Google access was performed.
+
 ## macOS Companion background sync
 
 [GROV-156](https://torfstack.atlassian.net/browse/GROV-156) and

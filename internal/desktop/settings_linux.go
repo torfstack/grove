@@ -49,4 +49,6 @@ func (m *Systemd) setLogin(ctx context.Context, old, next bool) error {
 	return nil
 }
 
-func (*Systemd) supportsChange(string) bool { return true }
+func (*Systemd) supportsChange(action, state string, cfg daemon.Config) bool {
+	return state == "active" || action == "watch-off" && cfg.WatchLocal && (state == "failed" || state == "inactive")
+}

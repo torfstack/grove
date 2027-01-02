@@ -57,13 +57,17 @@ func TestMacDesktopProcess(t *testing.T) {
 func testAgentSession(t *testing.T, ctx context.Context, s *Setup, m *launchManager, cfg daemon.Config, restart bool) {
 	t.Helper()
 	domain := fmt.Sprintf("gui/%d", os.Geteuid())
-	if err := exec.CommandContext(ctx, "/bin/launchctl", "bootstrap", domain, m.plist).Run(); err != nil {
+	source := m.plist
+	if !restart {
+		source = m.login
+	}
+	if err := exec.CommandContext(ctx, "/bin/launchctl", "bootstrap", domain, source).Run(); err != nil {
 		t.Fatal(err)
 	}
 	stopped := false
 	defer func() {
 		if !stopped {
-			if err := exec.Command("/bin/launchctl", "bootout", domain, m.plist).Run(); err != nil {
+			if err := exec.Command("/bin/launchctl", "bootout", domain+"/com.torfstack.groved."+m.instance).Run(); err != nil {
 				t.Errorf("fixture cleanup: %v", err)
 			}
 		}
@@ -115,6 +119,16 @@ func testAgentSession(t *testing.T, ctx context.Context, s *Setup, m *launchMana
 	if _, err := reopened.BrowseShared(ctx, view.ConnectionKey, nil); err != nil {
 		t.Fatal(err)
 	}
+	action := "login-off"
+	if restart {
+		action = "login-on"
+	}
+	if err := reopened.ChangeForConnection(ctx, view.ConnectionKey, Change{Action: action}); err != nil {
+		t.Fatal(err)
+	}
+	if got := reopened.MenuStatus(ctx); got.AtLogin != restart || got.Service != "active" || !got.Paused {
+		t.Fatal("login change lost live job")
+	}
 	after, err := daemon.LoadRecord(cfg.ProfileDir)
 	if err != nil || after == nil || before.SessionID != after.SessionID {
 		t.Fatal("reopening replaced the daemon")
@@ -122,7 +136,15 @@ func testAgentSession(t *testing.T, ctx context.Context, s *Setup, m *launchMana
 	if restart {
 		testLoadedRestart(t, ctx, s, m, domain)
 	}
-	if err := s.StopAgent(ctx); err != nil {
+	if err := s.StopForConnection(ctx, "stale"); err == nil {
+		t.Fatal("stale connection stopped the service")
+	}
+	if restart {
+		err = s.StopAgent(ctx)
+	} else {
+		err = s.StopForConnection(ctx, view.ConnectionKey)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	stopped = true
